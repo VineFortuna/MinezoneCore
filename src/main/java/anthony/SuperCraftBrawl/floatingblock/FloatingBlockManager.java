@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.floatingblock;
 
 import anthony.SuperCraftBrawl.Core;
+import anthony.SuperCraftBrawl.gui.RewardsGUI;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import org.bukkit.*;
 import org.bukkit.entity.ArmorStand;
@@ -21,7 +22,6 @@ public final class FloatingBlockManager {
     // target
     private static final String WORLD_NAME = "lobby-1";
     private static final double X = 186.5, Y = 116.0, Z = 633.5;
-    private static final long DAILY_REWARD_COOLDOWN = 24 * 60 * 60 * 1000L;
 
     public FloatingBlockManager(Core core) { this.core = core; }
 
@@ -100,25 +100,15 @@ public final class FloatingBlockManager {
              */
             cleanupSavedFloatingBlockStands(w, dailyRewardLoc, socialsLoc, storeLoc, classesLoc);
 
-            // 1) DAILY REWARD — subtitle is per-player via NMS metadata packets
+            // 1) REWARDS — opens the Rewards menu (daily reward + the monthly supporter reward).
+            // The subtitle is per-player via NMS metadata packets: how many rewards they can claim right now.
             this.core.dailyRewardEntry = this.core.floatingBlocks.add(
                     dailyRewardLoc,
                     new ItemStack(Material.CHEST, 1, (short) 0),
-                    "&e&lDAILY REWARD",
+                    "&e&lREWARDS",
+                    (player) -> "&a" + this.core.getDailyRewards().claimableCount(player) + " &rto claim!",
                     (player) -> {
-                        PlayerData d = this.core.getDataManager().getPlayerData(player);
-                        if (d == null) return "&aClick to Claim!";
-
-                        long elapsed = System.currentTimeMillis() - d.lastDailyReward;
-
-                        if (d.lastDailyReward > 0 && elapsed < DAILY_REWARD_COOLDOWN) {
-                            return "&rNext Reward: &a" + this.core.formatCooldown(DAILY_REWARD_COOLDOWN - elapsed);
-                        }
-
-                        return "&aClick to Claim!";
-                    },
-                    (player) -> {
-                        this.core.getDailyRewards().claimDailyReward(player);
+                        new RewardsGUI(this.core).inv.open(player);
                     }
             );
 

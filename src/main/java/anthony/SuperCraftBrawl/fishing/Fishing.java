@@ -7,15 +7,9 @@ import anthony.util.ItemHelper;
 import net.md_5.bungee.api.chat.ComponentBuilder;
 import net.md_5.bungee.api.chat.HoverEvent;
 import net.md_5.bungee.api.chat.TextComponent;
-import net.minecraft.server.v1_8_R3.EntityArmorStand;
-import net.minecraft.server.v1_8_R3.PacketPlayOutEntityDestroy;
-import net.minecraft.server.v1_8_R3.PacketPlayOutSpawnEntityLiving;
-import net.minecraft.server.v1_8_R3.WorldServer;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.craftbukkit.v1_8_R3.CraftWorld;
-import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -112,8 +106,7 @@ public class Fishing implements Listener {
             }
 
             if (fish == FishType.CRATE) {
-                p.sendMessage(main.color("&3&l(!) &rYou have found &e1 MysteryChest&r!"));
-                data.mysteryChests++;
+                main.getMysteryChestManager().giveRandomChest(p, "&3&l(!)");
             } else if (fish == FishType.EXP) {
                 int r = rand.nextInt(40) + 481;
                 data.exp += r;
@@ -548,44 +541,13 @@ public class Fishing implements Listener {
         } else {
             reward = FishType.CRATE;
             amount = 1;
-            p.sendMessage(main.color("&3&l(!) &rYou have found &e1 MysteryChest&r!"));
-            data.mysteryChests += amount;
-            hologram(p);
+            main.getMysteryChestManager().giveRandomChest(p, "&3&l(!)");
         }
 
         if (main.getGameManager().GetInstanceOfPlayer(p) == null && updateScoreboard)
             main.getScoreboardManager().lobbyBoard(p);
 
         return reward.getItem();
-    }
-
-    private void hologram(Player player) {
-        PlayerData data = main.getDataManager().getPlayerData(player);
-        if (data != null && main.msHologram.get(player) != null) {
-            if (player.getWorld() == main.getLobbyWorld()) {
-                EntityArmorStand stand = main.msHologram.get(player);
-                PacketPlayOutEntityDestroy destroyPacket = new PacketPlayOutEntityDestroy(
-                        stand.getId());
-                ((CraftPlayer) player).getHandle().playerConnection
-                        .sendPacket(destroyPacket);
-                Location loc = new Location(main.getLobbyWorld(), 194.520, 115.7, 641.500);
-
-                WorldServer s = ((CraftWorld) loc.getWorld()).getHandle();
-                stand = new EntityArmorStand(s);
-
-                stand.setLocation(loc.getX(), loc.getY(), loc.getZ(), 0, 0);
-                stand.setCustomName(
-                        main.color("&e&l" + data.mysteryChests + " &eto open!"));
-                stand.setCustomNameVisible(true);
-                stand.setGravity(false);
-                stand.setInvisible(true);
-                PacketPlayOutSpawnEntityLiving packet = new PacketPlayOutSpawnEntityLiving(
-                        stand);
-                ((CraftPlayer) player).getHandle().playerConnection.sendPacket(packet);
-                main.msHologram.put(player, stand);
-                main.getDataManager().saveData(data);
-            }
-        }
     }
 
     private void removeFish(Item i) {

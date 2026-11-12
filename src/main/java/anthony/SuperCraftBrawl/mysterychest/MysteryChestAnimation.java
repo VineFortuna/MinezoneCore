@@ -1,6 +1,6 @@
-package anthony.SuperCraftBrawl;
+package anthony.SuperCraftBrawl.mysterychest;
 
-import anthony.SuperCraftBrawl.playerdata.PlayerData;
+import anthony.SuperCraftBrawl.Core;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Color;
@@ -25,28 +25,33 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
-import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.EulerAngle;
 import org.bukkit.util.Vector;
 
+import java.util.Collections;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class MysteryChestAnimation extends BukkitRunnable {
 
-    private static final String META_KEY = "mystery_loot";
+    /** The loot items thrown out on the reveal, so nobody can pick them up. Each is removed again after 3 seconds. */
+    private static final Set<UUID> LOOT_ITEMS = Collections.newSetFromMap(new ConcurrentHashMap<UUID, Boolean>());
     private static boolean PICKUP_LISTENER_REGISTERED = false;
 
     private final Core main;
     private final Player player;
     private final UUID playerId;
-    private final PlayerData data;
+    private final ChestReward reward;
     private final Location base;
 
     private ArmorStand display; // floating spinning chest (helmet)
     private ArmorStand holo;    // rolling/countdown text
     private int ticks = 0;
+    private boolean revealed = false;
+    private boolean finished = false;
     private double angle = 0.0;
     private final Random random = new Random();
 
@@ -60,11 +65,11 @@ public class MysteryChestAnimation extends BukkitRunnable {
     // Per-session guard (unregistered on cleanup)
     private SessionGuard guard;
 
-    public MysteryChestAnimation(Core main, Player player, PlayerData data, Location displayAboveBlock) {
+    public MysteryChestAnimation(Core main, Player player, ChestReward reward, Location displayAboveBlock) {
         this.main = main;
         this.player = player;
         this.playerId = player.getUniqueId();
-        this.data = data;
+        this.reward = reward;
         this.base = displayAboveBlock.clone().add(0, 0.6, 0); // float a bit higher
     }
 
@@ -181,71 +186,32 @@ public class MysteryChestAnimation extends BukkitRunnable {
                 .build());
         fw.setFireworkMeta(meta);
 
-        // reward logic (preserves your chances/messages)
-        int chance = random.nextInt(100);
-        ItemStack icon;
-        if (chance <= 5) {
-            if (data.astronaut == 0) {
-                data.astronaut = 1;
-                player.sendMessage(main.color("&9&l(!) &rYou unlocked &eAstronaut Outfit!"));
-                player.sendTitle(main.color("&e&lUNLOCKED"), main.color("&eAstronaut Outfit"));
-            } else {
-                data.tokens += 25;
-                player.sendMessage(main.color("&9&l(!) &rYou received &e25 Tokens &rfor a duplicate item"));
-                player.sendTitle(main.color("&c&lDUPLICATE"), main.color("&eAstronaut Outfit"));
-            }
-            icon = new ItemStack(Material.IRON_HELMET);
-            lootBurst(icon, 8);
-            repeatColorFireworks(Color.LIME, 5);
-        } else if (chance <= 20) {
-            if (data.santaoutfit == 0) {
-                data.santaoutfit = 1;
-                player.sendMessage(main.color("&9&l(!) &rYou unlocked &c&lSanta Outfit!"));
-                player.sendTitle(main.color("&e&lUNLOCKED"), main.color("&c&lSanta Outfit"));
-            } else {
-                data.tokens += 50;
-                player.sendMessage(main.color("&9&l(!) &rYou received &e50 Tokens &rfor a duplicate item"));
-                player.sendTitle(main.color("&c&lDUPLICATE"), main.color("&c&lSanta Outfit"));
-            }
-            icon = new ItemStack(Material.REDSTONE_BLOCK);
-            lootBurst(icon, 8);
-            singleColorFirework(Color.RED);
-        } else if (chance <= 40) {
-            data.melon += 14;
-            player.sendMessage(main.color("&9&l(!) &rYou unlocked &e14 Melons!"));
-            player.sendTitle(main.color("&e&lUNLOCKED"), main.color("&e14 Melons"));
-            icon = new ItemStack(Material.MELON, 14);
-            lootBurst(icon, 10);
-            singleColorFirework(Color.LIME);
-        } else if (chance <= 60) {
-            data.melon += 20;
-            player.sendMessage(main.color("&9&l(!) &rYou unlocked &e20 Melons!"));
-            player.sendTitle(main.color("&e&lUNLOCKED"), main.color("&e20 Melons"));
-            icon = new ItemStack(Material.MELON, 20);
-            lootBurst(icon, 10);
-            singleColorFirework(Color.ORANGE);
-        } else if (chance <= 80) {
-            data.paintball += 23;
-            player.sendMessage(main.color("&9&l(!) &rYou unlocked &e23 Paintballs!"));
-            player.sendTitle(main.color("&e&lUNLOCKED"), main.color("&e23 Paintballs"));
-            icon = new ItemStack(Material.SNOW_BALL, 23);
-            lootBurst(icon, 10);
-            singleColorFirework(Color.BLUE);
-        } else {
-            data.paintball += 17;
-            player.sendMessage(main.color("&9&l(!) &rYou unlocked &e17 Paintballs!"));
-            player.sendTitle(main.color("&e&lUNLOCKED"), main.color("&e17 Paintballs"));
-            icon = new ItemStack(Material.SNOW_BALL, 17);
-            lootBurst(icon, 10);
-            singleColorFirework(Color.BLUE);
+        // The prize was rolled and given before the animation started, so this only shows it off
+        revealed = true;
+        ItemStack icon = reward.lootIcon(player);
+        switch (reward.type) {
+            case PAINTBALLS:
+                lootBurst(icon, 10);
+                singleColorFirework(Color.BLUE);
+                break;
+            case MELONS:
+                lootBurst(icon, 10);
+                singleColorFirework(Color.LIME);
+                break;
+            default:
+                lootBurst(icon, 8);
+                singleColorFirework(reward.rarity.fireworkColor);
+                if (reward.rarity == ChestRarity.LEGENDARY)
+                    repeatColorFireworks(reward.rarity.fireworkColor, 5);
+                break;
         }
-
-        // persist + update UI
-        main.getDataManager().saveData(data);
-        main.getScoreboardManager().lobbyBoard(player);
+        reward.announce(main, player);
     }
 
-    private void cleanup(boolean finished) {
+    private void cleanup(boolean finishedNormally) {
+        if (finished) return;
+        finished = true;
+
         cancel();
         if (display != null && !display.isDead()) display.remove();
         if (holo != null && !holo.isDead()) holo.remove();
@@ -253,7 +219,12 @@ public class MysteryChestAnimation extends BukkitRunnable {
             HandlerList.unregisterAll(guard);
             guard = null;
         }
-        if (main.getGameManager() != null) main.getMysteryChestManager().chestCanOpen = false;
+        main.getMysteryChestManager().chestCanOpen = false;
+
+        // Cut short before the reveal: the prize is already theirs, so just tell them what it was
+        if (!revealed && player != null && player.isOnline()) {
+            reward.announce(main, player);
+        }
     }
 
     // ===== visuals / audio helpers =====
@@ -311,7 +282,8 @@ public class MysteryChestAnimation extends BukkitRunnable {
 
             // make unpickable
             item.setPickupDelay(Integer.MAX_VALUE / 4);
-            item.setMetadata(META_KEY, new FixedMetadataValue(main, true));
+            final UUID itemId = item.getUniqueId();
+            LOOT_ITEMS.add(itemId);
 
             // toss physics
             Vector v = new Vector(
@@ -324,6 +296,7 @@ public class MysteryChestAnimation extends BukkitRunnable {
             // auto-remove
             new BukkitRunnable() {
                 @Override public void run() {
+                    LOOT_ITEMS.remove(itemId);
                     if (!item.isDead()) item.remove();
                 }
             }.runTaskLater(main, 60L);
@@ -338,7 +311,7 @@ public class MysteryChestAnimation extends BukkitRunnable {
     private static class PickupBlocker implements Listener {
         @EventHandler
         public void onPickup(PlayerPickupItemEvent e) {
-            if (e.getItem() != null && e.getItem().hasMetadata(META_KEY)) {
+            if (e.getItem() != null && LOOT_ITEMS.contains(e.getItem().getUniqueId())) {
                 e.setCancelled(true);
             }
         }

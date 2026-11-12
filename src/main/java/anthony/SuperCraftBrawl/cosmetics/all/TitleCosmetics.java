@@ -1,11 +1,16 @@
 package anthony.SuperCraftBrawl.cosmetics.all;
 
 import anthony.SuperCraftBrawl.Core;
+import anthony.SuperCraftBrawl.cosmetics.ChestCosmetic;
 import anthony.SuperCraftBrawl.cosmetics.Cosmetic;
 import anthony.SuperCraftBrawl.cosmetics.CosmeticCategory;
+import anthony.SuperCraftBrawl.cosmetics.CosmeticType;
 import anthony.SuperCraftBrawl.cosmetics.CosmeticRegistry;
+import anthony.SuperCraftBrawl.cosmetics.PassCosmetic;
+import anthony.SuperCraftBrawl.mysterychest.ChestRarity;
 import anthony.SuperCraftBrawl.ranks.Rank;
 import anthony.util.ItemHelper;
+import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -30,6 +35,13 @@ public final class TitleCosmetics {
         main.getTitlePacket().registerTitle("SCB Halloween Champ 2024", main.color("&6&lSCB HALLOWEEN CHAMP (2024)"), 0.2);
         main.getTitlePacket().registerTitle("SCB Winter Champ 2025", main.color("&b&lSCB WINTER CHAMP (2025)"), 0.2);
 
+        registry.register(passTitle(main, "Jolly", "&a&lJolly", Material.COOKIE, 0,
+                "&7Spread some holiday cheer", "&7above your head!"));
+        registry.register(passTitle(main, "Winter Warrior", "&b&lWinter Warrior", Material.IRON_SWORD, 0,
+                "&7For those who brave", "&7the coldest winter."));
+        registry.register(passTitle(main, "Christmas Legend", "&6&lChristmas &c&lLegend", Material.SAPLING, 1,
+                "&7Awarded to those who", "&7conquered the whole Christmas Pass."));
+
         registry.register(trickOrTreater(main));
         registry.register(freddyFazbear(main));
         registry.register(fiestaDeLaNoche(main));
@@ -45,10 +57,69 @@ public final class TitleCosmetics {
                 "&6&lSCB HALLOWEEN CHAMP (2024)", "2024 Halloween Champion", "Jessey2105"));
         registry.register(nameLockedTitle(main, "SCB Winter Champ 2025", Material.SNOW_BLOCK,
                 "&b&lSCB WINTER CHAMP (2025)", "2025 Winter Champion", "CowNecromancer"));
+
+        // Won from MysteryChests
+        registry.register(chestTitle(main, "certified_noob", "&7&lCertified Noob", ChestRarity.COMMON, Material.WOOD_SWORD,
+                "&7We all start somewhere!"));
+        registry.register(chestTitle(main, "sweaty", "&6&lSweaty", ChestRarity.COMMON, Material.WATER_BUCKET,
+                "&7For those who try", "&7just a little too hard."));
+        registry.register(chestTitle(main, "brawler", "&c&lBrawler", ChestRarity.UNCOMMON, Material.IRON_SWORD,
+                "&7Always up for a fight."));
+        registry.register(chestTitle(main, "lucky", "&a&lLucky", ChestRarity.UNCOMMON, Material.EMERALD,
+                "&7Fortune is on your side."));
+        registry.register(chestTitle(main, "clutch_king", "&e&lClutch King", ChestRarity.RARE, Material.GOLD_INGOT,
+                "&7Wins it when it matters most."));
+        registry.register(chestTitle(main, "last_one_standing", "&b&lLast One Standing", ChestRarity.RARE, Material.DIAMOND_SWORD,
+                "&7Outlasts everyone else."));
+        registry.register(chestTitle(main, "rainbow", "&c&lR&6&la&e&li&a&ln&b&lb&9&lo&5&lw", ChestRarity.RARE,
+                Material.STAINED_CLAY, "&7Every color at once."));
+        registry.register(chestTitle(main, "untouchable", "&6&lUntouchable", ChestRarity.LEGENDARY, Material.DIAMOND_CHESTPLATE,
+                "&7Nobody lays a finger on you."));
+    }
+
+    /**
+     * A title won from MysteryChests. The id doubles as the title key, and the text shown above the
+     * player's head is registered here too, so a title is defined in exactly one place.
+     */
+    private static Cosmetic chestTitle(final Core main, final String id, String text, ChestRarity rarity, Material icon,
+                                       String... description) {
+        main.getTitlePacket().registerTitle(id, main.color(text), 0.2);
+        return new ChestCosmetic(main, CosmeticType.TITLE, id, ChatColor.stripColor(main.color(text)), rarity,
+                new ItemStack(icon), description) {
+            @Override
+            public void onEquip(Player player) {
+                main.getTitlePacket().setTitle(player, id);
+            }
+
+            @Override
+            public void onUnequip(Player player) {
+                main.getTitlePacket().clearTitle(player);
+            }
+        };
+    }
+
+    /**
+     * A title earned from the Battle Pass. The id doubles as the title key, and the text shown above
+     * the player's head is registered here too, so a pass title is defined in exactly one place.
+     */
+    private static Cosmetic passTitle(Core main, String id, String text, Material icon, int iconData,
+                                      String... description) {
+        main.getTitlePacket().registerTitle(id, main.color(text), 0.2);
+        return new PassCosmetic(main, CosmeticType.TITLE, id, id, text, icon, iconData, description) {
+            @Override
+            public void onEquip(Player player) {
+                main.getTitlePacket().setTitle(player, id);
+            }
+
+            @Override
+            public void onUnequip(Player player) {
+                main.getTitlePacket().clearTitle(player);
+            }
+        };
     }
 
     private static Cosmetic trickOrTreater(Core main) {
-        return new Cosmetic("Trick-or-Treater", CosmeticCategory.TITLE, "Trick-or-Treater",
+        return new Cosmetic("Trick-or-Treater", CosmeticType.TITLE, CosmeticCategory.HOLIDAY, "Trick-or-Treater",
                 "Halloween 2025 Exclusive") {
             public ItemStack getIcon(Player player) {
                 int found = main.getHalloweenManager() != null ? main.getHalloweenManager().getFoundCount(player.getUniqueId()) : 0;
@@ -76,7 +147,7 @@ public final class TitleCosmetics {
     }
 
     private static Cosmetic freddyFazbear(Core main) {
-        return new Cosmetic("Freddy Fazbear", CosmeticCategory.TITLE, "Freddy Fazbear",
+        return new Cosmetic("Freddy Fazbear", CosmeticType.TITLE, CosmeticCategory.HOLIDAY, "Freddy Fazbear",
                 "Halloween 2025 Exclusive") {
             public ItemStack getIcon(Player player) {
                 int found = main.getHalloweenManager() != null ? main.getHalloweenManager().getFoundCount(player.getUniqueId()) : 0;
@@ -104,7 +175,7 @@ public final class TitleCosmetics {
     }
 
     private static Cosmetic fiestaDeLaNoche(Core main) {
-        return new Cosmetic("Fiesta De La Noche", CosmeticCategory.TITLE, "Fiesta De La Noche",
+        return new Cosmetic("Fiesta De La Noche", CosmeticType.TITLE, CosmeticCategory.RANK, "Fiesta De La Noche",
                 Rank.VIP.getTag() + "&c+ Exclusive") {
             public ItemStack getIcon(Player player) {
                 return withRequirementLore(ItemHelper.setDetails(new ItemStack(Material.FIREWORK), main.color("&b&lFIESTA DE LA NOCHE"),
@@ -130,7 +201,7 @@ public final class TitleCosmetics {
     }
 
     private static Cosmetic merry(Core main) {
-        return new Cosmetic("Merry", CosmeticCategory.TITLE, "Merry",
+        return new Cosmetic("Merry", CosmeticType.TITLE, CosmeticCategory.HOLIDAY, "Merry",
                 "Christmas 2025 Exclusive") {
             public ItemStack getIcon(Player player) {
                 return withRequirementLore(ItemHelper.setDetails(new ItemStack(Material.LONG_GRASS, 1, (byte) 2), "&c&lMerry"));
@@ -155,7 +226,7 @@ public final class TitleCosmetics {
     }
 
     private static Cosmetic hoHoHo(Core main) {
-        return new Cosmetic("Ho Ho Ho", CosmeticCategory.TITLE, "Ho Ho Ho",
+        return new Cosmetic("Ho Ho Ho", CosmeticType.TITLE, CosmeticCategory.HOLIDAY, "Ho Ho Ho",
                 "Christmas 2025 Exclusive") {
             public ItemStack getIcon(Player player) {
                 return withRequirementLore(ItemHelper.createSkullTexture(HOHOHO_TEXTURE, "&c&lHO &2&lHO &c&lHO"));
@@ -182,7 +253,7 @@ public final class TitleCosmetics {
     /** Tournament-champion titles: locked to one exact player name, different icon/name. */
     private static Cosmetic nameLockedTitle(Core main, String cosmeticId, Material iconMaterial, String displayName,
                                              String championLabel, String requiredPlayerName) {
-        return new Cosmetic(cosmeticId, CosmeticCategory.TITLE, main.color(displayName),
+        return new Cosmetic(cosmeticId, CosmeticType.TITLE, CosmeticCategory.ACHIEVEMENT, main.color(displayName),
                 "Tournament Champion Exclusive") {
             public ItemStack getIcon(Player player) {
                 return withRequirementLore(ItemHelper.setDetails(new ItemStack(iconMaterial), main.color(displayName),

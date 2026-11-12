@@ -7,8 +7,9 @@ import anthony.SuperCraftBrawl.Game.GameSettings;
 import anthony.SuperCraftBrawl.Game.GameType;
 import anthony.SuperCraftBrawl.Timer;
 import anthony.SuperCraftBrawl.cosmetics.Cosmetic;
-import anthony.SuperCraftBrawl.cosmetics.CosmeticCategory;
+import anthony.SuperCraftBrawl.cosmetics.CosmeticType;
 import anthony.SuperCraftBrawl.cosmetics.CosmeticManager;
+import anthony.SuperCraftBrawl.cosmetics.DeathEffectAnimation;
 import anthony.SuperCraftBrawl.gui.ClassMasteryGUI;
 import anthony.SuperCraftBrawl.mastery.MasteryHeads;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
@@ -307,17 +308,7 @@ public abstract class BaseClass {
 				+ "Spectator" + ChatColor.RESET);
 		instance.sendScoreboardUpdate(player);
 
-		Random r = new Random();
-		int chance = r.nextInt(1000);
-
-		if (chance >= 0 && chance <= 1) {
-
-			if (data != null && instance.savesStats()) {
-				data.mysteryChests++;
-				player.sendMessage(instance.getGameManager().getMain()
-						.color("&5&l(!) &rYou have found &e1 MysteryChest!"));
-			}
-		}
+		instance.rollChestDrop(player, 2); // 0.2%
 
 		tellAll("" + ChatColor.DARK_GREEN + ChatColor.BOLD + "(!) " + ChatColor.RESET
 				+ p.getPlayer().getName() + " " + baseClassDead.getType().getTag() + ChatColor.RED
@@ -543,7 +534,7 @@ public abstract class BaseClass {
 
 	private Material checkDeathEffect(PlayerData data, Player p) {
 		CosmeticManager cosmeticManager = instance.getGameManager().getMain().getCosmeticManager();
-		Cosmetic cosmetic = cosmeticManager.getEquipped(p, CosmeticCategory.DEATH_EFFECT);
+		Cosmetic cosmetic = cosmeticManager.getActive(p, CosmeticType.DEATH_EFFECT);
 
 		if (data != null && cosmetic != null && p.hasPermission("scb.deathParticles")) {
 			return cosmetic.getIcon(p).getType();
@@ -553,6 +544,15 @@ public abstract class BaseClass {
 
 	private void deathParticles(PlayerData data, Player p) {
 		Location pLocation = p.getLocation();
+
+		// Death effects that draw their own animation (e.g. from the Battle Pass). Unlike the classic
+		// item ring below, these don't need the scb.deathParticles permission - unlocking is enough.
+		Cosmetic equipped = instance.getGameManager().getMain().getCosmeticManager().getActive(p, CosmeticType.DEATH_EFFECT);
+		if (equipped instanceof DeathEffectAnimation
+				&& instance.getGameManager().getMain().getCosmeticManager().canUse(p, equipped)) {
+			((DeathEffectAnimation) equipped).play(pLocation);
+			return;
+		}
 		List<Item> deathParticles = new ArrayList<>();
 
 		Material mat = checkDeathEffect(data, p);

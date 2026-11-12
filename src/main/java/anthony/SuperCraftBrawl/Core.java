@@ -9,6 +9,7 @@ import anthony.SuperCraftBrawl.cosmetics.CosmeticManager;
 import anthony.SuperCraftBrawl.cosmetics.CosmeticRegistry;
 import anthony.SuperCraftBrawl.cosmetics.GadgetListener;
 import anthony.SuperCraftBrawl.cosmetics.all.DeathEffectCosmetics;
+import anthony.SuperCraftBrawl.cosmetics.all.DoubleJumpCosmetics;
 import anthony.SuperCraftBrawl.cosmetics.all.GadgetCosmetics;
 import anthony.SuperCraftBrawl.cosmetics.all.OutfitCosmetics;
 import anthony.SuperCraftBrawl.cosmetics.all.PetCosmetics;
@@ -190,6 +191,7 @@ public class Core extends JavaPlugin implements Listener {
     public GadgetListener gadgetListener;
     private CosmeticRegistry cosmeticRegistry;
     private CosmeticManager cosmeticManager;
+    private anthony.SuperCraftBrawl.mysterychest.ChestStorage chestStorage;
 
     //STAFF HELP:
     public StaffHelpManager  staffHelpManager;
@@ -199,9 +201,11 @@ public class Core extends JavaPlugin implements Listener {
 
     //REWARDS:
     public DailyRewards dailyRewards;
+    private anthony.SuperCraftBrawl.rewards.SupporterRewards supporterRewards;
 
     //BATTLE PASS (null if it failed to start):
     private anthony.SuperCraftBrawl.battlepass.BattlePassManager battlePassManager;
+    private anthony.SuperCraftBrawl.sleigh.SleighManager sleighManager;
 
     public Core() {
         this.staffchat = new ArrayList<Player>();
@@ -222,9 +226,19 @@ public class Core extends JavaPlugin implements Listener {
         return dailyRewards;
     }
 
+    /** May be null if it failed to start (then there is no monthly supporter reward) - always null-check. */
+    public anthony.SuperCraftBrawl.rewards.SupporterRewards getSupporterRewards() {
+        return supporterRewards;
+    }
+
     /** May be null if the Battle Pass failed to start - always null-check. */
     public anthony.SuperCraftBrawl.battlepass.BattlePassManager getBattlePassManager() {
         return battlePassManager;
+    }
+
+    /** May be null if the sleigh failed to start - always null-check. */
+    public anthony.SuperCraftBrawl.sleigh.SleighManager getSleighManager() {
+        return sleighManager;
     }
 
     /** Safe to call from anywhere in game code; does nothing if the Battle Pass is off. */
@@ -243,6 +257,11 @@ public class Core extends JavaPlugin implements Listener {
 
     public CosmeticManager getCosmeticManager() {
         return cosmeticManager;
+    }
+
+    /** May be null if it failed to start (then MysteryChests are off) - always null-check. */
+    public anthony.SuperCraftBrawl.mysterychest.ChestStorage getChestStorage() {
+        return chestStorage;
     }
 
     public PartyManager getPartyManager() {
@@ -756,6 +775,16 @@ public class Core extends JavaPlugin implements Listener {
     private void enableCosmeticsSystem() {
         getDatabaseManager().ensurePlayerCosmeticsTable();
 
+        // Isolated so a MysteryChest storage problem can never stop the rest of the plugin from loading.
+        // Created before the cosmetics so chest cosmetics can already be checked when players join.
+        try {
+            chestStorage = new anthony.SuperCraftBrawl.mysterychest.ChestStorage(this);
+        } catch (Throwable t) {
+            chestStorage = null;
+            getLogger().severe("[MysteryChests] Failed to start, MysteryChests are disabled: " + t);
+            t.printStackTrace();
+        }
+
         cosmeticRegistry = new CosmeticRegistry();
         cosmeticManager = new CosmeticManager(this, cosmeticRegistry, new CosmeticDataDAO(this));
 
@@ -766,6 +795,7 @@ public class Core extends JavaPlugin implements Listener {
         TitleCosmetics.registerAll(this, cosmeticRegistry);
         WinEffectCosmetics.registerAll(this, cosmeticRegistry);
         DeathEffectCosmetics.registerAll(this, cosmeticRegistry);
+        DoubleJumpCosmetics.registerAll(this, cosmeticRegistry);
     }
 
     /*
@@ -795,6 +825,33 @@ public class Core extends JavaPlugin implements Listener {
             battlePassCommand.setExecutor(new anthony.SuperCraftBrawl.battlepass.BattlePassCommand(this));
         else
             System.out.print("battlepass was null!");
+
+        PluginCommand sleighCommand = getCommand("sleigh");
+        if (sleighCommand != null)
+            sleighCommand.setExecutor(new anthony.SuperCraftBrawl.sleigh.SleighCommand(this));
+        else
+            System.out.print("sleigh was null!");
+
+        anthony.SuperCraftBrawl.battlepass.BattlePassTierCommand tierCommand =
+                new anthony.SuperCraftBrawl.battlepass.BattlePassTierCommand(this);
+        for (String name : new String[] { "bpupgrade", "bpdowngrade" }) {
+            PluginCommand tierPluginCommand = getCommand(name);
+            if (tierPluginCommand != null)
+                tierPluginCommand.setExecutor(tierCommand);
+            else
+                System.out.print(name + " was null!");
+        }
+
+        // Ops-only cosmetic testing (see CosmeticTestCommand). A problem here only loses these two commands.
+        anthony.SuperCraftBrawl.cosmetics.CosmeticTestCommand cosmeticTestCommand =
+                new anthony.SuperCraftBrawl.cosmetics.CosmeticTestCommand(this);
+        for (String name : new String[] { "enableallcosmetics", "resetcosmetics" }) {
+            PluginCommand testPluginCommand = getCommand(name);
+            if (testPluginCommand != null)
+                testPluginCommand.setExecutor(cosmeticTestCommand);
+            else
+                System.out.print(name + " was null!");
+        }
 
         claimPartyAlias();
         // Again once every plugin has finished enabling, in case one registers /p late
@@ -898,12 +955,30 @@ public class Core extends JavaPlugin implements Listener {
         levelManager = new LevelManager(this);
         dailyRewards = new DailyRewards(this);
 
+        // Isolated so a problem here can never stop the rest of the plugin from loading
+        try {
+            supporterRewards = new anthony.SuperCraftBrawl.rewards.SupporterRewards(this);
+        } catch (Throwable t) {
+            supporterRewards = null;
+            getLogger().severe("[SupporterRewards] Failed to start, supporter rewards are disabled: " + t);
+            t.printStackTrace();
+        }
+
         // Isolated so a Battle Pass problem can never stop the rest of the plugin from loading
         try {
             battlePassManager = new anthony.SuperCraftBrawl.battlepass.BattlePassManager(this);
         } catch (Throwable t) {
             battlePassManager = null;
             getLogger().severe("[BattlePass] Failed to start, Battle Pass is disabled: " + t);
+            t.printStackTrace();
+        }
+
+        // Isolated like the Battle Pass: an experimental feature must never stop the plugin from loading
+        try {
+            sleighManager = new anthony.SuperCraftBrawl.sleigh.SleighManager(this);
+        } catch (Throwable t) {
+            sleighManager = null;
+            getLogger().severe("[Sleigh] Failed to start, the sleigh is disabled: " + t);
             t.printStackTrace();
         }
 
@@ -2051,7 +2126,7 @@ public class Core extends JavaPlugin implements Listener {
             this.armorStandManager.addMysteryChestHologram(p, loc, name);
 
             loc = new Location(this.getLobbyWorld(), 198.5, 105.2, 650.5);
-            name = color("&a" + data.mysteryChests + " &rto open!");
+            name = color(getMysteryChestManager().hologramLine(p));
             this.armorStandManager.addMysteryChestHologram(p, loc, name);
         }
     }
@@ -2238,7 +2313,10 @@ public class Core extends JavaPlugin implements Listener {
             // GADGET/OUTFIT items a game or command doesn't know to restore. Null-checked:
             // onEnable() calls ResetPlayer() for already-online players (on a /reload) before
             // enableCosmeticsSystem() has run.
-            if (cosmeticManager != null) cosmeticManager.reapply(player);
+            if (cosmeticManager != null) {
+                cosmeticManager.rerollRandom(player); // back from a game: the randomizer rolls again
+                cosmeticManager.reapply(player);
+            }
         }
     }
 
@@ -2290,8 +2368,16 @@ public class Core extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (sleighManager != null)
+            sleighManager.shutdown(); // remove its horses and stands before the lobby world is saved
         if (battlePassManager != null)
             battlePassManager.shutdown();
+        if (gadgetListener != null)
+            gadgetListener.shutdown(); // put any paintball paint back before the lobby world is saved
+        if (chestStorage != null)
+            chestStorage.shutdown();
+        if (supporterRewards != null)
+            supporterRewards.shutdown();
         if (lobbyBuildManager != null)
             lobbyBuildManager.clearPlacedBlocks();
         if (maxHealthGuard != null)

@@ -2,7 +2,7 @@ package anthony.SuperCraftBrawl.commands;
 
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.cosmetics.Cosmetic;
-import anthony.SuperCraftBrawl.cosmetics.CosmeticCategory;
+import anthony.SuperCraftBrawl.cosmetics.CosmeticType;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.GameLootDrops;
 import anthony.SuperCraftBrawl.Game.GameSettings;
@@ -708,7 +708,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return;
 		}
 
-		Cosmetic candyAura = main.getCosmeticManager().registry().get(CosmeticCategory.TRAIL, "candy_aura");
+		Cosmetic candyAura = main.getCosmeticManager().registry().get(CosmeticType.TRAIL, "candy_aura");
 		if (!candyAura.isUnlocked(player)) {
 			player.sendMessage(candyAura.getUnlockMessage(player));
 			return;
@@ -721,8 +721,8 @@ public class Commands implements CommandExecutor, TabCompleter {
 			player.sendMessage(main.color("&dCandy Aura &aenabled&d. Sweet!"));
 			break;
 		case "off":
-			if (candyAura.id.equals(main.getCosmeticManager().getEquippedId(player, CosmeticCategory.TRAIL))) {
-				main.getCosmeticManager().unequip(player, CosmeticCategory.TRAIL);
+			if (candyAura.id.equals(main.getCosmeticManager().getEquippedId(player, CosmeticType.TRAIL))) {
+				main.getCosmeticManager().unequip(player, CosmeticType.TRAIL);
 			}
 			player.sendMessage(main.color("&dCandy Aura &cdisabled&d."));
 			break;

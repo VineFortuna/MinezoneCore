@@ -21,7 +21,7 @@ public final class CosmeticGuiUtil {
 
     /**
      * Creates a copy of an item icon with an additional status line in its lore.
-     * Used to show selected categories or equipped cosmetics.
+     * Used to show selected types or equipped cosmetics.
      */
     public static ItemStack withStatusLore(ItemStack icon, String statusLine) {
         ItemStack copy = icon.clone();
@@ -47,7 +47,7 @@ public final class CosmeticGuiUtil {
     public static ClickableItem toggleItem(Core main, CosmeticManager manager, Cosmetic cosmetic, Player player,
                                             ItemStack icon, SmartInventory closeOnSuccess) {
         return ClickableItem.of(icon, e -> {
-            if (!cosmetic.isUnlocked(player)) {
+            if (!manager.canUse(player, cosmetic)) {
                 player.sendMessage(cosmetic.getUnlockMessage(player));
                 return;
             }
@@ -65,7 +65,7 @@ public final class CosmeticGuiUtil {
     public static ClickableItem selectItem(Core main, CosmeticManager manager, Cosmetic cosmetic, Player player,
                                             ItemStack icon, SmartInventory closeOnSuccess) {
         return ClickableItem.of(icon, e -> {
-            if (!cosmetic.isUnlocked(player)) {
+            if (!manager.canUse(player, cosmetic)) {
                 player.sendMessage(cosmetic.getUnlockMessage(player));
                 return;
             }
@@ -82,7 +82,7 @@ public final class CosmeticGuiUtil {
     public static ClickableItem toggleItem(Core main, CosmeticManager manager, Cosmetic cosmetic, Player player,
                                             ItemStack icon, Runnable onChange) {
         return ClickableItem.of(icon, e -> {
-            if (!cosmetic.isUnlocked(player)) {
+            if (!manager.canUse(player, cosmetic)) {
                 player.sendMessage(cosmetic.getUnlockMessage(player));
                 return;
             }
@@ -99,7 +99,7 @@ public final class CosmeticGuiUtil {
     public static ClickableItem selectItem(Core main, CosmeticManager manager, Cosmetic cosmetic, Player player,
                                             ItemStack icon, Runnable onChange) {
         return ClickableItem.of(icon, e -> {
-            if (!cosmetic.isUnlocked(player)) {
+            if (!manager.canUse(player, cosmetic)) {
                 player.sendMessage(cosmetic.getUnlockMessage(player));
                 return;
             }

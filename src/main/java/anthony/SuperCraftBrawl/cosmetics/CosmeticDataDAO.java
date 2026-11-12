@@ -13,6 +13,8 @@ import java.util.UUID;
 public class CosmeticDataDAO {
 
     private static final String TABLE = "scb_player_cosmetics";
+    // The "category" column of this table holds the cosmetic TYPE (OUTFIT, GADGET, ...). The column keeps its old
+    // name so saved data keeps working; the code calls it a type.
 
     private final Core main;
 
@@ -21,18 +23,18 @@ public class CosmeticDataDAO {
     }
 
     /** Synchronous, indexed PK lookup - called once per join, same pattern as PlayerDataManager's join-time load. */
-    public Map<CosmeticCategory, String> loadEquipped(UUID uuid) {
-        Map<CosmeticCategory, String> result = new EnumMap<>(CosmeticCategory.class);
+    public Map<CosmeticType, String> loadEquipped(UUID uuid) {
+        Map<CosmeticType, String> result = new EnumMap<>(CosmeticType.class);
         String sql = "SELECT category, cosmetic_id FROM " + TABLE + " WHERE uuid = ?";
         try (PreparedStatement ps = main.getDatabaseManager().getConnection().prepareStatement(sql)) {
             ps.setString(1, uuid.toString());
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     try {
-                        CosmeticCategory category = CosmeticCategory.valueOf(rs.getString("category"));
-                        result.put(category, rs.getString("cosmetic_id"));
+                        CosmeticType type = CosmeticType.valueOf(rs.getString("category"));
+                        result.put(type, rs.getString("cosmetic_id"));
                     } catch (IllegalArgumentException ignored) {
-                        // unknown/renamed category value in the DB - skip defensively
+                        // unknown/renamed type value in the DB - skip defensively
                     }
                 }
             }
@@ -43,13 +45,13 @@ public class CosmeticDataDAO {
     }
 
     /** Saves the player's equipped cosmetic to the database asynchronously to avoid blocking the main server thread. */
-    public void saveEquipped(UUID uuid, CosmeticCategory category, String cosmeticId) {
+    public void saveEquipped(UUID uuid, CosmeticType type, String cosmeticId) {
         Bukkit.getScheduler().runTaskAsynchronously(main, () -> {
             String sql = "INSERT INTO " + TABLE + " (uuid, category, cosmetic_id) VALUES (?, ?, ?) " +
                     "ON DUPLICATE KEY UPDATE cosmetic_id = VALUES(cosmetic_id)";
             try (PreparedStatement ps = main.getDatabaseManager().getConnection().prepareStatement(sql)) {
                 ps.setString(1, uuid.toString());
-                ps.setString(2, category.name());
+                ps.setString(2, type.name());
                 ps.setString(3, cosmeticId);
                 ps.executeUpdate();
             } catch (SQLException e) {
@@ -58,12 +60,12 @@ public class CosmeticDataDAO {
         });
     }
 
-    public void deleteEquipped(UUID uuid, CosmeticCategory category) {
+    public void deleteEquipped(UUID uuid, CosmeticType type) {
         Bukkit.getScheduler().runTaskAsynchronously(main, () -> {
             String sql = "DELETE FROM " + TABLE + " WHERE uuid = ? AND category = ?";
             try (PreparedStatement ps = main.getDatabaseManager().getConnection().prepareStatement(sql)) {
                 ps.setString(1, uuid.toString());
-                ps.setString(2, category.name());
+                ps.setString(2, type.name());
                 ps.executeUpdate();
             } catch (SQLException e) {
                 e.printStackTrace();

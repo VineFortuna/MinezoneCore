@@ -73,9 +73,7 @@ public class FishingRewardsGUI implements InventoryProvider {
                                                 + "You have earned " + ChatColor.GREEN + 100 + " Tokens!");
                                         break;
                                     case 2:
-                                        data.mysteryChests++;
-                                        player.sendMessage("" + ChatColor.LIGHT_PURPLE + ChatColor.BOLD + "(!) " + ChatColor.RESET
-                                                + "You have found " + ChatColor.GREEN + 1 + " MysteryChest!");
+                                        main.getMysteryChestManager().giveRandomChest(player, "&d&l(!)");
                                         break;
                                     case 3:
                                         data.exp += 200;

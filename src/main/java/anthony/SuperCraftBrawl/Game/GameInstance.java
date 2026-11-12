@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game;
 
 import java.util.Optional;
+import anthony.SuperCraftBrawl.cosmetics.CosmeticManager;
 import fr.minuskube.inv.SmartInvsPlugin;
 import fr.minuskube.inv.SmartInventory;
 import fr.minuskube.inv.content.InventoryProvider;
@@ -243,6 +244,23 @@ public class GameInstance {
     /** Private games don't count: no stats are saved and no tokens or EXP are given out. */
     public boolean savesStats() {
         return !customGame;
+    }
+
+    /** Players who already had their one MysteryChest roll this game. Only UUIDs, so no Player is kept alive. */
+    private final Set<UUID> chestRolled = new HashSet<>();
+
+    /**
+     * Gives the player a small chance at a MysteryChest for this game: perThousand in 1000.
+     * Each player only gets one roll per game, so they can never get more than one chest from it.
+     * Does nothing in private games, like the rest of the rewards.
+     */
+    public void rollChestDrop(Player player, int perThousand) {
+        if (player == null || !savesStats()) return;
+        if (gameManager.getMain().getDataManager().getPlayerData(player) == null) return;
+        if (!chestRolled.add(player.getUniqueId())) return;
+
+        if (new Random().nextInt(1000) < perThousand)
+            gameManager.getMain().getMysteryChestManager().giveRandomChest(player, "&5&l(!)");
     }
 
     /** Classes players can choose (or be randomly given) in this game. */
@@ -1436,6 +1454,13 @@ public class GameInstance {
         setTeams();
         startLightningDropsTimer();
 
+        // Players using the cosmetics randomizer get a new random double jump / win effect / death effect every game
+        CosmeticManager cosmeticManager = getGameManager().getMain().getCosmeticManager();
+        if (cosmeticManager != null) {
+            for (Player player : players)
+                cosmeticManager.rerollRandom(player);
+        }
+
         if (gameSettings.santaFlyover)
             new SantaFlyoverEvent(this).startEvent(30);
 
@@ -2386,14 +2411,7 @@ public class GameInstance {
                 details.winGame();
             }
 
-            Random r = new Random();
-            int chance = r.nextInt(1000);
-            if (chance >= 0 && chance < 1) {
-                if (data3 != null) {
-                    data3.mysteryChests++;
-                    winner.sendMessage(getGameManager().getMain().color("&5&l(!) &rYou have found &e1 MysteryChest&r!"));
-                }
-            }
+            rollChestDrop(winner, 1); // 0.1%
         }
 
         if (getGameManager().getMain().tournament == true && savesStats()) {
