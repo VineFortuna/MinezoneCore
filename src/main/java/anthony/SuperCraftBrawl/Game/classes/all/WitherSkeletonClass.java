@@ -4,6 +4,7 @@ import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.projectile.FireworkShots;
 import anthony.util.ItemHelper;
 import anthony.util.SoundManager;
 import org.bukkit.Color;
@@ -15,7 +16,6 @@ import org.bukkit.Sound;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Arrow;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
@@ -28,9 +28,6 @@ import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
 import java.util.Random;
 
 public class WitherSkeletonClass extends BaseClass {
@@ -52,8 +49,6 @@ public class WitherSkeletonClass extends BaseClass {
 	private static final double RARE_SHOT_DAMAGE = NORMAL_SHOT_DAMAGE * 2;
 	/** An arrow that lands blasts the players this close to it. */
 	private static final double BLAST_DAMAGE = 8.0;
-	private static final double BLAST_RANGE_HORIZONTAL = 2.5;
-	private static final double BLAST_RANGE_VERTICAL = 2.0;
 
 	/** The extra damage of a bow hit, and the colors of the creeper face that shows which shot it was. */
 	private enum Shot {
@@ -75,8 +70,8 @@ public class WitherSkeletonClass extends BaseClass {
 	private final ItemStack bow;
 	private final Ability bowAbility = new Ability("&8&lBow", BOW_COOLDOWN_SECONDS, player);
 	private final Random random = new Random();
-	/** The arrows that were shot and haven't landed yet. */
-	private final List<Arrow> arrowsInFlight = new ArrayList<>();
+	/** The bow shoots a firework instead of an arrow, see FireworkShots. */
+	private final FireworkShots shots;
 
 	public WitherSkeletonClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -112,12 +107,24 @@ public class WitherSkeletonClass extends BaseClass {
 		bow.addUnsafeEnchantment(Enchantment.DURABILITY, 1000);
 		bow.addUnsafeEnchantment(Enchantment.ARROW_INFINITE, 1);
 		ItemHelper.setHideFlags(bow, true);
+
+		shots = new FireworkShots(this, instance, player, creeperEffect(Shot.NORMAL), new FireworkShots.Impact() {
+			@Override
+			public void onPlayerHit(Player target, double damage) {
+				hitBy(target);
+			}
+
+			@Override
+			public void onGround(Location at, double damage) {
+				blast(at);
+			}
+		});
 	}
 
 	@Override
 	public void setItems(Inventory playerInv) {
 		bowAbility.getCooldownInstance().reset();
-		arrowsInFlight.clear();
+		shots.clear();
 
 		playerInv.setItem(0, weapon);
 		playerInv.setItem(BOW_SLOT, bow);
@@ -126,11 +133,11 @@ public class WitherSkeletonClass extends BaseClass {
 
 	@Override
 	public void tick(int gameTicks) {
+		shots.tick();
 		if (!isPlayerAlive()) return;
 
 		bowAbility.updateActionBar(player, this);
 		if (gameTicks % BOW_BAR_UPDATE_TICKS == 0) updateBowBar();
-		blastLandedArrows();
 	}
 
 	/**
@@ -154,28 +161,25 @@ public class WitherSkeletonClass extends BaseClass {
 		return ((CraftPlayer) player).getHandle().bS();
 	}
 
-	private void blastLandedArrows() {
-		Iterator<Arrow> arrows = arrowsInFlight.iterator();
+	/** A shot that hits a player: the damage of the shot, the Wither, and the creeper face firework from where they were hit. */
+	private void hitBy(Player target) {
+		Shot shot = random.nextInt(100) < RARE_SHOT_CHANCE_PERCENT ? Shot.RARE : Shot.NORMAL;
 
-		while (arrows.hasNext()) {
-			Arrow arrow = arrows.next();
-			if (!arrow.isValid()) {
-				arrows.remove();
-			} else if (arrow.isOnGround()) {
-				arrows.remove();
-				blast(arrow);
-				arrow.remove();
-			}
-		}
+		// Where they were hit, since a hit that eliminates them can move them
+		Location hitAt = target.getLocation();
+
+		target.damage(shot.damage, player);
+		target.addPotionEffect(WITHER);
+		showShot(hitAt, shot);
 	}
 
-	private void blast(Arrow arrow) {
-		arrow.getWorld().playEffect(arrow.getLocation(), Effect.EXPLOSION_HUGE, 1);
+	/** A shot that lands: the explosion, and the damage and the Wither for everyone close. No firework. */
+	private void blast(Location at) {
+		shots.explosionEffect(at);
 
-		for (Entity entity : arrow.getNearbyEntities(BLAST_RANGE_HORIZONTAL, BLAST_RANGE_VERTICAL, BLAST_RANGE_HORIZONTAL)) {
-			if (!(entity instanceof Player) || checkIfDead((Player) entity, instance)) continue;
+		for (Player hit : shots.playersNear(at)) {
+			if (shots.isTeammate(hit)) continue;
 
-			Player hit = (Player) entity;
 			hit.damage(BLAST_DAMAGE, player);
 			hit.addPotionEffect(WITHER);
 		}
@@ -185,49 +189,46 @@ public class WitherSkeletonClass extends BaseClass {
 	public void projectileLaunch(ProjectileLaunchEvent event) {
 		if (!(event.getEntity() instanceof Arrow)) return;
 
-		if (!bowAbility.isReady()) {
-			event.setCancelled(true);
-			return;
-		}
+		// The arrow never flies: the bow shoots a firework instead
+		event.setCancelled(true);
+		if (!bowAbility.isReady()) return;
 
 		bowAbility.use();
-		arrowsInFlight.add((Arrow) event.getEntity());
 		SoundManager.playSoundToAll(player, Sound.WITHER_SHOOT, 1, 1);
 		player.addPotionEffect(BOW_SLOWNESS);
+		shots.launch(event.getEntity().getLocation(), event.getEntity().getVelocity(), 0);
 	}
 
 	@Override
 	public void doDamage(EntityDamageByEntityEvent event) {
 		if (!(event.getEntity() instanceof Player) || event.getEntity() == player) return;
-		Player hit = (Player) event.getEntity();
 
-		if (event.getDamager() instanceof Arrow) {
-			Shot shot = random.nextInt(100) < RARE_SHOT_CHANCE_PERCENT ? Shot.RARE : Shot.NORMAL;
-			hit.damage(shot.damage, player);
-			hit.addPotionEffect(WITHER);
-			showShot(hit.getLocation(), shot);
-		} else if (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+		if (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
 				&& isPlayerAlive() && weapon.equals(player.getInventory().getItemInHand())) {
-			hit.addPotionEffect(WITHER);
+			((Player) event.getEntity()).addPotionEffect(WITHER);
 		}
 	}
 
 	/** A firework with a creeper face goes up from where the arrow hit, the color shows which shot it was. */
 	private void showShot(Location location, Shot shot) {
-		location.getWorld().playEffect(location, Effect.EXPLOSION_HUGE, 1);
+		shots.explosionEffect(location);
 
 		// Power 0 is the shortest flight there is, so it explodes right away, low to the ground
 		Firework firework = (Firework) location.getWorld().spawnEntity(location, EntityType.FIREWORK);
 		FireworkMeta meta = firework.getFireworkMeta();
 		meta.setPower(0);
-		meta.addEffect(FireworkEffect.builder()
+		meta.addEffect(creeperEffect(shot));
+		firework.setFireworkMeta(meta);
+	}
+
+	private FireworkEffect creeperEffect(Shot shot) {
+		return FireworkEffect.builder()
 				.with(FireworkEffect.Type.CREEPER)
 				.withColor(shot.color)
 				.withFade(shot.fade)
 				.trail(true)
 				.flicker(false)
-				.build());
-		firework.setFireworkMeta(meta);
+				.build();
 	}
 
 	@Override

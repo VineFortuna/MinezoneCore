@@ -4,6 +4,7 @@ import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.projectile.FireworkShots;
 import anthony.util.ChatColorHelper;
 import anthony.util.ItemHelper;
 import org.bukkit.Color;
@@ -16,7 +17,6 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
@@ -60,6 +60,8 @@ public class FireworkClass extends BaseClass {
 	private final Ability bowAbility = new Ability("&c&lBow", 5, player);
 	private final Ability rocketAbility = new Ability("&c&lRocket", player);
 	private final Random random = new Random();
+	/** The bow shoots a firework instead of an arrow, see FireworkShots. */
+	private final FireworkShots shots;
 	/** The Rocket can only be used once every life. */
 	private boolean used = false;
 
@@ -112,6 +114,19 @@ public class FireworkClass extends BaseClass {
 		bowItem.addUnsafeEnchantment(Enchantment.ARROW_INFINITE, 1);
 		ItemHelper.setUnbreakable(bowItem);
 		ItemHelper.setHideFlags(bowItem, true);
+
+		shots = new FireworkShots(this, instance, player,
+				FireworkEffect.builder().withColor(Color.RED).flicker(true).build(), new FireworkShots.Impact() {
+			@Override
+			public void onPlayerHit(Player target, double damage) {
+				hitBy(target, damage);
+			}
+
+			@Override
+			public void onGround(Location at, double damage) {
+				blast(at, damage);
+			}
+		});
 	}
 
 	@Override
@@ -121,6 +136,7 @@ public class FireworkClass extends BaseClass {
 
 	@Override
 	public void setItems(Inventory playerInv) {
+		shots.clear();
 		this.used = false; // Reset each life
 		bowAbility.getCooldownInstance().reset(); // Reset each life
 
@@ -136,6 +152,7 @@ public class FireworkClass extends BaseClass {
 
 	@Override
 	public void tick(int gameTicks) {
+		shots.tick();
 		if (!isPlayerAlive()) return;
 		bowAbility.updateActionBar(player, this);
 	}
@@ -144,28 +161,56 @@ public class FireworkClass extends BaseClass {
 	public void projectileLaunch(ProjectileLaunchEvent event) {
 		if (!(event.getEntity() instanceof Arrow)) return;
 
+		// The arrow never flies: the bow shoots a firework instead
+		event.setCancelled(true);
+
 		if (!bowAbility.isReady()) {
-			event.setCancelled(true);
 			bowAbility.sendPlayerRemainingCooldownChatMessage();
 			return;
 		}
 		bowAbility.use();
+		shots.launch(event.getEntity().getLocation(), event.getEntity().getVelocity(),
+				arrowDamage((Arrow) event.getEntity()));
 	}
 
-	@Override
-	public void doDamage(EntityDamageByEntityEvent event) {
-		if (!(event.getEntity() instanceof Player)) return;
-		if (!(event.getDamager() instanceof Arrow)) return;
+	/** What an arrow shot like this would have done: 2 for every block per tick it flies at, plus a fully drawn bow's extra. */
+	private double arrowDamage(Arrow arrow) {
+		int damage = (int) Math.ceil(arrow.getVelocity().length() * 2.0);
+		if (arrow.isCritical()) damage += random.nextInt(damage / 2 + 2);
+		return damage;
+	}
 
-		Player target = (Player) event.getEntity();
-		Infection infection = Infection.values()[random.nextInt(Infection.values().length)];
+	private Infection randomInfection() {
+		return Infection.values()[random.nextInt(Infection.values().length)];
+	}
+
+	/** The firework hit a player: one of the effects, the damage, and a firework of that effect's color goes up from them. */
+	private void hitBy(Player target, double damage) {
+		if (shots.isTeammate(target)) return;
+
+		// Where they were hit, since a hit that eliminates them can move them
+		Location hitAt = target.getLocation();
+
+		Infection infection = randomInfection();
 		target.addPotionEffect(infection.effect);
+		target.damage(damage, player);
 
-		Firework firework = (Firework) target.getWorld().spawnEntity(target.getLocation(), EntityType.FIREWORK);
+		Firework firework = (Firework) hitAt.getWorld().spawnEntity(hitAt, EntityType.FIREWORK);
 		FireworkMeta meta = firework.getFireworkMeta();
 		meta.setPower(0);
 		meta.addEffect(FireworkEffect.builder().withColor(infection.fireworkColor).flicker(true).build());
 		firework.setFireworkMeta(meta);
+	}
+
+	/** It landed: everyone close takes the damage and one of the effects. Just the explosion, no firework. */
+	private void blast(Location at, double damage) {
+		shots.explosionEffect(at);
+		for (Player target : shots.playersNear(at)) {
+			if (shots.isTeammate(target)) continue;
+
+			target.addPotionEffect(randomInfection().effect);
+			target.damage(damage, player);
+		}
 	}
 
 	@Override
