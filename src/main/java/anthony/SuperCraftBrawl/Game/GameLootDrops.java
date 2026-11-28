@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -10,9 +11,12 @@ import java.util.Set;
 
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftEntity;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.ThrownPotion;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.potion.PotionEffect;
@@ -21,6 +25,7 @@ import org.bukkit.potion.PotionType;
 
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.util.ItemHelper;
+import net.minecraft.server.v1_8_R3.EntityItem;
 
 public enum GameLootDrops {
 
@@ -36,6 +41,7 @@ public enum GameLootDrops {
 	// RARE:
 	HEALTH2(Rarity.RARE), BROOMS(Rarity.RARE), HAMMER(Rarity.RARE), ENDER_PEARL(Rarity.RARE),
 	GOLDEN_APPLE(Rarity.RARE),
+	PRESENT(Rarity.UNCOMMON), // Christmas, opens into 2 more items (it stays here so the order of the drops doesn't change)
 
 	// LEGENDARY:
 	BOMB(Rarity.LEGENDARY), NOTCH_APPLE(Rarity.LEGENDARY), EXTRA_LIFE(Rarity.LEGENDARY);
@@ -45,6 +51,20 @@ public enum GameLootDrops {
 
 	// What a Slowball gives to the player it hits, whoever threw it
 	public static final PotionEffect SLOWBALL_EFFECT = new PotionEffect(PotionEffectType.SLOW, 3 * 20, 2);
+	// The Present's name (colored &c&l on the item) - what isPresent matches
+	private static final String PRESENT_NAME = "Present";
+
+	// The BOMB is an Instant Damage splash potion with this absurd amplifier - what isBomb matches
+	private static final int BOMB_AMPLIFIER = 1000;
+
+	/** Whether a thrown splash potion is the BOMB loot drop. */
+	public static boolean isBomb(ThrownPotion potion) {
+		for (PotionEffect effect : potion.getEffects()) {
+			if (effect.getType().equals(PotionEffectType.HARM) && effect.getAmplifier() >= BOMB_AMPLIFIER)
+				return true;
+		}
+		return false;
+	}
 
 	private static final Random RANDOM = new Random();
 
@@ -84,6 +104,77 @@ public enum GameLootDrops {
 		return values()[0]; // unreachable: roll < total
 	}
 
+	/** Whether this is the Christmas Present (a single-use item that opens into 2 more drops, see openPresent). */
+	public static boolean isPresent(ItemStack item) {
+		if (item == null || item.getType() != Material.TRAPPED_CHEST) return false;
+		if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return false;
+		// Exact name: the Present class' own Defensive Gift is a trapped chest too
+		return ChatColor.stripColor(item.getItemMeta().getDisplayName()).equals(PRESENT_NAME);
+	}
+
+	/*
+	 * What opening a Present gives: one COMMON/UNCOMMON drop and one RARE/LEGENDARY drop, each rolled like a normal
+	 * drop (so Common is likelier than Uncommon, Rare than Legendary). They come out of the enabled items, and never
+	 * another Present.
+	 */
+	public static ItemStack[] openPresent(Set<GameLootDrops> enabled) {
+		return openPresent(enabled, EnumSet.noneOf(GameLootDrops.class));
+	}
+
+	/** Like openPresent, but never gives the excluded drops (the Grinch's fake Present has no fake Witch Pokeball). */
+	public static ItemStack[] openPresent(Set<GameLootDrops> enabled, Set<GameLootDrops> excluded) {
+		return new ItemStack[] {
+				getPresentDrop(enabled, excluded, Rarity.COMMON, Rarity.UNCOMMON).getItem(),
+				getPresentDrop(enabled, excluded, Rarity.RARE, Rarity.LEGENDARY).getItem()
+		};
+	}
+
+	private static GameLootDrops getPresentDrop(Set<GameLootDrops> enabled, Set<GameLootDrops> excluded, Rarity first,
+			Rarity second) {
+		Set<GameLootDrops> pool = EnumSet.noneOf(GameLootDrops.class);
+		Set<GameLootDrops> everything = EnumSet.noneOf(GameLootDrops.class);
+
+		for (GameLootDrops drop : values()) {
+			if (drop == PRESENT || excluded.contains(drop) || (drop.r != first && drop.r != second)) continue;
+			everything.add(drop);
+			if (enabled.isEmpty() || enabled.contains(drop)) pool.add(drop);
+		}
+
+		// None of these rarities is enabled: like getDrop, the settings don't stop the item from being given
+		return getDrop(pool.isEmpty() ? everything : pool);
+	}
+
+    /** How long a lightning drop (real or the Grinch's fake) lies on the ground before it despawns: 10 minutes. */
+    public static final int DESPAWN_AFTER_TICKS = 10 * 60 * 20;
+
+    private static final Field ITEM_AGE = findItemAge();
+
+    private static Field findItemAge() {
+        try {
+            Field field = EntityItem.class.getDeclaredField("age");
+            field.setAccessible(true);
+            return field;
+        } catch (Throwable t) {
+            return null; // the drop keeps the server's own despawn time then
+        }
+    }
+
+    /**
+     * Makes this dropped item despawn after {@link #DESPAWN_AFTER_TICKS} instead of the server's own time (5 minutes
+     * unless item-despawn-rate was changed). The server removes an item when its age reaches its despawn rate, so
+     * the age is started that far below zero: it is still the server that removes it, with nothing here that could
+     * be left running, and it is the same length whatever the rate is set to.
+     */
+    public static void setDespawnTime(Item item) {
+        if (ITEM_AGE == null || item == null) return;
+        try {
+            EntityItem handle = (EntityItem) ((CraftEntity) item).getHandle();
+            ITEM_AGE.setInt(handle, handle.world.spigotConfig.itemDespawnRate - DESPAWN_AFTER_TICKS);
+        } catch (Throwable ignored) {
+            // The drop keeps the server's own despawn time
+        }
+    }
+
     public static boolean isLootDropItem(ItemStack item) {
         if (item == null || item.getType() == Material.AIR) return false;
         if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return false;
@@ -106,6 +197,26 @@ public enum GameLootDrops {
         }
 
         return false;
+    }
+
+    /** Which lightning drop this item is (matched like isLootDropItem), or null if it isn't one. */
+    public static GameLootDrops fromItem(ItemStack item) {
+        if (item == null || item.getType() == Material.AIR) return null;
+        if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return null;
+
+        String itemName = ChatColor.stripColor(item.getItemMeta().getDisplayName());
+
+        for (GameLootDrops drop : GameLootDrops.values()) {
+            ItemStack dropItem = drop.getItem();
+            if (dropItem == null || !dropItem.hasItemMeta() || !dropItem.getItemMeta().hasDisplayName()) continue;
+
+            if (item.getType() == dropItem.getType()
+                    && item.getDurability() == dropItem.getDurability()
+                    && itemName.equalsIgnoreCase(ChatColor.stripColor(dropItem.getItemMeta().getDisplayName()))) {
+                return drop;
+            }
+        }
+        return null;
     }
 
     /** Whether this item's amount is more than a slot normally holds (the Snowball Launcher: 3 uses on a 1-stack item). */
@@ -183,7 +294,7 @@ public enum GameLootDrops {
 
 	        // ===== UNCOMMON =====
 			case NUKE:
-				item = ItemHelper.setDetails(new ItemStack(Material.TNT, 3),
+				item = ItemHelper.setDetails(new ItemStack(Material.TNT),
 						"&4&lNUKE",
 						"&7Spawn TNTs where you're looking",
 						"",
@@ -270,9 +381,18 @@ public enum GameLootDrops {
 	                    "&6&lGOLDEN APPLE", "", "&9&lRARE");
 	            break;
 
+	        case PRESENT:
+	            item = ItemHelper.setDetails(new ItemStack(Material.TRAPPED_CHEST),
+	                    "&c&l" + PRESENT_NAME,
+	                    "&7Receive 2 items:",
+	                    "&7- 1 Common or &2Uncommon",
+	                    "&7- 1 &9Rare &7or &6Legendary",
+	                    "", "&2&lUNCOMMON");
+	            break;
+
 	        // ===== LEGENDARY =====
 	        case BOMB:
-	            item = ItemHelper.createPotionItem(PotionType.INSTANT_DAMAGE, 1000, 0, true, true, true);
+	            item = ItemHelper.createPotionItem(PotionType.INSTANT_DAMAGE, BOMB_AMPLIFIER, 0, true, true, true);
 	            ItemHelper.setDetails(item, "&4&lBOMB", "&7Be careful!", "&7Instantly kills... anyone", "", "&6&lLEGENDARY");
 	            ItemHelper.hidePotionEffects(item);
 	            break;

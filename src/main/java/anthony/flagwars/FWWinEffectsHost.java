@@ -44,6 +44,11 @@ class FWWinEffectsHost implements WinEffects.Host {
 	}
 
 	@Override
+	public boolean isCelebrating() {
+		return instance.getState() == FWGameState.ENDING;
+	}
+
+	@Override
 	public Vector getFloodCenter() {
 		Location loc = baseLocation();
 		return (loc != null ? loc : winner.getLocation()).toVector();

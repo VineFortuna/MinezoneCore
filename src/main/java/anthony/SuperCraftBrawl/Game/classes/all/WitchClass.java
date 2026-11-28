@@ -151,10 +151,29 @@ public class WitchClass extends BaseClass {
 		if (potionCooldown != 0 && --potionCooldown == 0)
 			player.getInventory().setItem(1, takeNextPotion());
 
-		if (regenBrooms < MAX_BROOMS && player.isOnGround()) {
-			regenBrooms = Math.min(MAX_BROOMS, regenBrooms + BROOMS_REGENERATED);
-			player.getInventory().setItem(0, createBroom(regenBrooms));
+		// No Magic Broom in the inventory means it was swapped away (the Grinch's Sticky Fingers): nothing to
+		// regenerate, and the weapon she holds now must not be overwritten
+		int broomSlot = findBroomSlot();
+		if (broomSlot >= 0 && player.isOnGround()) {
+			// Brooms that came back (swapped back, or a stack from another Witch) set the count to start from
+			regenBrooms = Math.min(MAX_BROOMS, player.getInventory().getItem(broomSlot).getAmount());
+			if (regenBrooms < MAX_BROOMS) {
+				regenBrooms = Math.min(MAX_BROOMS, regenBrooms + BROOMS_REGENERATED);
+				player.getInventory().setItem(broomSlot, createBroom(regenBrooms));
+			}
 		}
+	}
+
+	/** Slot of the stack of Magic Brooms in the inventory, or -1 if there is none (swapped away by a Grinch). */
+	private int findBroomSlot() {
+		ItemStack[] contents = player.getInventory().getContents();
+		for (int slot = 0; slot < contents.length; slot++) {
+			ItemStack item = contents[slot];
+			if (item != null && item.getType() == Material.WHEAT && item.hasItemMeta()
+					&& item.getItemMeta().hasDisplayName() && item.getItemMeta().getDisplayName().contains("Magic Broom"))
+				return slot;
+		}
+		return -1;
 	}
 
 	@Override

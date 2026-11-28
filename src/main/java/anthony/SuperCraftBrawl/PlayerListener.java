@@ -230,17 +230,24 @@ public class PlayerListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
 
-        // Safety net: if this player is somehow still riding an EnderDragon from a previous session, eject and remove it
+        // Safety net: if this player is somehow still riding a vehicle from a previous session (EnderDragon,
+        // Rudolph pet's Horse, etc.), eject and remove it so they don't log in stuck.
         if (player.isInsideVehicle()) {
             Entity vehicle = player.getVehicle();
             player.leaveVehicle();
-            if (vehicle instanceof EnderDragon) vehicle.remove();
+            if (vehicle != null) vehicle.remove();
         }
+
+        // Client-side snow in the lobby
+        if (player.getWorld() == main.getLobbyWorld()) player.setPlayerWeather(WeatherType.DOWNFALL);
 
         PlayerData data = main.getDataManager().getPlayerData(player); // Gets the player data from database
         String name = player.getName();
         Rank rank = main.getRankManager().getRank(player); // Gets the player's rank
         String tag = rank.getTagWithSpace(); // Gets the player's rank tag
+
+        // Building Mode starts on for a first-time LEGENDARY login and with "Building Mode on Join" (before the lobby gamemode is set)
+        if (main.getLobbyBuildManager() != null) main.getLobbyBuildManager().onJoin(player, data);
 
         hitGlitchFix(player);
         giveLeaderboards(player);
@@ -290,8 +297,8 @@ public class PlayerListener implements Listener {
 
         //Send news to players with titles when they join
         TitleSequence.sendChained(main, player,
-                new TitleSequence.TitleSpec("&6&lMINEZONE", "&6&lFLAGWARS &e&lBETA RELEASE!", 10, 70, 0),
-                new TitleSequence.TitleSpec("&6&lMINEZONE", "&c&lCHRISTMAS UPDATE &r- &r&lNOVEMBER 27", 0, 70, 10)
+                new TitleSequence.TitleSpec("&6&lMINEZONE", "&c&lCHRISTMAS UPDATE &f- &f&lOUT NOW!", 10, 70, 0),
+                new TitleSequence.TitleSpec("&6&lMINEZONE", "&6&lFLAG WARS &e&lBETA RELEASE!", 0, 70, 10)
         );
 
         listFriendsOnline(player);
@@ -636,6 +643,10 @@ public class PlayerListener implements Listener {
         Player p = e.getPlayer();
         Core main = this.main; // adjust if you use a different accessor
 
+        // Client-side snow in the lobby only
+        if (p.getWorld() == main.getLobbyWorld()) p.setPlayerWeather(WeatherType.DOWNFALL);
+        else p.resetPlayerWeather();
+
         // 1) Remove lobby board if they left the lobby world
         try {
             World lobby = main.getLobbyWorld();
@@ -913,8 +924,14 @@ public class PlayerListener implements Listener {
                         new TournamentGUI(main).inv.open(player);
                 }
             } else if (item.getType() == Material.NETHER_STAR) {
-                if (player.getWorld() == main.getLobbyWorld())
-                    new ChallengesGUI(main).inv.open(player);
+                if (player.getWorld() == main.getLobbyWorld()) {
+                    // The lobby's Battle Pass item runs /battlepass (same checks and messages as the command)
+                    if (item.hasItemMeta() && item.getItemMeta().hasDisplayName()
+                            && item.getItemMeta().getDisplayName().contains("Battle Pass"))
+                        player.performCommand("battlepass");
+                    else
+                        new ChallengesGUI(main).inv.open(player);
+                }
             }
         }
     }

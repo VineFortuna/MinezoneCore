@@ -19,8 +19,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Owns Battle Pass progress for online players.
@@ -41,6 +43,8 @@ public class BattlePassManager implements Listener {
 	private final Map<UUID, Set<String>> unlocks = new ConcurrentHashMap<>();
 	private final ExecutorService dbThread;
 	private boolean enabled = false;
+	/** Null if the quest table couldn't be created. The rest of the pass works without it. */
+	private BattlePassQuestManager quests;
 
 	public BattlePassManager(Core main) {
 		this.main = main;
@@ -63,6 +67,14 @@ public class BattlePassManager implements Listener {
 			return;
 		}
 
+		// Quests are a separate table and their own switch: if it fails, only the quests are off
+		try {
+			quests = new BattlePassQuestManager(main, this);
+		} catch (Throwable t) {
+			quests = null;
+			main.getLogger().severe("[BattlePass] Quests failed to start, Battle Pass quests are disabled: " + t);
+		}
+
 		main.getServer().getPluginManager().registerEvents(this, main);
 
 		// Covers /reload while players are online
@@ -72,6 +84,20 @@ public class BattlePassManager implements Listener {
 
 	public boolean isEnabled() {
 		return enabled;
+	}
+
+	/** Null if quests are off (the quest table failed to start), so always null-check. */
+	public BattlePassQuestManager getQuests() {
+		return quests;
+	}
+
+	/** Runs something on the Battle Pass database thread, so it lands in order with every other write. */
+	void runDb(Runnable task) {
+		try {
+			dbThread.execute(task);
+		} catch (RejectedExecutionException e) {
+			// The plugin is shutting down, nothing more can be saved
+		}
 	}
 
 	// ---------------------------------------------------------------- loading
@@ -86,10 +112,19 @@ public class BattlePassManager implements Listener {
 		// Nothing to save: every change is already written when it happens.
 		cache.remove(event.getPlayer().getUniqueId());
 		unlocks.remove(event.getPlayer().getUniqueId());
+		if (quests != null)
+			quests.unload(event.getPlayer().getUniqueId());
 	}
 
 	private void load(Player player) {
-		UUID uuid = player.getUniqueId();
+		loadProgress(player.getUniqueId());
+
+		if (quests != null)
+			quests.load(player);
+	}
+
+	/** Reads their progress from the database and puts it in the cache once they're still online. */
+	private void loadProgress(UUID uuid) {
 		dbThread.execute(() -> {
 			try {
 				BattlePassProgress progress = dao.load(uuid, BattlePassSeason.ID);
@@ -178,30 +213,50 @@ public class BattlePassManager implements Listener {
 
 	// ---------------------------------------------------------------- XP
 
-	/** Main thread only. Call from game code - does nothing if the pass is off/out of season. */
-	public void addXp(Player player, int amount) {
+	/**
+	 * Main thread only. Call from game code - does nothing if the pass is off/out of season.
+	 * Says nothing in chat by itself (the end-of-game summary reports the total, see Core#sendBattlePassXpEarned),
+	 * except for the tier up announcement.
+	 *
+	 * @return the XP they actually got (with the Premium bonus, and cut off at the end of the pass): 0 if none,
+	 *         for example because they already finished the whole pass
+	 */
+	public int addXp(Player player, int amount) {
 		if (!enabled || amount <= 0 || !BattlePassSeason.isActive())
-			return;
+			return 0;
 
 		BattlePassProgress progress = getProgress(player);
 		if (progress == null || progress.xp >= BattlePassSeason.maxXp())
-			return;
+			return 0;
 
-		// Premium Pass owners earn extra XP
-		boolean premiumBonus = hasPremium(progress);
-		if (premiumBonus)
-			amount = (int) Math.round(amount * BattlePassSeason.PREMIUM_XP_MULTIPLIER);
-
+		int oldXp = progress.xp;
 		int oldTier = progress.getTier();
-		progress.xp = Math.min(BattlePassSeason.maxXp(), progress.xp + amount);
+		progress.xp = Math.min(BattlePassSeason.maxXp(), progress.xp + withPremiumBonus(progress, amount));
 		int newTier = progress.getTier();
 		save(player.getUniqueId(), progress);
 		refreshLobbyBoard(player);
 
-		player.sendMessage(main.color("&6&l(!) &r+" + amount + " &6Battle Pass XP" + (premiumBonus ? " &7(Premium bonus)" : "")));
-
 		if (newTier > oldTier)
 			announceTierUp(player, newTier, progress);
+		return progress.xp - oldXp;
+	}
+
+	/** What addXp would give right now for this amount, without giving it. 0 if it would give nothing. */
+	public int previewXp(Player player, int amount) {
+		if (!enabled || amount <= 0 || !BattlePassSeason.isActive())
+			return 0;
+
+		BattlePassProgress progress = getProgress(player);
+		if (progress == null || progress.xp >= BattlePassSeason.maxXp())
+			return 0;
+		return Math.min(BattlePassSeason.maxXp() - progress.xp, withPremiumBonus(progress, amount));
+	}
+
+	/** Premium Pass owners earn extra XP. */
+	private int withPremiumBonus(BattlePassProgress progress, int amount) {
+		if (hasPremium(progress))
+			return (int) Math.round(amount * BattlePassSeason.PREMIUM_XP_MULTIPLIER);
+		return amount;
 	}
 
 	/** The tier up announcement and sound. */
@@ -250,6 +305,77 @@ public class BattlePassManager implements Listener {
 			return;
 		progress.premium = premium;
 		save(player.getUniqueId(), progress);
+	}
+
+	/**
+	 * Store purchase (or staff): gives or takes the Premium Pass of a player by name, also when they're offline or
+	 * their progress is still loading. Written on the database thread in order with every other write, and put into
+	 * the cache when they're online. Main thread. onResult runs on the main thread: true if it was saved, false if
+	 * there is no such player or the database failed.
+	 */
+	public void setPremiumByName(String name, boolean premium, Consumer<Boolean> onResult) {
+		Player online = Bukkit.getPlayerExact(name);
+		if (online != null) {
+			grantPremium(online.getUniqueId(), premium, onResult);
+			return;
+		}
+
+		dbThread.execute(() -> {
+			UUID found = null;
+			try {
+				found = dao.findUuidByName(name);
+			} catch (SQLException e) {
+				main.getLogger().warning("[BattlePass] Could not look up " + name + ": " + e.getMessage());
+			}
+			final UUID uuid = found;
+			Bukkit.getScheduler().runTask(main, () -> {
+				if (uuid == null)
+					onResult.accept(false);
+				else
+					grantPremium(uuid, premium, onResult);
+			});
+		});
+	}
+
+	private void grantPremium(UUID uuid, boolean premium, Consumer<Boolean> onResult) {
+		BattlePassProgress progress = cache.get(uuid);
+		Player online = Bukkit.getPlayer(uuid);
+		if (progress != null && online != null) {
+			boolean changed = progress.premium != premium;
+			progress.premium = premium;
+			save(uuid, progress);
+			if (changed && premium)
+				announcePremium(online);
+			onResult.accept(true);
+			return;
+		}
+
+		// Offline, or online with the progress still loading: write it straight to the database. A player who is
+		// online gets their progress read again afterwards (queued behind this write), so the cache can't keep the old value
+		dbThread.execute(() -> {
+			boolean saved = false;
+			try {
+				dao.setPremium(uuid, BattlePassSeason.ID, premium);
+				saved = true;
+			} catch (SQLException e) {
+				main.getLogger().warning("[BattlePass] Failed to save the Premium Pass for " + uuid + ": " + e.getMessage());
+			}
+			final boolean ok = saved;
+			Bukkit.getScheduler().runTask(main, () -> {
+				Player p = Bukkit.getPlayer(uuid);
+				if (ok && p != null) {
+					loadProgress(uuid);
+					if (premium)
+						announcePremium(p);
+				}
+				onResult.accept(ok);
+			});
+		});
+	}
+
+	private void announcePremium(Player player) {
+		player.sendMessage(main.color("&6&l(!) &rThank you for supporting Minezone! Your &6&lPremium Battle Pass &ris now active."));
+		player.playSound(player.getLocation(), Sound.LEVEL_UP, 1.0f, 1.0f);
 	}
 
 	private void save(UUID uuid, BattlePassProgress progress) {
@@ -312,6 +438,8 @@ public class BattlePassManager implements Listener {
 				main.getLogger().warning("[BattlePass] Failed to reset " + uuid + ": " + e.getMessage());
 			}
 		});
+		if (quests != null)
+			quests.reset(player);
 		load(player); // queued after the reset on the same thread
 	}
 

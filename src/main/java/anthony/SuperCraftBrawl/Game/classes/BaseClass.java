@@ -10,6 +10,7 @@ import anthony.SuperCraftBrawl.cosmetics.Cosmetic;
 import anthony.SuperCraftBrawl.cosmetics.CosmeticCategory;
 import anthony.SuperCraftBrawl.cosmetics.CosmeticManager;
 import anthony.SuperCraftBrawl.cosmetics.DeathEffectAnimation;
+import anthony.SuperCraftBrawl.cosmetics.all.DeathEffectCosmetics;
 import anthony.SuperCraftBrawl.gui.ClassMasteryGUI;
 import anthony.SuperCraftBrawl.mastery.MasteryHeads;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
@@ -56,6 +57,8 @@ public abstract class BaseClass {
 	public int placement = 0;
 	public int eachLifeKills = 0;
 	public int totalExp = 0;
+	/** Battle Pass XP earned this game (kills, finishing, quests), reported in the end-of-game summary. */
+	public int totalBattlePassXp = 0;
     public Score score;
 
 	public double baseVerticalJump = 1.0;
@@ -173,6 +176,9 @@ public abstract class BaseClass {
 	public void onFish(PlayerFishEvent event) {}
 
 	public void tick(int gameTicks) {}
+
+	/** This player just lost a life (a class can clean up what it left around). Runs once per death, after the death is counted. */
+	public void onPlayerDied() {}
 
 	public boolean isPlayerAlive() {
 		return instance.classes.containsKey(player)
@@ -298,8 +304,10 @@ public abstract class BaseClass {
 		if (data != null && instance.savesStats()) {
 			data.losses += 1;
 			data.winstreak = 0;
-			instance.getGameManager().getMain().giveBattlePassXp(p,
+			baseClassDead.totalBattlePassXp += instance.getGameManager().getMain().giveBattlePassXp(p,
 					anthony.SuperCraftBrawl.battlepass.BattlePassSeason.XP_GAME_PLAYED);
+			baseClassDead.totalBattlePassXp += instance.getGameManager().getMain().battlePassQuest(p,
+					anthony.SuperCraftBrawl.battlepass.BattlePassQuest.WARM_UP, 1);
 
 			ClassType type = baseClassDead.getType();
 			ClassDetails details = data.playerClasses.get(type.getID());
@@ -396,6 +404,7 @@ public abstract class BaseClass {
 			p.sendMessage(ChatColor.BOLD + "=====================");
 			p.sendMessage(instance.color("&2&l(!) &rYou earned &a" + baseClassDead.totalTokens +
 					" &rTokens and &a" + baseClassDead.totalExp + " &rEXP!"));
+			instance.getGameManager().getMain().sendBattlePassXpEarned(p, baseClassDead.totalBattlePassXp);
 
 			instance.getGameManager().getMain().getLevelManager().checkLevelUp(p);
 		}
@@ -473,6 +482,7 @@ public abstract class BaseClass {
 				BaseClass baseClassDead = instance.classes.get(p);
 
 				baseClassDead.totalDeaths++;
+				baseClassDead.onPlayerDied();
 				baseClassDead.eachLifeKills = 0;
 
 				if (killer != null && !killer.equals(player)) {
@@ -587,8 +597,6 @@ public abstract class BaseClass {
 			((DeathEffectAnimation) equipped).play(pLocation);
 			return;
 		}
-		List<Item> deathParticles = new ArrayList<>();
-
 		Material mat = checkDeathEffect(data, p);
 
 		ItemStack particleItem;
@@ -598,24 +606,8 @@ public abstract class BaseClass {
 		else
 			particleItem = new ItemStack(mat);
 
-		// Spawn the particles in a circle around the player
-		for (int i = 0; i < 10; i++) {
-			double angle = i * Math.PI / 5;
-			double x = pLocation.getX() + Math.cos(angle) * 0.5;
-			double y = pLocation.getY() + 1.5;
-			double z = pLocation.getZ() + Math.sin(angle) * 0.5;
-
-			Item particle = pLocation.getWorld().dropItem(new Location(pLocation.getWorld(), x, y, z), particleItem);
-			particle.setPickupDelay(Integer.MAX_VALUE);
-			deathParticles.add(particle);
-		}
-
-		// Schedule a task to remove the particles after 5 seconds
-		Bukkit.getScheduler().runTaskLater(instance.getGameManager().getMain(), () -> {
-			for (Item particle : deathParticles) {
-				particle.remove();
-			}
-		}, 5 * 20);
+		// A ring of the items around the player, removed after 5 seconds (shared with the Gift Explosion effect)
+		DeathEffectCosmetics.dropItemRing(instance.getGameManager().getMain(), pLocation, particleItem);
 	}
 
 	private static final String KILL_HEALTH_POT_NAME = "HEALING I";
@@ -693,6 +685,10 @@ public abstract class BaseClass {
 					tellAll(instance.color("&2&l(!) &r" + killer.getName() + " &adrew first blood!"));
 					tellAll("");
 					baseClass.totalTokens += 10;
+					if (instance.savesStats()) {
+						baseClass.totalBattlePassXp += instance.getGameManager().getMain().battlePassQuest(killer,
+								anthony.SuperCraftBrawl.battlepass.BattlePassQuest.FIRST_BLOOD, 1);
+					}
 					if (instance.getGameManager().getMain().tournament && instance.savesStats()) {
 						if (instance.gameType != GameType.DUEL) {
 							data.points += 2;
@@ -704,9 +700,10 @@ public abstract class BaseClass {
 				if (data != null) {
 					if (instance.savesStats()) {
 						data.kills += 1;
-						data.exp += 29;
-						baseClass.totalExp += 29;
-						instance.getGameManager().getMain().giveBattlePassXp(killer,
+						int killExp = instance.getGameManager().getMain().gameExp(killer, 29); // double for LEGENDARY
+						data.exp += killExp;
+						baseClass.totalExp += killExp;
+						baseClass.totalBattlePassXp += instance.getGameManager().getMain().giveBattlePassXp(killer,
 								anthony.SuperCraftBrawl.battlepass.BattlePassSeason.XP_KILL);
 						if (instance.getGameManager().getMain().tournament) {
 							if (instance.gameType != GameType.DUEL) {
@@ -722,6 +719,10 @@ public abstract class BaseClass {
 						baseClass.totalTokens += 1;
 						baseClass.totalKills++;
 						baseClass.eachLifeKills++;
+						if (instance.savesStats()) {
+							baseClass.totalBattlePassXp += instance.getGameManager().getMain().battlePassQuestReach(killer,
+									anthony.SuperCraftBrawl.battlepass.BattlePassQuest.KILLING_SPREE, baseClass.totalKills);
+						}
 
 						int strengthSeconds = instance.getGameSettings().strengthOnKillSeconds;
 						if (strengthSeconds > 0) {

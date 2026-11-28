@@ -8,8 +8,11 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.function.Consumer;
+
 /**
- * /battlepass                              - open the menu
+ * /battlepass                              - open the menu (the quests are a button in its corner)
+ * /battlepass completequest <player> <n>   - admin, finishes quest number n (or a quest id)
  * /battlepass givexp <player> <amount>      - admin
  * /battlepass setxp <player> <amount>       - admin
  * /battlepass premium <player> <true|false> - admin
@@ -43,7 +46,7 @@ public class BattlePassCommand implements CommandExecutor {
 				player.sendMessage(main.color("&c&l(!) &rYour Battle Pass is still loading, try again in a moment!"));
 				return true;
 			}
-			new BattlePassGUI(main).inv.open(player);
+			new BattlePassGUI(main).open(player);
 			return true;
 		}
 
@@ -55,6 +58,12 @@ public class BattlePassCommand implements CommandExecutor {
 		String sub = args[0].toLowerCase();
 		if (args.length < 2) {
 			sendAdminHelp(sender, label);
+			return true;
+		}
+
+		// The store runs this one: it works for players who are offline or still loading too
+		if (sub.equals("premium")) {
+			setPremium(sender, args, label, manager);
 			return true;
 		}
 
@@ -88,26 +97,75 @@ public class BattlePassCommand implements CommandExecutor {
 						+ " &a(Tier &e" + progress.getTier() + "&a)."));
 				return true;
 			}
-			case "premium": {
+			case "completequest": {
 				if (args.length < 3) {
 					sendAdminHelp(sender, label);
 					return true;
 				}
-				boolean premium = Boolean.parseBoolean(args[2]);
-				manager.setPremium(target, premium);
-				sender.sendMessage(main.color("&aSet " + target.getName() + "'s Premium Pass to &e" + premium + "&a."));
-				if (BattlePassSeason.PREMIUM_FREE_FOR_TESTING)
-					sender.sendMessage(main.color("&7(Premium is currently free for everyone, so this has no visible effect yet.)"));
+				BattlePassQuestManager quests = manager.getQuests();
+				if (quests == null) {
+					sender.sendMessage(main.color("&c&l(!) &rQuests are disabled."));
+					return true;
+				}
+
+				// A number is the quest's place in the menu (1 is the first), otherwise it's the quest id
+				BattlePassQuest quest = null;
+				BattlePassQuest[] all = BattlePassQuest.values();
+				try {
+					int number = Integer.parseInt(args[2]);
+					if (number >= 1 && number <= all.length)
+						quest = all[number - 1];
+				} catch (NumberFormatException e) {
+					quest = BattlePassQuest.byId(args[2].toLowerCase());
+				}
+				if (quest == null) {
+					sender.sendMessage(main.color("&c&l(!) &rNo such quest. Use a number from 1 to " + all.length + " or a quest id."));
+					return true;
+				}
+
+				if (!quests.forceComplete(target, quest))
+					sender.sendMessage(main.color("&c&l(!) &r" + target.getName() + "'s quests haven't loaded yet."));
+				else
+					sender.sendMessage(main.color("&aCompleted &e" + quest.getName() + " &afor " + target.getName() + "&a."));
 				return true;
 			}
 			case "reset":
 				manager.reset(target);
-				sender.sendMessage(main.color("&aReset " + target.getName() + "'s Battle Pass progress for this season."));
+				sender.sendMessage(main.color("&aReset " + target.getName() + "'s Battle Pass progress and quests for this season."));
 				return true;
 			default:
 				sendAdminHelp(sender, label);
 				return true;
 		}
+	}
+
+	/** /battlepass premium <player> <true|false>: what the store runs when someone buys the Premium Pass. */
+	private void setPremium(final CommandSender sender, String[] args, String label, BattlePassManager manager) {
+		if (args.length < 3) {
+			sendAdminHelp(sender, label);
+			return;
+		}
+		final String name = args[1];
+		if (!args[2].equalsIgnoreCase("true") && !args[2].equalsIgnoreCase("false")) {
+			sender.sendMessage(main.color("&c&l(!) &rUse true or false, not " + args[2] + "."));
+			return;
+		}
+		final boolean premium = Boolean.parseBoolean(args[2]);
+
+		manager.setPremiumByName(name, premium, new Consumer<Boolean>() {
+			@Override
+			public void accept(Boolean saved) {
+				if (saved) {
+					sender.sendMessage(main.color("&aSet " + name + "'s Premium Pass to &e" + premium + "&a."));
+					if (BattlePassSeason.PREMIUM_FREE_FOR_TESTING)
+						sender.sendMessage(main.color("&7(Premium is currently free for everyone, so this has no visible effect yet.)"));
+				} else {
+					sender.sendMessage(main.color("&c&l(!) &rCouldn't set " + name + "'s Premium Pass: they have never joined, or the database failed."));
+					// A store command can't be retried by the store, so the console keeps a line to run by hand
+					main.getLogger().severe("[BattlePass] Failed, run by hand: /battlepass premium " + name + " " + premium);
+				}
+			}
+		});
 	}
 
 	private Integer parseInt(CommandSender sender, String[] args, int index) {
@@ -128,6 +186,7 @@ public class BattlePassCommand implements CommandExecutor {
 		sender.sendMessage(main.color("&e/" + label + " givexp <player> <amount>"));
 		sender.sendMessage(main.color("&e/" + label + " setxp <player> <amount>"));
 		sender.sendMessage(main.color("&e/" + label + " premium <player> <true|false>"));
+		sender.sendMessage(main.color("&e/" + label + " completequest <player> <1-" + BattlePassQuest.values().length + ">"));
 		sender.sendMessage(main.color("&e/" + label + " reset <player>"));
 	}
 }

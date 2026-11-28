@@ -3,7 +3,8 @@ package anthony.SuperCraftBrawl.Game;
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
-import anthony.SuperCraftBrawl.Game.classes.all.ReindeerFlight;
+import anthony.SuperCraftBrawl.christmas.ReindeerFlight;
+import anthony.SuperCraftBrawl.Game.classes.all.GrinchClass;
 import anthony.SuperCraftBrawl.Game.classes.all.SantaClass;
 import anthony.SuperCraftBrawl.Game.map.DuosMaps;
 import anthony.SuperCraftBrawl.Game.map.MapInstance;
@@ -50,6 +51,7 @@ import org.bukkit.event.vehicle.VehicleExitEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.plugin.Plugin;
@@ -87,6 +89,7 @@ public class GameManager implements Listener, PluginMessageListener {
 		this.gameMap2 = new HashMap<>();
 		this.spawnProt = new HashMap<>();
 		this.main.getServer().getPluginManager().registerEvents(this, main);
+		this.main.getServer().getPluginManager().registerEvents(new FakeLootListener(main), main); // the Grinch's fake drops
 		this.projManager = new ProjectileManager(this);
 		this.customGameMaps = new CustomGameMaps(main);
 	}
@@ -518,10 +521,74 @@ public class GameManager implements Listener, PluginMessageListener {
 			return;
 		}
 
-        if (baseClass.getType() == ClassType.Enderman)
+		EnderPearl fakePearl = FakeLoot.findFakePearl(player, to);
+
+		// (a fake pearl plays it when the teleport really happens, further down)
+        if (baseClass.getType() == ClassType.Enderman && fakePearl == null)
             SoundManager.playSoundToAll(player, Sound.ENDERMAN_TELEPORT, 1, 1);
 
+		// A fake Ender Pearl (the Grinch's): the teleport is held back and the spot it landed on is kept, and the
+		// player goes there 5 seconds after the THROW (straight away if the flight took longer than that). Not at all
+		// if they died since they threw it
+		if (fakePearl != null) {
+			int deathsAtThrow = FakeLoot.deathsAtThrow(fakePearl);
+			if (baseClass.totalDeaths != deathsAtThrow)
+				return;
+
+			long remainingMs = FAKE_PEARL_DELAY_MS - (System.currentTimeMillis() - FakeLoot.thrownAt(fakePearl));
+			if (remainingMs > 0) {
+				teleportAfterDelay(instance, player, to, (remainingMs + 49) / 50, deathsAtThrow);
+				return;
+			}
+			fakePearlTeleport(player, to, false);
+			return;
+		}
+
 		player.teleport(to);
+	}
+
+	private static final long FAKE_PEARL_DELAY_MS = 5000L;
+
+	/**
+	 * The held back teleport of a fake Ender Pearl: only goes through if they are still alive and playing when it
+	 * comes, and have not died since they threw it (dying cancels it, even if they respawned by then). They keep
+	 * looking the way they are by then.
+	 */
+	private void teleportAfterDelay(final GameInstance instance, final Player player, final Location to, long ticks,
+			final int deathsAtThrow) {
+		instance.trackClassTask(Bukkit.getScheduler().runTaskLater(main, new Runnable() {
+			@Override
+			public void run() {
+				if (!player.isOnline() || instance.state != GameState.STARTED || GetInstanceOfPlayer(player) != instance)
+					return;
+				BaseClass baseClass = instance.classes.get(player);
+				if (baseClass == null || baseClass.isDead || baseClass.getLives() <= 0
+						|| baseClass.totalDeaths != deathsAtThrow || !instance.isInBounds(to))
+					return;
+
+				fakePearlTeleport(player, to, true);
+			}
+		}, ticks));
+	}
+
+	/**
+	 * Takes the player to where their fake pearl landed. Once they are there, everyone in the world hears the Enderman
+	 * teleport sound, both where they left and where they arrived.
+	 */
+	private void fakePearlTeleport(Player player, Location to, boolean keepLooking) {
+		Location from = player.getLocation();
+		Location destination = to.clone();
+		if (keepLooking) {
+			destination.setYaw(from.getYaw());
+			destination.setPitch(from.getPitch());
+		}
+		player.teleport(destination);
+
+		// Sent to each player (not just to who the server thinks is in range) at both spots
+		for (Player listener : new ArrayList<>(destination.getWorld().getPlayers())) {
+			listener.playSound(from, Sound.ENDERMAN_TELEPORT, 1, 1);
+			listener.playSound(destination, Sound.ENDERMAN_TELEPORT, 1, 1);
+		}
 	}
 
 	/**
@@ -613,47 +680,148 @@ public class GameManager implements Listener, PluginMessageListener {
 			event.setCancelled(true);
 	}
 
+	/**
+	 * Lightning drops lying on the ground stay where they are when TNT goes off next to them, and when they are in
+	 * fire or lava. Both would remove them, which is a good drop gone for nobody's gain.
+	 */
+	@EventHandler(priority = EventPriority.HIGHEST)
+	public void protectLootDrops(EntityDamageEvent event) {
+		if (!(event.getEntity() instanceof Item)) return;
+		Item item = (Item) event.getEntity();
+
+		switch (event.getCause()) {
+			case BLOCK_EXPLOSION:
+			case ENTITY_EXPLOSION:
+				if (GameLootDrops.isLootDropItem(item.getItemStack()))
+					event.setCancelled(true);
+				break;
+			case FIRE:
+			case FIRE_TICK:
+			case LAVA:
+				if (GameLootDrops.isLootDropItem(item.getItemStack())) {
+					event.setCancelled(true);
+					pullOutOfFire(item);
+				}
+				break;
+			default:
+				break;
+		}
+	}
+
+	/** Drops being moved out of lava or fire, or that could not be and are left alone for a second. */
+	private final Set<UUID> pullingOutOfFire = new HashSet<UUID>();
+
+	/**
+	 * A drop that can no longer burn up is still thrown around and hidden by the lava it lies in, so it is put on the
+	 * nearest ground instead (see LootRescue). One that is only still on fire after coming out is just put out.
+	 */
+	private void pullOutOfFire(final Item item) {
+		if (!LootRescue.burns(item.getLocation().getBlock().getType())) {
+			item.setFireTicks(0);
+			return;
+		}
+		// Once at a time: the damage comes every tick, and a drop with nowhere to go is not searched for every tick
+		final UUID id = item.getUniqueId();
+		if (!pullingOutOfFire.add(id)) return;
+
+		Bukkit.getScheduler().runTask(main, new Runnable() {
+			@Override
+			public void run() {
+				if (!item.isValid()) {
+					pullingOutOfFire.remove(id);
+					return;
+				}
+
+				final World world = item.getWorld();
+				Location at = item.getLocation();
+				int[] spot = LootRescue.findSafeSpot(new LootRescue.Blocks() {
+					@Override
+					public Material typeAt(int x, int y, int z) {
+						return world.isChunkLoaded(x >> 4, z >> 4) ? world.getBlockAt(x, y, z).getType() : null;
+					}
+				}, at.getBlockX(), at.getBlockY(), at.getBlockZ());
+
+				if (spot != null) {
+					item.teleport(new Location(world, spot[0] + 0.5, spot[1] + 0.1, spot[2] + 0.5));
+					item.setVelocity(new Vector(0, 0, 0));
+					item.setFireTicks(0);
+					pullingOutOfFire.remove(id);
+				} else {
+					// Nowhere to go: look again in a second
+					Bukkit.getScheduler().runTaskLater(main, new Runnable() {
+						@Override
+						public void run() {
+							pullingOutOfFire.remove(id);
+						}
+					}, 20L);
+				}
+			}
+		});
+	}
+
+	/** Same for catching fire: a drop that is not set alight never shows burning, and never burns down. */
+	@EventHandler(priority = EventPriority.HIGHEST)
+	public void protectLootDropsFromFire(EntityCombustEvent event) {
+		if (event.getEntity() instanceof Item && GameLootDrops.isLootDropItem(((Item) event.getEntity()).getItemStack()))
+			event.setCancelled(true);
+	}
+
 	public List<Block> pBlocks = new ArrayList<Block>();
 	public List<Material> pMat = new ArrayList<Material>();
 	public BukkitRunnable pRunnable;
 
 	/**
-	 * This function handles when a player right clicks a chest in their inventory
-	 * and detects if name is "Present". This is used for Christmas updates for 2
-	 * free game loot drops
+	 * The Christmas 'Present' lightning drop: right clicking it uses it up (1 use) and gives 2 items, one
+	 * COMMON/UNCOMMON and one RARE/LEGENDARY (see GameLootDrops#openPresent).
 	 *
 	 * @param e which is the Player interaction event with items
 	 */
 	@EventHandler
 	public void present(PlayerInteractEvent e) {
-		Player player = e.getPlayer();
+		if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+
 		ItemStack item = e.getItem();
+		if (!GameLootDrops.isPresent(item)) return;
+
+		Player player = e.getPlayer();
 		GameInstance game = this.GetInstanceOfPlayer(player);
+		if (game == null || game.state != GameState.STARTED) return;
 
-		if (game != null) {
-			if (game.state == GameState.STARTED) {
-				if (item != null) {
-					if (item.getType() == Material.TRAPPED_CHEST
-							&& (e.getAction() == Action.RIGHT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_BLOCK)) {
-						ItemMeta meta = item.getItemMeta();
-						if (meta.getDisplayName().contains("Present")) {
-							int amount = item.getAmount();
-							if (amount > 0) {
-								amount--;
-								if (amount == 0)
-									player.getInventory().remove(Material.TRAPPED_CHEST);
-								else
-									item.setAmount(amount);
-							}
-							player.getInventory().addItem(game.getItemToDrop());
-							player.getInventory().addItem(game.getItemToDrop());
-							player.sendMessage(
-									main.color("&r(&c&l!&r&l) &c&lMerry Christmas! &rYou received 2 items!"));
-						}
-					}
-				}
+		e.setCancelled(true); // it's a chest: don't place it
+
+		// A fake Present (the Grinch's) opens into 2 fake drops (his), not the real ones
+		boolean fakePresent = FakeLoot.isFake(item);
+		UUID fakeOwner = FakeLoot.ownerOf(item);
+
+		// Use up one Present - only the one in hand, not every trapped chest the player has
+		PlayerInventory inventory = player.getInventory();
+		int slot = inventory.getHeldItemSlot();
+		if (item.getAmount() > 1) {
+			ItemStack remaining = item.clone();
+			remaining.setAmount(item.getAmount() - 1);
+			inventory.setItem(slot, remaining);
+		} else {
+			inventory.setItem(slot, null);
+		}
+
+		ItemStack[] rewards = fakePresent ? FakeLoot.openPresent(game.getGameSettings().enabledDrops, fakeOwner)
+				: GameLootDrops.openPresent(game.getGameSettings().enabledDrops);
+		StringBuilder names = new StringBuilder();
+		for (ItemStack reward : rewards) {
+			if (!GameLootDrops.giveToPlayer(player, reward)) {
+				player.getWorld().dropItem(player.getLocation(), reward); // no room: don't lose it
 			}
+			if (names.length() > 0) names.append("&r and ");
+			names.append("&e").append(reward.getItemMeta().getDisplayName());
+		}
 
+		player.updateInventory();
+		player.playSound(player.getLocation(), Sound.CHEST_OPEN, 1f, 1f);
+		player.sendMessage(main.color("&c&l(!) &c&lMerry Christmas! &rYou received " + names + "&r!"));
+		if (game.savesStats() && !fakePresent) { // a fake Present doesn't count for the quest
+			int battlePassXp = main.battlePassQuest(player, anthony.SuperCraftBrawl.battlepass.BattlePassQuest.EARLY_GIFT, 1);
+			if (game.classes.get(player) != null)
+				game.classes.get(player).totalBattlePassXp += battlePassXp;
 		}
 	}
 
@@ -679,7 +847,7 @@ public class GameManager implements Listener, PluginMessageListener {
 		if (instance != null) {
 			if (instance.state == GameState.STARTED) {
 				// On the map 'Tropical', void level is 70 because of the water
-				if (instance.getMap() == Maps.Tropical) {
+				if (isTropical(instance)) {
 					if (e.getPlayer().getLocation().getY() <= 71 && e.getPlayer().getGameMode() != GameMode.SPECTATOR) {
 						EntityDamageEvent damageEvent = new EntityDamageEvent(e.getPlayer(), DamageCause.VOID, 1000);
 						main.getServer().getPluginManager().callEvent(damageEvent);
@@ -687,7 +855,7 @@ public class GameManager implements Listener, PluginMessageListener {
 				}
 
 				if (e.getPlayer().getLocation().getY() < 50 && e.getPlayer().getGameMode() != GameMode.SPECTATOR) {
-					if (instance.getMap() == Maps.Tropical)
+					if (isTropical(instance))
 						return;
 					EntityDamageEvent damageEvent = new EntityDamageEvent(e.getPlayer(), DamageCause.VOID, 1000);
 					main.getServer().getPluginManager().callEvent(damageEvent);
@@ -798,8 +966,23 @@ public class GameManager implements Listener, PluginMessageListener {
 					}
 
 					int range = 30;
-					Location endLoc = player.getEyeLocation();
-					BlockIterator b = new BlockIterator(player.getEyeLocation(), 0, range);
+					// A fake Instagib (the Grinch's) usually shoots the wrong way, see FakeLoot.instagibAim
+						Location eye = player.getEyeLocation();
+						if (FakeLoot.isFake(item)) {
+							// 3 times out of 4 it goes backwards or up, the beam, the damage and the launch all together
+							switch (FakeLoot.instagibAim()) {
+								case BACKWARDS:
+									eye.setDirection(eye.getDirection().multiply(-1));
+									break;
+								case UPWARDS:
+									eye.setDirection(new Vector(0, 1, 0));
+									break;
+								default:
+									break;
+							}
+						}
+						Location endLoc = eye.clone();
+					BlockIterator b = new BlockIterator(eye, 0, range);
 
 					while (b.hasNext()) {
 						Block block = b.next();
@@ -809,21 +992,22 @@ public class GameManager implements Listener, PluginMessageListener {
 							break;
 					}
 
-					Vector dir = player.getEyeLocation().getDirection();
-					double maxDist = endLoc.distance(player.getEyeLocation());
+					Vector dir = eye.getDirection();
+					double maxDist = endLoc.distance(eye);
 
 					for (double t = 1; t < maxDist; t += 0.5) {
-						ParticleEffect.EXPLOSION_LARGE.display(player.getEyeLocation().add(dir.clone().multiply(t)));
+						ParticleEffect.EXPLOSION_LARGE.display(eye.clone().add(dir.clone().multiply(t)));
 					}
 
 					for (Player p : i.players) {
 						p.playSound(p.getLocation(), Sound.EXPLODE, 1, 2);
-						if (p != player && i.classes.containsKey(p) && i.classes.get(player).getLives() > 0) {
-							Vector d = p.getLocation().add(0, 1, 0).subtract(player.getEyeLocation()).toVector();
+						if (p != player && i.classes.containsKey(p) && i.classes.get(player).getLives() > 0
+								&& !FakeLoot.isOut(p, i.classes.get(p))) {
+							Vector d = p.getLocation().add(0, 1, 0).subtract(eye).toVector();
 							double dist = d.dot(dir);
 
-							if (dist < maxDist) {
-								Location closest = player.getEyeLocation().add(dir.clone().multiply(dist));
+							if (dist > 0 && dist < maxDist) { // in front of the shot, never behind whoever fires it
+								Location closest = eye.clone().add(dir.clone().multiply(dist));
 
 								if (closest.distanceSquared(p.getLocation().add(0, 1, 0)) <= 1.5 * 1.5) {
 									Random r = new Random();
@@ -877,6 +1061,13 @@ public class GameManager implements Listener, PluginMessageListener {
 		GameInstance gameInstance = GetInstanceOfPlayer(shooter);
 		if (gameInstance == null)
 			return;
+		// Battle Pass quest: using a BOMB (it counts when it lands, hit or miss)
+		// (a fake Bomb, from the Grinch, doesn't count)
+		if (gameInstance.savesStats() && GameLootDrops.isBomb(thrownPotion) && !FakeLoot.isFake(thrownPotion.getItem())) {
+			int battlePassXp = main.battlePassQuest(shooter, anthony.SuperCraftBrawl.battlepass.BattlePassQuest.BOMB_SQUAD, 1);
+			if (gameInstance.classes.get(shooter) != null)
+				gameInstance.classes.get(shooter).totalBattlePassXp += battlePassXp;
+		}
 		gameInstance.classes.get(shooter).potionSplashEvent(event);
 	}
 
@@ -955,7 +1146,9 @@ public class GameManager implements Listener, PluginMessageListener {
 							Random r = new Random();
 							int chance = r.nextInt(2);
 
-							if (chance == 0)
+							if (FakeLoot.isFake(item)) // a fake Blooper (the Grinch's) gives Night Vision instead
+								target.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, 200, 0, true));
+							else if (chance == 0)
 								target.addPotionEffect(new PotionEffect(PotionEffectType.CONFUSION, 200, 2, true));
 							else
 								target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 100, 1, true));
@@ -1039,6 +1232,21 @@ public class GameManager implements Listener, PluginMessageListener {
 			game.toggleReady(player);
 	}
 
+	/** Right clicking the Frenzy vote TNT in a game lobby votes for Frenzy (or takes the vote back). */
+	@EventHandler
+	public void frenzyVoteItem(PlayerInteractEvent event) {
+		if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK)
+			return;
+
+		Player player = event.getPlayer();
+		GameInstance game = this.GetInstanceOfPlayer(player);
+
+		if (game != null && game.state == GameState.WAITING && GameInstance.isFrenzyVoteItem(event.getItem())) {
+			event.setCancelled(true); // it's TNT, so it would be placed
+			game.toggleFrenzyVote(player);
+		}
+	}
+
     /*
     * This function handles the interactivity with the 'Extra Life' item. When
     * used, a player will receieve an additional life in a game
@@ -1057,10 +1265,23 @@ public class GameManager implements Listener, PluginMessageListener {
 								|| event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
 					BaseClass baseClass = instance.classes.get(player);
 					int amount = item.getAmount();
-					baseClass.lives += 1;
-					baseClass.score.setScore(baseClass.lives);
-                    baseClass.tellAll(main.color("&2&l(!) &a" + player.getName() + "&r used an extra life!"));
-					player.getWorld().playSound(player.getLocation(), Sound.LEVEL_UP, 1, 2);
+					if (FakeLoot.isFake(item)) {
+						// A fake Extra Life (the Grinch's) costs a life instead. On the last life it fails: no life is
+						// lost, nobody is told, and it only fizzles (it is still used up)
+						if (baseClass.lives > 1) {
+							baseClass.lives -= 1;
+							baseClass.score.setScore(baseClass.lives);
+							baseClass.tellAll(main.color("&c&l(!) &c" + player.getName() + "&r LOST A LIFE!"));
+							player.getWorld().playSound(player.getLocation(), Sound.LEVEL_UP, 1, 2);
+						} else {
+							player.getWorld().playSound(player.getLocation(), Sound.FIZZ, 1, 1);
+						}
+					} else {
+						baseClass.lives += 1;
+						baseClass.score.setScore(baseClass.lives);
+						baseClass.tellAll(main.color("&2&l(!) &a" + player.getName() + "&r used an extra life!"));
+						player.getWorld().playSound(player.getLocation(), Sound.LEVEL_UP, 1, 2);
+					}
 
 					if (amount > 0) {
 						amount--;
@@ -1093,16 +1314,26 @@ public class GameManager implements Listener, PluginMessageListener {
 	 */
 	@EventHandler
 	public void onPlayerDropItem(PlayerDropItemEvent e) {
-		Player player = e.getPlayer();
+		final Player player = e.getPlayer();
 		anthony.flagwars.FWGameInstance fwInstance = getMain().getFwGameManager().getInstanceOfPlayer(player);
 		if (fwInstance != null && fwInstance.getState() == anthony.flagwars.FWGameState.IN_PROGRESS) {
 			return; // Flag Wars players can drop items mid-match
 		}
 
-		GameInstance instance = this.GetInstanceOfPlayer(player);
+		final GameInstance instance = this.GetInstanceOfPlayer(player);
 		if (instance != null && instance.classes.containsKey(player))
 			instance.classes.get(player).onItemDropped();
 		e.setCancelled(true);
+
+		// Tag Team: dropping any item swaps classes. A tick later, once the cancelled drop has put the item back
+		if (instance != null && instance.isTagTeamSwapDrop(player)) {
+			Bukkit.getScheduler().runTask(main, new Runnable() {
+				@Override
+				public void run() {
+					instance.swapTagTeamClass(player);
+				}
+			});
+		}
 	}
 
 	@EventHandler
@@ -1142,6 +1373,12 @@ public class GameManager implements Listener, PluginMessageListener {
 								}
 							}
 							bc.bazooka.restart();
+							// A fake Bazooka (the Grinch's) heals instead 2 times out of 3, the rest of the time it's the real one
+							if (FakeLoot.isFake(item) && FakeLoot.sneaky()) {
+								shootFakeBazooka(instance, player);
+								event.setCancelled(true);
+								return;
+							}
 							ItemProjectile proj = new ItemProjectile(instance, player, new ProjectileOnHit() {
 								@Override
 								public void onHit(Player hit) {
@@ -1185,6 +1422,48 @@ public class GameManager implements Listener, PluginMessageListener {
 		}
 	}
 
+	private static final double FAKE_BAZOOKA_HEAL = 4.0; // a bit less than the 5.5 the real one does as damage
+
+	/**
+	 * A fake Bazooka (the Grinch's): the same shot and the same explosion, but it heals everyone it hits, enemies
+	 * and yourself included, instead of hurting them.
+	 */
+	private void shootFakeBazooka(final GameInstance instance, Player player) {
+		ItemProjectile proj = new ItemProjectile(instance, player, new ProjectileOnHit() {
+			@Override
+			public void onHit(Player hit) {
+				if (hit != null && hit.getGameMode() == GameMode.SPECTATOR)
+					return;
+				Location hitLoc = this.getBaseProj().getEntity().getLocation();
+
+				for (Player gamePlayer : this.getNearby(3.0)) {
+					BaseClass healed = instance.classes.get(gamePlayer);
+					if (healed == null || FakeLoot.isOut(gamePlayer, healed))
+						continue;
+					gamePlayer.setHealth(Math.min(gamePlayer.getMaxHealth(), gamePlayer.getHealth() + FAKE_BAZOOKA_HEAL));
+				}
+				for (Player gamePlayer : instance.players) {
+					gamePlayer.playSound(hitLoc, Sound.EXPLODE, 2, 1);
+					gamePlayer.playEffect(hitLoc, Effect.EXPLOSION_HUGE, 1);
+				}
+			}
+		}, new ItemStack(Material.TNT));
+		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
+				player.getLocation().getDirection().multiply(2.0D));
+	}
+
+	/** A fake Fire Flower (the Grinch's): thrown like the real one, but it only plants a poppy where it lands. */
+	private void shootFakeFireFlower(GameInstance instance, Player player) {
+		ItemProjectile proj = new ItemProjectile(instance, player, new ProjectileOnHit() {
+			@Override
+			public void onHit(Player hit) {
+				FakeLoot.plantPoppy(this.getBaseProj().getEntity().getLocation());
+			}
+		}, new ItemStack(Material.BLAZE_POWDER));
+		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
+				player.getLocation().getDirection().multiply(2.0D));
+	}
+
 	private static final int SNOWBALL_LAUNCHER_SHOTS = 3;
 	private static final long SNOWBALL_LAUNCHER_SHOT_DELAY_TICKS = 6; // 0.3s between snowballs
 	private static final int SNOWBALL_LAUNCHER_COOLDOWN_MS = 1000; // covers the burst so uses can't overlap
@@ -1223,6 +1502,8 @@ public class GameManager implements Listener, PluginMessageListener {
 			return;
 		bc.snowballLauncher.restart();
 
+		// A fake one (the Grinch's): its snowballs mostly launch whoever fired them instead, see snowballLauncherHit
+		final boolean fake = FakeLoot.isFake(item);
 		useSnowballLauncherCharge(player, item);
 
 		new BukkitRunnable() {
@@ -1237,7 +1518,7 @@ public class GameManager implements Listener, PluginMessageListener {
 					return;
 				}
 
-				shootLauncherSnowball(instance, player, shotsFired);
+				shootLauncherSnowball(instance, player, shotsFired, fake);
 				if (++shotsFired >= SNOWBALL_LAUNCHER_SHOTS)
 					cancel();
 			}
@@ -1252,7 +1533,7 @@ public class GameManager implements Listener, PluginMessageListener {
 			item.setAmount(item.getAmount() - 1);
 	}
 
-	private void shootLauncherSnowball(GameInstance instance, Player shooter, int shotIndex) {
+	private void shootLauncherSnowball(GameInstance instance, Player shooter, int shotIndex, boolean fake) {
 		// Cartoony "bloop... bloop... BLOOP!" - each shot in the burst pops at a higher pitch
 		Location shootLoc = shooter.getLocation();
 		shooter.getWorld().playSound(shootLoc, Sound.CHICKEN_EGG_POP, 1.5f, 0.6f + shotIndex * 0.4f);
@@ -1261,6 +1542,8 @@ public class GameManager implements Listener, PluginMessageListener {
 		// A real snowball, tagged so only snowballLauncherHit handles it (never the Slowballs effect)
 		Snowball snowball = shooter.launchProjectile(Snowball.class);
 		snowball.setMetadata(SNOWBALL_LAUNCHER_META, new FixedMetadataValue(main, true));
+		if (fake)
+			FakeLoot.markEntity(snowball);
 
 		// Frosty trail until the snowball lands
 		instance.trackClassTask(new BukkitRunnable() {
@@ -1282,6 +1565,7 @@ public class GameManager implements Listener, PluginMessageListener {
 	/*
 	 * Launches enemies hit by a Snowball Launcher snowball back (along the snowball's flight) and up.
 	 * Runs first and always cancels the hit, so vanilla snowball knockback can't override the launch.
+	 * (A fake launcher from the Grinch launches the one who fired it instead, 2 hits out of 3.)
 	 */
 	@EventHandler(priority = EventPriority.LOWEST)
 	public void snowballLauncherHit(EntityDamageByEntityEvent event) {
@@ -1308,12 +1592,23 @@ public class GameManager implements Listener, PluginMessageListener {
 
 		Vector push = snowball.getVelocity().setY(0);
 		push = push.lengthSquared() > 1.0E-4 ? push.normalize().multiply(SNOWBALL_LAUNCHER_KB_HORIZONTAL) : new Vector();
-		hit.setVelocity(push.setY(SNOWBALL_LAUNCHER_KB_VERTICAL));
+		// A fake launcher (the Grinch's): each snowball that hits has a 2 in 3 chance of launching whoever fired it
+		// instead of the one it hit, and the other way round (back, away from who was hit). Not if the shooter is out
+		Player launched = hit;
+		if (FakeLoot.isMarked(snowball) && FakeLoot.sneaky()
+				&& !FakeLoot.isOut(shooter, instance.classes.get(shooter))) {
+			launched = shooter;
+			push.multiply(-1);
+		}
+		launched.setVelocity(push.setY(SNOWBALL_LAUNCHER_KB_VERTICAL));
 
 		// Goofy "BOING" + a squeaky yelp from whoever got launched
-		Location launchLoc = hit.getLocation();
-		hit.getWorld().playSound(launchLoc, Sound.MAGMACUBE_JUMP, 1.5f, 0.6f);
-		hit.getWorld().playSound(launchLoc, Sound.VILLAGER_HIT, 1, 2.0f);
+		Location launchLoc = launched.getLocation();
+		launched.getWorld().playSound(launchLoc, Sound.MAGMACUBE_JUMP, 1.5f, 0.6f);
+		launched.getWorld().playSound(launchLoc, Sound.VILLAGER_HIT, 1, 2.0f);
+
+		if (launched != hit) // the one fired at wasn't pushed: nothing to credit
+			return;
 
 		// Credit the shooter if the launch knocks them into the void
 		hit.setLastDamageCause(new EntityDamageByEntityEvent(shooter, hit, DamageCause.ENTITY_ATTACK, 0));
@@ -1382,6 +1677,8 @@ public class GameManager implements Listener, PluginMessageListener {
 			if (item != null && item.getType() == Material.WHEAT) {
 				ItemMeta meta = item.getItemMeta();
 				if (!(meta.getDisplayName().contains("Magic"))) {
+					// A fake Broom (the Grinch's) dashes you down instead, 2 times out of 3
+					boolean dashDown = FakeLoot.isFake(item) && FakeLoot.sneaky();
 					int amount = item.getAmount();
 					if (amount > 0) {
 						amount--;
@@ -1390,7 +1687,7 @@ public class GameManager implements Listener, PluginMessageListener {
 						else
 							item.setAmount(amount);
 						e.setCancelled(true);
-						player.setVelocity(new Vector(0, 1, 0).multiply(1.3D));
+						player.setVelocity(new Vector(0, dashDown ? -1 : 1, 0).multiply(1.3D));
 						for (Player gamePlayer : instance.players)
 							gamePlayer.playSound(player.getLocation(), Sound.BAT_TAKEOFF, 1, 1);
 					}
@@ -1435,21 +1732,26 @@ public class GameManager implements Listener, PluginMessageListener {
 						return;
 					}
 
-					// Remove bad effects only: poison, wither, slowness, weakness, blindness,
-					// nausea
-					for (PotionEffect pe : player.getActivePotionEffects())
-						if (pe.getType().equals(PotionEffectType.POISON) || pe.getType().equals(PotionEffectType.SLOW)
-								|| pe.getType().equals(PotionEffectType.SLOW_DIGGING)
-								|| pe.getType().equals(PotionEffectType.BLINDNESS)
-								|| pe.getType().equals(PotionEffectType.WEAKNESS)
-								|| pe.getType().equals(PotionEffectType.WITHER)
-								|| pe.getType().equals(PotionEffectType.CONFUSION)
-								|| pe.getType().equals(PotionEffectType.HUNGER)) {
+					if (FakeLoot.isFake(item)) {
+						// A fake Milk (the Grinch's) takes away one of your good effects instead, and leaves any fire burning
+						FakeLoot.removeOneGoodEffect(player);
+					} else {
+						// Remove bad effects only: poison, wither, slowness, weakness, blindness,
+						// nausea
+						for (PotionEffect pe : player.getActivePotionEffects())
+							if (pe.getType().equals(PotionEffectType.POISON) || pe.getType().equals(PotionEffectType.SLOW)
+									|| pe.getType().equals(PotionEffectType.SLOW_DIGGING)
+									|| pe.getType().equals(PotionEffectType.BLINDNESS)
+									|| pe.getType().equals(PotionEffectType.WEAKNESS)
+									|| pe.getType().equals(PotionEffectType.WITHER)
+									|| pe.getType().equals(PotionEffectType.CONFUSION)
+									|| pe.getType().equals(PotionEffectType.HUNGER)) {
 
-							player.removePotionEffect(pe.getType());
-						}
-					// Remove fire by setting fire ticks to 0
-					player.setFireTicks(0);
+								player.removePotionEffect(pe.getType());
+							}
+						// Remove fire by setting fire ticks to 0
+						player.setFireTicks(0);
+					}
 					player.playSound(player.getLocation(), Sound.DRINK, 1, 1);
 					if (bc != null && bc.getType() != ClassType.Mooshroom) { // Mooshroom milk bucket has its own
 																				// behaviour
@@ -1518,6 +1820,12 @@ public class GameManager implements Listener, PluginMessageListener {
 			return;
 		}
 
+		// The Grinch can't pick up the fake drops he threw (anyone else can, and he's told)
+		if (FakeLoot.handlePickup(main, event.getPlayer(), item)) {
+			event.setCancelled(true);
+			return;
+		}
+
 		// The class of the player can handle the pickup itself
 		GameInstance instance = this.GetInstanceOfPlayer(event.getPlayer());
 		if (instance != null && instance.classes.containsKey(event.getPlayer())) {
@@ -1533,8 +1841,26 @@ public class GameManager implements Listener, PluginMessageListener {
 			if (GameLootDrops.giveToPlayer(event.getPlayer(), stack)) {
 				item.remove();
 				event.getPlayer().playSound(event.getPlayer().getLocation(), Sound.ITEM_PICKUP, 0.2f, 1.5f);
+				grinchTookRealDrop(event.getPlayer(), item, stack);
 			}
+			return;
 		}
+		grinchTookRealDrop(event.getPlayer(), item, stack);
+	}
+
+	/*
+	 * When a Grinch picks up a real lightning drop, a counterfeit copy of it is left where it lay, so the next
+	 * player to walk by takes the fake. Fakes (any Grinch's) are never copied.
+	 */
+	private void grinchTookRealDrop(Player picker, Item item, ItemStack stack) {
+		GameInstance instance = GetInstanceOfPlayer(picker);
+		BaseClass baseClass = instance == null ? null : instance.classes.get(picker);
+		if (!(baseClass instanceof GrinchClass) || FakeLoot.isFake(stack))
+			return;
+
+		GameLootDrops drop = GameLootDrops.fromItem(stack);
+		if (FakeLoot.isFakeable(drop))
+			((GrinchClass) baseClass).leaveFakeBehind(item.getLocation(), drop);
 	}
 
 	private static final double WITHER_SKULL_EXPLOSION_POWER = 1.0;
@@ -1564,6 +1890,17 @@ public class GameManager implements Listener, PluginMessageListener {
 			Snowball snowball = (Snowball) event.getDamager();
 			if (snowball.hasMetadata(SNOWBALL_LAUNCHER_META))
 				return; // Snowball Launcher hits are handled by snowballLauncherHit, not Slowballs
+			if (FakeLoot.isMarked(snowball)) {
+				// Fake Slowballs (the Grinch's) give Speed II for 3s instead of slowing
+				if (snowball.getShooter() instanceof Player && event.getEntity() instanceof Player) {
+					Player shooter = (Player) snowball.getShooter();
+					Player hitPlayer = (Player) event.getEntity();
+					GameInstance i = this.GetInstanceOfPlayer(hitPlayer);
+					if (i != null && (i.duosMap == null || !Objects.equals(i.team.get(shooter), i.team.get(hitPlayer))))
+						hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 3 * 20, 1));
+				}
+				return;
+			}
 			if (snowball.getShooter() instanceof Player) {
 				Player shooter = (Player) snowball.getShooter();
 				if (event.getEntity() instanceof Player) {
@@ -1811,6 +2148,10 @@ public class GameManager implements Listener, PluginMessageListener {
 				if (!event.isCancelled() && event.getFinalDamage() >= player.getHealth() - 0.2) {
 					event.setCancelled(true);
 
+					if (event instanceof EntityDamageByEntityEvent) {
+						player.setLastDamageCause(event);
+					}
+
 					instance.PlayerDeath(player);
 
 				} else if (instance.classes.containsKey(player)) {
@@ -2048,7 +2389,7 @@ public class GameManager implements Listener, PluginMessageListener {
     }
 
     /** Tells the leader and returns false if any of these players is in a game, spectating, or in parkour. */
-    private boolean canAllJoin(Player leader, List<Player> members) {
+    public boolean canAllJoin(Player leader, List<Player> members) {
         for (Player member : members) {
             if (GetInstanceOfPlayer(member) != null) {
                 leader.sendMessage(main.color("&c&l(!) &e" + member.getName() + " &ris already in a game."));
@@ -2075,7 +2416,19 @@ public class GameManager implements Listener, PluginMessageListener {
     }
 
     /** Only used when there is no curated map to pick from: players who haven't chosen a default map get a random one. */
-    public static final Maps DEFAULT_CUSTOM_GAME_MAP = Maps.PileOfBodies;
+    /** The map a custom game starts on when its host hasn't picked one: PileOfBodies, or the first map if that one is gone. */
+    public static Maps defaultCustomGameMap() {
+        Maps map = Maps.get("PileOfBodies");
+        if (map != null) return map;
+        Maps[] all = Maps.values();
+        return all.length == 0 ? null : all[0];
+    }
+
+    /** On the map Tropical the void is at 70, because of the water. */
+    private static boolean isTropical(GameInstance game) {
+        Maps map = game.getMap();
+        return map != null && map.name().equals("Tropical");
+    }
 
     /*
      * Custom Games NPC: a new custom game on the leader's default map (on its own copy named <leader>_CustomGame).
@@ -2144,11 +2497,48 @@ public class GameManager implements Listener, PluginMessageListener {
             if (!game.isCustomGame() || !game.getCustomGameHostName().equalsIgnoreCase(hostName)) continue;
 
             if (game.state == GameState.STARTED) SpectatorJoinGame(player, game);
-            else if (game.state == GameState.WAITING) JoinGame(player, game);
+            else if (game.state == GameState.WAITING) {
+                if (leaveLobbyToJoin(player, game, game.getMap())) JoinGame(player, game);
+            }
             else player.sendMessage(main.color("&c&l(!) &rThat custom game has already ended."));
             return;
         }
         player.sendMessage(main.color("&c&l(!) &rThat custom game isn't running anymore."));
+    }
+
+    /*
+     * Join links (the /invite and "game is starting" messages) work from inside another game's lobby too: the
+     * player leaves that lobby, with their party if they lead one, and joins the new game. Returns false if they
+     * can't join it (they're told why) and stay where they are. With no target game, any open game on the map will do.
+     */
+    public boolean leaveLobbyToJoin(Player player, GameInstance target, Maps map) {
+        GameInstance current = GetInstanceOfPlayer(player);
+        if (current == null || current.state != GameState.WAITING) return true; // nothing to leave (a running game is left with /leave)
+        if (current == target || (target == null && current.getMap() == map)) return true; // the join says they're already there
+
+        Party party = getPartyOf(player);
+        if (party != null && !party.isLeader(player.getUniqueId())) return true; // only the leader moves the party, the join says so
+
+        if (current.isCustomGame() && current.isCustomGameHost(player)) {
+            player.sendMessage(main.color("&c&l(!) &rLeave your custom game first."));
+            return false;
+        }
+
+        // Don't leave for a game they can't get into
+        GameInstance joining = target != null ? target : (map != null ? getInstanceOfMap(map) : null);
+        if (joining != null && joining.state == GameState.WAITING) {
+            if (joining.isCustomGame() && !joining.canAccessCustomGame(player)) {
+                player.sendMessage(joining.getCustomGameAccessMessage());
+                return false;
+            }
+            if (!joining.isOpen()) {
+                player.sendMessage(main.color("&c&l(!) &rThis game is full!"));
+                return false;
+            }
+        }
+
+        main.getCommands().leaveGame(player);
+        return GetInstanceOfPlayer(player) == null;
     }
 
     /*
@@ -2160,7 +2550,9 @@ public class GameManager implements Listener, PluginMessageListener {
             if (game.getMapWorld() == null || !game.getMapWorld().getName().equals(worldName)) continue;
 
             if (game.state == GameState.STARTED) SpectatorJoinGame(player, game);
-            else if (game.state == GameState.WAITING) JoinGame(player, game);
+            else if (game.state == GameState.WAITING) {
+                if (leaveLobbyToJoin(player, game, game.getMap())) JoinGame(player, game);
+            }
             else player.sendMessage(main.color("&c&l(!) &rThat game has already ended."));
             return;
         }
@@ -2261,6 +2653,19 @@ public class GameManager implements Listener, PluginMessageListener {
     public void sendAcceptedPartyMemberToLeaderGame(Player leader, Player newMember) {
         if (leader == null || newMember == null) return;
 
+        // A custom game host who joined a party closes their lobby (for everyone in it) and follows the leader
+        GameInstance ownGame = GetInstanceOfPlayer(newMember);
+        if (ownGame != null && ownGame.isCustomGame() && ownGame.isCustomGameHost(newMember)
+                && ownGame.state == GameState.WAITING) {
+            if (GetInstanceOfPlayer(leader) == ownGame) return; // the leader is already in their lobby
+
+            main.getCommands().removeFromGame(newMember);
+            newMember.sendMessage(main.color("&e&l(!) &rYour custom game was cancelled."));
+        }
+
+        // A leader in Flag Wars: the new member follows them there
+        if (main.getFwGameManager().sendAcceptedPartyMemberToLeaderMatch(leader, newMember)) return;
+
         GameInstance leaderInstance = GetInstanceOfPlayer(leader);
 
         if (leaderInstance == null) {
@@ -2354,19 +2759,17 @@ public class GameManager implements Listener, PluginMessageListener {
                 // The map this player's own custom games start on (Random until they pick one)
                 new GenericModeGUI(main, null, GameType.CLASSIC, "Default Map", 6, 9, map -> {
                     customGameMaps.set(player, map);
-                    player.sendMessage(main.color("&2&l(!) &rYour default map is now &e"
-                            + (map == null ? "Random" : map.getName()) + "&r."));
+                    player.sendMessage(main.color("&2&l(!) &rYour default map is now "
+                            + (map == null ? GameInstance.ONE_FOR_ALL_RANDOM : "&e" + map.getName()) + "&r."));
 
                     GameInstance current = GetInstanceOfPlayer(player);
                     if (current != null) current.refreshMapsItem(player); // the Maps item shows it
-                }).withSelected(customGameMaps.getPreferred(player), "Your default map").inv.open(player);
+                }).withRandomOption().withSelected(customGameMaps.getPreferred(player), "Your default map").inv.open(player);
             } else {
-                // This game's map. Random is any map but the one it's on
-                new GenericModeGUI(main, null, GameType.CLASSIC, "Select Map", 6, 9, map -> {
-                    GameInstance current = GetInstanceOfPlayer(player);
-                    changeCustomGameMap(player, map != null ? map
-                            : CustomGameMaps.randomMap(current == null ? null : current.getMap()));
-                }).withSelected(instance.getMap(), "This game's map").inv.open(player);
+                // This game's map: the Randomizer picks a map (Left Click) and selects it (Right Click)
+                new GenericModeGUI(main, null, GameType.CLASSIC, "Select Map", 6, 9,
+                        map -> changeCustomGameMap(player, map)
+                ).withSelected(instance.getMap(), "This game's map").inv.open(player);
             }
             return;
         }
@@ -2587,11 +2990,8 @@ public class GameManager implements Listener, PluginMessageListener {
 	public GameReason AddSpectatorToGame(Player player, GameInstance game) {
 		if (GetInstanceOfPlayer(player) != null) return GameReason.IN_ANOTHER; // the caller tells them
 		if (game == null || !games.contains(game)) return GameReason.FAIL;
-		if (game.isCustomGame() && !game.canAccessCustomGame(player)) {
-			player.sendMessage(game.getCustomGameAccessMessage());
-			return GameReason.NO_ACCESS; // already told why, nothing more to say
-		}
 
+		// Visibility only decides who can join: anyone can watch a custom game, whoever it's open to
 		return game.AddSpectator(player);
 	}
 
@@ -2651,6 +3051,15 @@ public class GameManager implements Listener, PluginMessageListener {
 				if (meta != null && meta.getDisplayName() != null &&
 						ChatColor.stripColor(meta.getDisplayName()).contains("FIRE FLOWER")) {
 					player.playSound(player.getLocation(), Sound.FIREWORK_BLAST, 1, 1);
+					if (FakeLoot.isFake(item)) {
+						// A fake Fire Flower (the Grinch's): used up like the real one, but it only plants a poppy
+						if (item.getAmount() <= 1)
+							player.getInventory().clear(player.getInventory().getHeldItemSlot());
+						else
+							item.setAmount(item.getAmount() - 1);
+						shootFakeFireFlower(instance, player);
+						return;
+					}
 					int amount = item.getAmount();
 					if (amount > 0) {
 						amount--;
@@ -2705,6 +3114,11 @@ public class GameManager implements Listener, PluginMessageListener {
 		}
 	}
 
+	/**
+	 * The Nuke: right click and three TNTs go off where you are looking. It is one item, and one is used up per click
+	 * (if two were picked up they are a stack of 2). It is recognised by its name, since the TNT and Creeper classes
+	 * and the Frenzy vote are TNT items too.
+	 */
 	@EventHandler
 	public void nukeItem(PlayerInteractEvent event) {
 		Player player = event.getPlayer();
@@ -2712,27 +3126,30 @@ public class GameManager implements Listener, PluginMessageListener {
 		GameInstance i = this.GetInstanceOfPlayer(player);
 
 		if (i != null && i.state == GameState.STARTED) {
-			if (item != null && item.getType() == Material.TNT) {
+			if (item != null && item.getType() == Material.TNT && GameLootDrops.fromItem(item) == GameLootDrops.NUKE) {
 				Action action = event.getAction();
 				if (action != Action.RIGHT_CLICK_BLOCK && action != Action.RIGHT_CLICK_AIR)
 					return;
 
-				if (item.getAmount() % 3 == 0) {
-					if (item.getAmount() == 3)
-						player.getInventory().clear(player.getInventory().getHeldItemSlot());
-					else
-						item.setAmount(item.getAmount() - 3);
-					Location loc = player.getTargetBlock((HashSet<Byte>) null, 25).getLocation();
-					TNTPrimed tnt = player.getWorld().spawn(loc.add(0, 1, 0), TNTPrimed.class);
-					tnt.setFuseTicks(50);
-					tnt = player.getWorld().spawn(loc.add(1, 1, 0), TNTPrimed.class);
-					tnt.setFuseTicks(50);
-					tnt = player.getWorld().spawn(loc.add(1, 1, 1), TNTPrimed.class);
-					tnt.setFuseTicks(50);
+				boolean fakeNuke = FakeLoot.isFake(item); // a fake Nuke (the Grinch's): TNT that only knocks back
+				if (item.getAmount() <= 1)
+					player.getInventory().clear(player.getInventory().getHeldItemSlot());
+				else
+					item.setAmount(item.getAmount() - 1);
 
-					// Playing Sound
-					SoundManager.playSoundToAll(player, loc, Sound.FUSE, 1, 1);
-				}
+				Location loc = player.getTargetBlock((HashSet<Byte>) null, 25).getLocation();
+				TNTPrimed tnt = player.getWorld().spawn(loc.add(0, 1, 0), TNTPrimed.class);
+				if (fakeNuke) FakeLoot.markEntity(tnt);
+				tnt.setFuseTicks(50);
+				tnt = player.getWorld().spawn(loc.add(1, 1, 0), TNTPrimed.class);
+				if (fakeNuke) FakeLoot.markEntity(tnt);
+				tnt.setFuseTicks(50);
+				tnt = player.getWorld().spawn(loc.add(1, 1, 1), TNTPrimed.class);
+				if (fakeNuke) FakeLoot.markEntity(tnt);
+				tnt.setFuseTicks(50);
+
+				// Playing Sound
+				SoundManager.playSoundToAll(player, loc, Sound.FUSE, 1, 1);
 			}
 		}
 	}
@@ -3210,6 +3627,11 @@ public class GameManager implements Listener, PluginMessageListener {
 			if (gameInstance != null && gameInstance.state == GameState.STARTED) {
 				if (action != Action.RIGHT_CLICK_BLOCK && action != Action.RIGHT_CLICK_AIR)
 					return;
+				// A fake Pokeball (the Grinch's) spawns something harmless or feeble instead
+				if (FakeLoot.isFake(item)) {
+					throwFakePokeball(gameInstance, player, item);
+					break;
+				}
 				// Zombie Monster Egg
 				if (meta.getDisplayName().toLowerCase().contains("zombie")
 						&& !(meta.getDisplayName().toLowerCase().contains("pigman"))) {
@@ -3584,6 +4006,162 @@ public class GameManager implements Listener, PluginMessageListener {
 		caveSpider.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999, 0, false, false));
 	}
 
+	private static final int FAKE_BAT_SECONDS = 30;
+
+	/**
+	 * A fake Pokeball (the Grinch's): used up and thrown like the real one, and what it spawns is named after whoever
+	 * threw it like the real mobs are (so it goes when they die). The Witch Pokeball has no fake.
+	 */
+	private void throwFakePokeball(final GameInstance instance, final Player player, ItemStack item) {
+		if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName())
+			return;
+		String name = item.getItemMeta().getDisplayName().toLowerCase();
+
+		final EntityType type;
+		if (name.contains("zombie"))
+			type = EntityType.ZOMBIE;
+		else if (name.contains("skeleton"))
+			type = EntityType.SKELETON;
+		else if (name.contains("slime"))
+			type = EntityType.SLIME;
+		else if (name.contains("silverfish"))
+			type = EntityType.SILVERFISH;
+		else if (name.contains("creeper"))
+			type = EntityType.CREEPER;
+		else if (name.contains("cave spider"))
+			type = EntityType.CAVE_SPIDER;
+		else
+			return;
+
+		// The Grinch who threw this fake drop: the Zombie and the Skeleton are named after him, not the player
+		UUID grinchId = FakeLoot.ownerOf(item);
+		final Player grinch = grinchId == null ? null : Bukkit.getPlayer(grinchId);
+
+		if (item.getAmount() <= 1)
+			player.getInventory().clear(player.getInventory().getHeldItemSlot());
+		else
+			item.setAmount(item.getAmount() - 1);
+
+		ItemProjectile proj = new ItemProjectile(instance, player, new ProjectileOnHit() {
+			@Override
+			public void onHit(Player hit) {
+				spawnFakePokeballMobs(instance, player, grinch, type, this.getBaseProj().getEntity().getLocation());
+			}
+		}, ItemHelper.createMonsterEgg(type, 1));
+		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
+				player.getLocation().getDirection().multiply(2.0D));
+	}
+
+	/**
+	 * What a fake Pokeball spawns instead of the real mob: the Zombie a feeble one (leather, a wooden sword, 1 health),
+	 * the Skeleton one with 1 health (and its bow), the Slime 4 small slimes, the Silverfish 3 bats, the Creeper a
+	 * pig and the Cave Spider a chicken.
+	 * <p>
+	 * The Zombie and the Skeleton are the Grinch's: they carry his name (so they go when he dies and never go after
+	 * him), and they go after whoever used the Pokeball (owner). The grinch is null if he has left.
+	 */
+	private void spawnFakePokeballMobs(final GameInstance instance, Player owner, Player grinch, EntityType type,
+			Location loc) {
+		World world = loc.getWorld();
+		Player namedAfter = grinch != null ? grinch : owner;
+
+		switch (type) {
+		case ZOMBIE: {
+			Zombie zombie = world.spawn(loc, Zombie.class);
+			customizeMob(zombie, namedAfter);
+			zombie.setBaby(false);
+			EntityEquipment equipment = zombie.getEquipment();
+			equipment.setHelmet(new ItemStack(Material.LEATHER_HELMET));
+			equipment.setChestplate(new ItemStack(Material.LEATHER_CHESTPLATE));
+			equipment.setLeggings(new ItemStack(Material.LEATHER_LEGGINGS));
+			equipment.setBoots(new ItemStack(Material.LEATHER_BOOTS));
+			equipment.setItemInHand(new ItemStack(Material.WOOD_SWORD));
+			zombie.setMaxHealth(1.0);
+			zombie.setHealth(1.0);
+			zombie.setTarget(owner);
+			FakeLoot.markEntity(zombie); // any hit kills it, see FakeLootListener
+			reassertFakeMob(instance, zombie, owner);
+			break;
+		}
+		case SKELETON: {
+			Skeleton skeleton = world.spawn(loc, Skeleton.class);
+			customizeMob(skeleton, namedAfter);
+			customizeSkeleton(skeleton); // its bow, the same as the real one's
+			skeleton.setMaxHealth(1.0);
+			skeleton.setHealth(1.0);
+			skeleton.setTarget(owner);
+			FakeLoot.markEntity(skeleton); // 1 health: any hit kills it, see FakeLootListener
+			reassertFakeMob(instance, skeleton, owner);
+			break;
+		}
+		case SLIME:
+			for (int i = 0; i < 4; i++) {
+				Slime slime = world.spawn(spreadAround(loc), Slime.class);
+				slime.setSize(1);
+				nameFakeMob(slime, owner);
+			}
+			break;
+		case SILVERFISH: {
+			final List<Bat> bats = new ArrayList<>();
+			for (int i = 0; i < 3; i++) {
+				Bat bat = world.spawn(spreadAround(loc), Bat.class);
+				nameFakeMob(bat, owner);
+				bats.add(bat);
+			}
+			// Bats flap about forever, so they go after a while
+			instance.trackClassTask(Bukkit.getScheduler().runTaskLater(main, new Runnable() {
+				@Override
+				public void run() {
+					for (Bat bat : bats)
+						bat.remove();
+				}
+			}, FAKE_BAT_SECONDS * 20L));
+			break;
+		}
+		case CREEPER:
+			customizeMob(world.spawn(loc, Pig.class), owner);
+			break;
+		case CAVE_SPIDER:
+			customizeMob(world.spawn(loc, Chicken.class), owner);
+			break;
+		default:
+			break;
+		}
+	}
+
+	/**
+	 * A tick after it spawns, makes sure the fake Zombie and Skeleton really have 1 health and still go after the
+	 * player who used the Pokeball, in case spawning (which picks the mob a target) changed them back.
+	 */
+	private void reassertFakeMob(GameInstance instance, final LivingEntity mob, final Player target) {
+		Runnable reassert = new Runnable() {
+			@Override
+			public void run() {
+				if (!mob.isValid())
+					return;
+				mob.setMaxHealth(1.0);
+				mob.setHealth(1.0);
+				if (mob instanceof Creature && ((Creature) mob).getTarget() != target && target.isOnline()
+						&& !FakeLoot.isOut(target, instance.classes.get(target)))
+					((Creature) mob).setTarget(target);
+			}
+		};
+		// Twice, a tick and half a second after the spawn. Tracked, so they are cancelled if the game ends first
+		instance.trackClassTask(Bukkit.getScheduler().runTaskLater(main, reassert, 1L));
+		instance.trackClassTask(Bukkit.getScheduler().runTaskLater(main, reassert, 10L));
+	}
+
+	private Location spreadAround(Location loc) {
+		return loc.clone().add(Math.random() * 1.2 - 0.6, 0, Math.random() * 1.2 - 0.6);
+	}
+
+	/** Names a mob that isn't a Creature (a Slime, a Bat) after its owner, like customizeMob does for the others. */
+	private void nameFakeMob(LivingEntity mob, Player owner) {
+		mob.setRemoveWhenFarAway(false);
+		mob.setCustomName(ChatColorHelper.color("&c" + owner.getName() + "'s &e" + getMobTypeName(mob.getType())));
+		mob.setCustomNameVisible(true);
+	}
+
 	private void customizeMob(Creature mob, Player player) {
 		// Setting Mob to not de-spawn when far away
 		mob.setRemoveWhenFarAway(false);
@@ -3613,6 +4191,12 @@ public class GameManager implements Listener, PluginMessageListener {
 			return "Magma Cube";
 		case PIG_ZOMBIE:
 			return "Zombie Pigman";
+		case BAT:
+			return "Bat";
+		case PIG:
+			return "Pig";
+		case CHICKEN:
+			return "Chicken";
 		case SPIDER:
 			return "Spider";
 		case CAVE_SPIDER:
