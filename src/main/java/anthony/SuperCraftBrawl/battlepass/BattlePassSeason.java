@@ -40,8 +40,8 @@ public final class BattlePassSeason {
 	}
 
 	// TESTING FLAGS - flip both to false before the real launch
-	/** Everyone is treated as owning the Premium Pass. */
-	public static final boolean PREMIUM_FREE_FOR_TESTING = true;
+	/** Everyone is treated as owning the Premium Pass. Off: only players who bought it (/battlepass premium) have it. */
+	public static final boolean PREMIUM_FREE_FOR_TESTING = false;
 	/** Ignore START/END so the pass can be earned and claimed right now. */
 	public static final boolean IGNORE_DATES_FOR_TESTING = true;
 

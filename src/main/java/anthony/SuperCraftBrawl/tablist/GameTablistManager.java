@@ -53,11 +53,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * joining, showPlayer, a rank change). A short repeating check moves each viewer in or out of that filter and sends
  * the removals and name changes, so none of the many places that join or leave a game need to know about this.
  *
- * <p>The one rule that must never break: a 1.8 client can't show a player it has no tab entry for, and the server
- * never sends the entry again before it spawns somebody. So (1) only players in a different world than the viewer are
- * ever taken out of their tab list, and (2) the filter puts an entry back on the spot, right before the packet
- * that spawns that player, if the viewer's client could be missing it. Players moving between the lobby and a game
- * world therefore never become invisible, however late the repeating check runs.
+ * <p>The one rule that must never break: a 1.8 client can't show a player it has no tab entry for (it throws the spawn
+ * away, and they stay invisible to that viewer), and the server never sends the entry again before it spawns somebody.
+ * So (1) only players in a different world than the viewer are ever taken out of their tab list, and (2) the filter
+ * keeps a record of the entries each client lacks, built from the packets in the order they leave (so it is never
+ * ahead of the client, and also counts the entries the filter itself drops), and right before the packet that
+ * spawns somebody it sends the entry if the client lacks it. That is decided on the network thread from that record,
+ * not from what the main thread has decided meanwhile, so no timing of the repeating check can make a player
+ * invisible.
  *
  * <p>The filter only touches players who are online, so NPCs and anything else in the tab list pass through.
  */
@@ -106,6 +109,13 @@ public class GameTablistManager implements Listener {
         volatile Map<UUID, IChatBaseComponent> names = Collections.emptyMap();
         /** Players their client was told to forget, so they are put back when the game ends. Also changed by the filter. */
         final Set<UUID> removed = ConcurrentHashMap.newKeySet();
+        /**
+         * Online players this viewer's client has no tab entry for, as far as the filter has seen. Only the filter
+         * changes it, one packet at a time in the order they leave the connection, so unlike {@link #removed} (what the
+         * main thread has asked for, which can be ahead of what was sent) it says what the client really has. It is
+         * also written down for players the filter drops: a dropped entry is an entry the client never got.
+         */
+        final Set<UUID> lacking = ConcurrentHashMap.newKeySet();
 
         // Main thread only
         /** The game names their client shows right now. */
@@ -215,36 +225,69 @@ public class GameTablistManager implements Listener {
 
     /**
      * Runs on the viewer's network thread, just before a player is spawned for them. A client that doesn't have that
-     * player's tab entry can't show them, so if this viewer's list isn't meant to have them yet (they just came into
-     * the viewer's world, say) the entry is sent first, in the same order as the packets that follow.
+     * player's tab entry can't show them: it throws the spawn away and they stay invisible to that viewer until they
+     * are spawned again. So if the filter knows this client lacks the entry, it is sent first, in the same order as the
+     * packets that follow.
+     *
+     * <p>This goes by {@link View#lacking}, which the filter keeps in the order the packets leave, and not by what the
+     * main thread has decided ({@code allowed}, {@code removed}): the main thread runs ahead of this thread, and a
+     * "put them back" it queued after the spawn would otherwise make this think the entry was already there.
      */
     private void ensureTabEntry(ChannelHandlerContext ctx, View view, PacketPlayOutNamedEntitySpawn spawn) throws Exception {
-        Set<UUID> allowed = view.allowed;
-        if (allowed == null) return;
-
         UUID id = (UUID) SPAWN_UUID_FIELD.get(spawn);
-        if (id == null || allowed.contains(id)) return;
+        if (id == null) return;
 
         View other = views.get(id);
         if (other == null) return; // Not a real player, they bring their own tab entry
 
+        if (!view.lacking.remove(id)) return; // The client has the entry
+
         view.removed.remove(id); // So the next check forgets them again if they still don't belong
-        ctx.write(new PacketPlayOutPlayerInfo(EnumPlayerInfoAction.ADD_PLAYER, other.handle));
+        ctx.write(tabEntry(view, other.handle, id));
+    }
+
+    /** A new tab entry for somebody, with their game name if this viewer's list gives them one. */
+    @SuppressWarnings("unchecked")
+    private PacketPlayOutPlayerInfo tabEntry(View view, EntityPlayer player, UUID id) throws Exception {
+        PacketPlayOutPlayerInfo add = new PacketPlayOutPlayerInfo(EnumPlayerInfoAction.ADD_PLAYER, player);
+
+        Set<UUID> allowed = view.allowed;
+        IChatBaseComponent name = allowed != null && allowed.contains(id) ? view.names.get(id) : null;
+        if (name != null) {
+            // The packet was just made here and is sent to nobody else, so its list can be changed
+            List<PlayerInfoData> list = (List<PlayerInfoData>) LIST_FIELD.get(add);
+            PlayerInfoData data = list.get(0);
+            list.set(0, add.new PlayerInfoData(data.a(), data.b(), data.c(), name));
+        }
+        return add;
+    }
+
+    /** Writes down what a tab packet does to this client's list, for the players that are online. */
+    private void track(View view, UUID id, boolean removal) {
+        if (removal && views.containsKey(id)) view.lacking.add(id);
+        else view.lacking.remove(id);
     }
 
     /** Runs on the viewer's network thread. Returns the packet to send: the same one, a changed copy, or null for none. */
     @SuppressWarnings("unchecked")
     private Object filter(View view, PacketPlayOutPlayerInfo packet) throws Exception {
-        Set<UUID> allowed = view.allowed;
-        if (allowed == null) return packet;
-
         Object action = ACTION_FIELD.get(packet);
         boolean remove = action == EnumPlayerInfoAction.REMOVE_PLAYER;
-        if (!remove && action != EnumPlayerInfoAction.ADD_PLAYER && action != EnumPlayerInfoAction.UPDATE_DISPLAY_NAME)
+        boolean add = action == EnumPlayerInfoAction.ADD_PLAYER;
+        if (!remove && !add && action != EnumPlayerInfoAction.UPDATE_DISPLAY_NAME)
             return packet; // The client ignores the other updates for players it doesn't have
 
-        Map<UUID, IChatBaseComponent> names = view.names;
+        Set<UUID> allowed = view.allowed;
         List<PlayerInfoData> original = (List<PlayerInfoData>) LIST_FIELD.get(packet);
+        if (allowed == null) {
+            // In the lobby nothing is changed, but what the client has (a hidePlayer takes an entry away, say) is
+            // still written down, since the next game needs to know
+            if (remove || add)
+                for (PlayerInfoData data : original) track(view, data.a().getId(), remove);
+            return packet;
+        }
+
+        Map<UUID, IChatBaseComponent> names = view.names;
         List<PlayerInfoData> kept = new ArrayList<>(original.size());
         PacketPlayOutPlayerInfo copy = new PacketPlayOutPlayerInfo();
         boolean changed = false;
@@ -256,9 +299,14 @@ public class GameTablistManager implements Listener {
                 // hidePlayer() takes a player out of the tab list along with their body. Here that's wrong: somebody
                 // who is out, or invisible, is still in the game. Players who left the server are no longer in
                 // views, so their removal goes through.
-                if (allowed.contains(id) && views.containsKey(id)) changed = true;
-                else kept.add(data);
+                if (allowed.contains(id) && views.containsKey(id)) {
+                    changed = true;
+                } else {
+                    kept.add(data);
+                    track(view, id, true);
+                }
             } else if (allowed.contains(id)) {
+                if (add) view.lacking.remove(id);
                 IChatBaseComponent name = names.get(id);
                 if (name != null) {
                     kept.add(copy.new PlayerInfoData(data.a(), data.b(), data.c(), name));
@@ -268,7 +316,9 @@ public class GameTablistManager implements Listener {
                 }
             } else if (views.containsKey(id)) {
                 // An online player in another world: not in their tab list. The next check takes them out of the
-                // client's list too if it had them, and ensureTabEntry puts them back if they show up before then
+                // client's list too if it had them, and ensureTabEntry puts them back if they show up before then.
+                // A dropped entry is one the client never gets, so that is written down too
+                if (add) view.lacking.add(id);
                 changed = true;
             } else {
                 kept.add(data); // Not a player (an NPC, say)
@@ -397,8 +447,10 @@ public class GameTablistManager implements Listener {
             if (!allowed.contains(id)) {
                 view.sent.remove(id);
                 if (view.removed.add(id)) forget.add(handle(other));
-            } else if (view.removed.remove(id)) {
-                bringBack.add(handle(other)); // Comes with the game name, if it has one
+            } else if (view.removed.remove(id) || view.lacking.contains(id)) {
+                // Comes with the game name, if it has one. Also somebody whose entry was dropped on its way here,
+                // which `removed` knows nothing about
+                bringBack.add(handle(other));
             } else if (!Objects.equals(want.get(id), view.sent.get(id))) {
                 rename.add(handle(other)); // A new name, or back to the normal one
             }
@@ -406,6 +458,8 @@ public class GameTablistManager implements Listener {
 
         // Players who left the server don't need remembering
         for (Iterator<UUID> it = view.removed.iterator(); it.hasNext(); )
+            if (Bukkit.getPlayer(it.next()) == null) it.remove();
+        for (Iterator<UUID> it = view.lacking.iterator(); it.hasNext(); )
             if (Bukkit.getPlayer(it.next()) == null) it.remove();
 
         view.sent = want;
@@ -427,7 +481,9 @@ public class GameTablistManager implements Listener {
             UUID id = other.getUniqueId();
             // Adding replaces the entry, which on someone standing next to the viewer could blink their skin,
             // and people in the same world were never taken out unless the list says so
-            boolean forgotten = view.removed.contains(id) || other.getWorld() != viewer.getWorld();
+            // Somebody the client lacks and the viewer can see, so one they hid on purpose stays out
+            boolean forgotten = view.removed.contains(id) || other.getWorld() != viewer.getWorld()
+                    || (view.lacking.contains(id) && viewer.canSee(other));
             if (forgotten) add.add(handle(other));
             else if (view.sent.get(id) != null) rename.add(handle(other));
         }
