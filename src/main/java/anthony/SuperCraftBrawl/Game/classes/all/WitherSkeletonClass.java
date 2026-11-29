@@ -44,23 +44,22 @@ public class WitherSkeletonClass extends BaseClass {
 	private static final int BOW_BAR_UPDATE_TICKS = 5;
 	private static final PotionEffect BOW_SLOWNESS = new PotionEffect(PotionEffectType.SLOW, 10 * 20, 0);
 	private static final int RARE_SHOT_CHANCE_PERCENT = 10;
-	private static final double NORMAL_SHOT_DAMAGE = 9.0;
-	/** The rare shot does double the damage of a normal one. */
-	private static final double RARE_SHOT_DAMAGE = NORMAL_SHOT_DAMAGE * 2;
-	/** An arrow that lands blasts the players this close to it. */
+	/** What hitting a player directly does, before the explosion on top of it. */
+	private static final double ARROW_DAMAGE = 9.0;
+	/** The rare (red) shot does double the damage of a normal one, the arrow and the explosion both. */
+	private static final double RARE_DAMAGE_MULTIPLIER = 2;
+	/** The explosion where a shot lands, also on the player it hit. */
 	private static final double BLAST_DAMAGE = 8.0;
 
-	/** The extra damage of a bow hit, and the colors of the creeper face that shows which shot it was. */
+	/** The colors of the creeper face that shows which shot it was. */
 	private enum Shot {
-		NORMAL(NORMAL_SHOT_DAMAGE, Color.GREEN, Color.LIME),
-		RARE(RARE_SHOT_DAMAGE, Color.RED, Color.MAROON);
+		NORMAL(Color.GREEN, Color.LIME),
+		RARE(Color.RED, Color.MAROON);
 
-		private final double damage;
 		private final Color color;
 		private final Color fade;
 
-		Shot(double damage, Color color, Color fade) {
-			this.damage = damage;
+		Shot(Color color, Color fade) {
 			this.color = color;
 			this.fade = fade;
 		}
@@ -110,13 +109,13 @@ public class WitherSkeletonClass extends BaseClass {
 
 		shots = new FireworkShots(this, instance, player, creeperEffect(Shot.NORMAL), new FireworkShots.Impact() {
 			@Override
-			public void onPlayerHit(Player target, double damage) {
-				hitBy(target);
+			public void onPlayerHit(Player target, double multiplier) {
+				hitBy(target, multiplier);
 			}
 
 			@Override
-			public void onGround(Location at, double damage) {
-				blast(at);
+			public void onGround(Location at, double multiplier) {
+				blast(at, multiplier);
 			}
 		});
 	}
@@ -161,27 +160,34 @@ public class WitherSkeletonClass extends BaseClass {
 		return ((CraftPlayer) player).getHandle().bS();
 	}
 
-	/** A shot that hits a player: the damage of the shot, the Wither, and the creeper face firework from where they were hit. */
-	private void hitBy(Player target) {
-		Shot shot = random.nextInt(100) < RARE_SHOT_CHANCE_PERCENT ? Shot.RARE : Shot.NORMAL;
+	/**
+	 * A shot that hits a player does the damage of the arrow and then the explosion on top of it, the explosion
+	 * reaching the player hit as well. A red shot does double of both. Creeper face firework from where they were hit.
+	 */
+	private void hitBy(Player target, double multiplier) {
+		Shot shot = multiplier > 1 ? Shot.RARE : Shot.NORMAL;
 
 		// Where they were hit, since a hit that eliminates them can move them
 		Location hitAt = target.getLocation();
 
-		target.damage(shot.damage, player);
+		target.damage(ARROW_DAMAGE * multiplier, player);
 		target.addPotionEffect(WITHER);
+		blast(hitAt, multiplier);
 		showShot(hitAt, shot);
 	}
 
 	/** A shot that lands: the explosion, and the damage and the Wither for everyone close. No firework. */
-	private void blast(Location at) {
+	private void blast(Location at, double multiplier) {
 		shots.explosionEffect(at);
 
 		for (Player hit : shots.playersNear(at)) {
 			if (shots.isTeammate(hit)) continue;
 
-			hit.damage(BLAST_DAMAGE, player);
-			hit.addPotionEffect(WITHER);
+			// Right after the arrow's damage the same hit would be ignored if it is not bigger, so the explosion counts as its own
+			// The Wither goes on first and is forced, so nothing in the damage handling can leave it off
+			hit.addPotionEffect(WITHER, true);
+			hit.setNoDamageTicks(0);
+			hit.damage(BLAST_DAMAGE * multiplier, player);
 		}
 	}
 
@@ -196,7 +202,9 @@ public class WitherSkeletonClass extends BaseClass {
 		bowAbility.use();
 		SoundManager.playSoundToAll(player, Sound.WITHER_SHOOT, 1, 1);
 		player.addPotionEffect(BOW_SLOWNESS);
-		shots.launch(event.getEntity().getLocation(), event.getEntity().getVelocity(), 0);
+		// Decided when it is shot, so a red shot is double on the ground too
+		double multiplier = random.nextInt(100) < RARE_SHOT_CHANCE_PERCENT ? RARE_DAMAGE_MULTIPLIER : 1;
+		shots.launch(event.getEntity().getLocation(), event.getEntity().getVelocity(), multiplier);
 	}
 
 	@Override

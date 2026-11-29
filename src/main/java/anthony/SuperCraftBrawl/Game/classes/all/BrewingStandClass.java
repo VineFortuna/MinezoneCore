@@ -33,7 +33,7 @@ public class BrewingStandClass extends BaseClass {
 	private static final int MAX_BLAZE_POWDER = 5;
 	private static final int BREWING_SLOT = 1;
 	private static final int BLAZE_POWDER_SLOT = 8;
-	private static final int SECRET_POTION_DURATION_MULTIPLIER = 5;
+	private static final int SECRET_POTION_DURATION_MULTIPLIER = 4;
 	private static final String SECRET_POTION_NAME = "&6&lSecret Potion";
 
 	/** The potions that can be brewed. The amount of blaze powder used is the position in this list plus one. */
@@ -63,7 +63,14 @@ public class BrewingStandClass extends BaseClass {
 
 		/** "Jump 8 for 20s", the way the Brewing item lists what each potion gives. */
 		private String getEffectInfo() {
-			return color + "&o" + effectName + " &e" + (effect.getAmplifier() + 1) + " &7for &e" + effect.getDuration() / 20 + "s";
+			return getEffectInfo(1, false);
+		}
+
+		/** The same line with the duration multiplied, and written as minutes and seconds ("1m 40s") if asked. */
+		private String getEffectInfo(int durationMultiplier, boolean minutes) {
+			int seconds = effect.getDuration() / 20 * durationMultiplier;
+			String time = minutes ? (seconds >= 60 ? seconds / 60 + "m" + (seconds % 60 == 0 ? "" : " " + seconds % 60 + "s") : seconds + "s") : seconds + "s";
+			return color + "&o" + effectName + " &e" + (effect.getAmplifier() + 1) + " &7for &e" + time;
 		}
 	}
 
@@ -213,9 +220,10 @@ public class BrewingStandClass extends BaseClass {
 				" &7(" + (brew.effect.getDuration() / 20) + " sec)";
 
 		// The effect is written as lore, the client's own info on the potion is hidden
-		return ItemHelper.showPotionEffects(ItemHelper.setDetails(
+		return ItemHelper.hidePotionEffects(ItemHelper.setDetails(
 				ItemHelper.createPotionItem(brew.effect, true, true),
-				displayName
+				displayName,
+				brew.getEffectInfo()
 		));
 	}
 
@@ -298,7 +306,13 @@ public class BrewingStandClass extends BaseClass {
 		}
 		potion.setItemMeta(meta);
 
-		return ItemHelper.showPotionEffects(ItemHelper.setDetails(potion, SECRET_POTION_NAME), effects);
+		List<String> lore = new ArrayList<>();
+		lore.add("&e" + SECRET_POTION_DURATION_MULTIPLIER + "x &7stronger than individual potions");
+		lore.add("");
+		for (Brew brew : Brew.values())
+			lore.add(brew.getEffectInfo(SECRET_POTION_DURATION_MULTIPLIER, true));
+
+		return ItemHelper.hidePotionEffects(ItemHelper.setDetails(potion, SECRET_POTION_NAME, lore.toArray(new String[0])));
 	}
 
 	@Override

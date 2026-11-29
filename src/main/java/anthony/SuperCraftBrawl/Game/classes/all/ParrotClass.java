@@ -29,7 +29,7 @@ public class ParrotClass extends BaseClass {
 
     private final ItemStack weapon;
     private final ItemStack danceItem;
-    private final Ability flapAbility = new Ability("&a&lFlap", 2, player);
+    private final Ability flapAbility = new Ability("&a&lFlap", 5, player);
     private final Ability danceAbility = new Ability("&a&lDance", 25, player);
     private static final double DANCE_ABILITY_RADIUS = 8;
     private static final double DANCE_ABILITY_DURATION = 10;
@@ -73,7 +73,7 @@ public class ParrotClass extends BaseClass {
                 "",
                 "&7Flap your wings up and forward"
         );
-        weapon.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 4);
+        weapon.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 3);
 
         // Dance Ability
         double healingAmount = DANCE_ABILITY_DURATION * HEAL_PER_SECOND / 2;

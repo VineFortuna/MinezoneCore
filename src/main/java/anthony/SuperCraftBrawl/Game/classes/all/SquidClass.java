@@ -30,7 +30,7 @@ public class SquidClass extends BaseClass {
 
 	// Ink
 	/** Seconds until one more ink is back. */
-	private static final double INK_COOLDOWN = 4;
+	private static final double INK_COOLDOWN = 6;
 	private static final int MAX_INK_AMOUNT = 4;
 	private static final int INK_PELLETS = 8;
 	private static final double INK_PELLET_SPEED = 1.5;
@@ -76,6 +76,7 @@ public class SquidClass extends BaseClass {
 		weapon = ItemHelper.setDetails(
 				new ItemStack(Material.INK_SACK),
 				inkAbility.getAbilityNameRightClickMessage(),
+				"",
 				"&7Shoot a spread of ink pellets that",
 				"&7apply &8&o" + ItemHelper.getPotionEffectName(BLINDNESS.getType()) + " &7for &e" + BLINDNESS.getDuration() / 20 + "s &7on hit",
 				"",
