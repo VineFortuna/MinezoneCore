@@ -1,7 +1,5 @@
 package anthony.util;
 
-import com.mojang.authlib.GameProfile;
-import com.mojang.authlib.properties.Property;
 import org.bukkit.*;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.EntityType;
@@ -11,332 +9,254 @@ import org.bukkit.inventory.meta.*;
 import org.bukkit.material.Dye;
 import org.bukkit.potion.Potion;
 import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
 
-import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.UUID;
-
-import static org.bukkit.potion.PotionEffectType.*;
+import java.util.*;
+import java.util.stream.Collectors;
 
 public class ItemHelper {
-	public static ItemStack setDetails(ItemStack item, String name, String...lore) {
-		List<String> coloredLore = new ArrayList<>();
+
+/* =================================================================================================================== */
+/* Set item detail overloads.                                                                                          */
+/* =================================================================================================================== */
+	// TODO: add more descriptive names, ie, 'setDetailsWithAddon'.
+	// TODO: 'addition' parameter is stupid, remove it and fix the usages.
+	private static ItemStack setDetailsImpl(ItemStack item, int amount, short damage, String name, List<String> lore, boolean hideFlags, boolean isGlowing) {
+		ItemMeta itemMeta = item.getItemMeta();
 
 		if (lore != null) {
-			for (String line : lore) {
-				coloredLore.add(ChatColorHelper.color(line));
-			}
+			List<String> coloredLore = lore.stream().map(ChatColorHelper::color).collect(Collectors.toList());
+			itemMeta.setLore(coloredLore);
 		}
 
-		return setDetails(item, name, coloredLore);
-	}
-
-	public static ItemStack setDetails(ItemStack item, String name, List<String> lore) {
-		return setDetails(item, name, lore, (String) null);
-	}
-
-	public static ItemStack setDetails(ItemStack item, String name, List<String> lore, String... addon) {
-		ItemMeta im = item.getItemMeta();
-		im.setDisplayName(ChatColorHelper.color(name));
-		if(addon != null){
-			if(addon.length >= 2 || addon[0] != null) lore.addAll(Arrays.asList(addon));
+		if (name != null) {
+			itemMeta.setDisplayName(ChatColorHelper.color(name));
 		}
-		im.setLore(lore);
-		item.setItemMeta(im);
-		return item;
-	}
 
-	public static ItemStack addEnchant(ItemStack item, Enchantment type, int level) {
-		item.addUnsafeEnchantment(type, level);
-		return item;
-	}
+		if (hideFlags) {
+			itemMeta.addItemFlags(ItemFlag.values());
+		} else {
+			itemMeta.removeItemFlags(ItemFlag.values());
+		}
 
-	// killercreepr
-	public static ItemStack create(Material mat) {
-		return new ItemStack(mat);
-	}
-
-	public static ItemStack create(Material mat, String name) {
-		ItemStack item = create(mat);
-		ItemMeta meta = item.getItemMeta();
-		if (meta == null)
-			return item;
-
-		meta.setDisplayName(ChatColorHelper.color(name));
-		item.setItemMeta(meta);
-		return item;
-	}
-
-	public static ItemStack create(Material mat, String name, int amount) {
-		ItemStack item = create(mat, name);
+		if (isGlowing) {
+			setGlowing(item);
+		}
 
 		item.setAmount(amount);
+		item.setDurability(damage);
+		item.setItemMeta(itemMeta);
 		return item;
 	}
 
-	public static ItemStack create(Material mat, String name, List<String> lore) {
-		ItemStack item = create(mat, name);
-		ItemMeta meta = item.getItemMeta();
-		if (meta == null)
-			return item;
-		meta.setLore(ChatColorHelper.colorList(lore));
-		item.setItemMeta(meta);
+	public static ItemStack setDetails(ItemStack item, int amount, String name) {
+		return setDetailsImpl(item, amount, (short) 0, name, null, false, false);
+	}
+
+	public static ItemStack setDetails(ItemStack item, int amount, String name, List<String> lore) {
+		return setDetailsImpl(item, amount, (short) 0, name, lore, false, false);
+	}
+
+	public static ItemStack setDetails(ItemStack item, int amount, String name, List<String> lore, boolean hideFlags) {
+		return setDetailsImpl(item, amount, (short) 0, name, lore, hideFlags, false);
+	}
+
+	public static ItemStack setDetails(ItemStack item, int amount, String name, List<String> lore, boolean hideFlags, boolean isGlowing) {
+		return setDetailsImpl(item, amount, (short) 0, name, lore, hideFlags, isGlowing);
+	}
+
+	public static ItemStack setDetails(ItemStack item, int amount, short damage, String name) {
+		return setDetailsImpl(item, amount, damage, name, null, false, false);
+	}
+
+	public static ItemStack setDetails(ItemStack item, int amount, short damage, String name, List<String> lore) {
+		return setDetailsImpl(item, amount, damage, name, lore, false, false);
+	}
+
+	public static ItemStack setDetails(ItemStack item, int amount, short damage, String name, List<String> lore, boolean hideFlags) {
+		return setDetailsImpl(item, amount, damage, name, lore, hideFlags, false);
+	}
+
+	public static ItemStack setDetails(ItemStack item, int amount, short damage, String name, List<String> lore, boolean hideFlags, boolean isGlowing) {
+		return setDetailsImpl(item, amount,damage,  name, lore, hideFlags, isGlowing);
+	}
+
+/* =================================================================================================================== */
+/* Create item detail overloads.                                                                                       */
+/* =================================================================================================================== */
+	// TODO: Replace with more descriptive names, ie 'createWithGlowing', or 'createWithFlags', etc.
+	private static ItemStack createImpl(Material mat, int amount, short damage, String name, List<String> lore, boolean hideFlags, boolean isGlowing) {
+		ItemStack item = new ItemStack(mat);
+		setDetails(item, amount, damage, name, lore, hideFlags, isGlowing);
 		return item;
 	}
 
-	public static ItemStack create(Material mat, String name, String loreLine1) {
-		ItemStack item = create(mat, name);
-		ItemMeta meta = item.getItemMeta();
-		if (meta == null)
-			return item;
-		List<String> loreList = new ArrayList<>();
-
-		loreList.add(ChatColorHelper.color(loreLine1));
-
-		meta.setLore(loreList);
-		item.setItemMeta(meta);
-		return item;
+	public static ItemStack create(Material material) {
+		return createImpl(material, 1, (short) 0, null, null, false, false);
 	}
 
-	public static ItemStack create(Material mat, String name, String loreLine1, String loreLine2) {
-		ItemStack item = create(mat, name);
-		ItemMeta meta = item.getItemMeta();
-		if (meta == null)
-			return item;
-		List<String> loreList = new ArrayList<>();
-
-		loreList.add(ChatColorHelper.color(loreLine1));
-		loreList.add(ChatColorHelper.color(loreLine2));
-
-		meta.setLore(loreList);
-		item.setItemMeta(meta);
-		return item;
+	public static ItemStack create(Material material, int amount, String name) {
+		return createImpl(material, amount, (short) 0, name, null, false, false);
 	}
 
-	public static ItemStack create(Material mat, String name, List<String> lore, int amount) {
-		ItemStack item = create(mat, name, lore);
-
-		item.setAmount(amount);
-
-		return item;
+	public static ItemStack create(Material material, int amount, String name, List<String> lore) {
+		return createImpl(material, amount, (short) 0, name, lore, false, false);
 	}
 
-	public static ItemStack create(Material mat, String name, List<String> lore, boolean hideFlags) {
-		ItemStack item = create(mat, name, lore);
-		ItemMeta meta = item.getItemMeta();
-		if (meta == null)
-			return item;
-		if (hideFlags)
-			meta.addItemFlags(ItemFlag.values());
-		else
-			meta.removeItemFlags(ItemFlag.values());
-		item.setItemMeta(meta);
-		return item;
+	public static ItemStack create(Material material, int amount, String name, List<String> lore, boolean hideFlags, boolean isGlowing) {
+		return createImpl(material, amount, (short) 0, name, lore, hideFlags, isGlowing);
 	}
 
-	public static ItemStack create(Material mat, String name, List<String> lore, boolean hideFlags, boolean isGlowing) {
-		ItemStack item = create(mat, name, lore, hideFlags);
-		return setGlowing(item, isGlowing);
+	public static ItemStack create(Material material, int amount, short damage, String name) {
+		return createImpl(material, amount, damage, name, null, false, false);
 	}
 
-	// Natowski
-//	public static ItemStack createStainedClay() {
-//		return new ItemStack(Material.STAINED_CLAY, (short) id)
-//	}
+	public static ItemStack create(Material material, int amount, short damage, String name, List<String> lore) {
+		return createImpl(material, amount, damage, name, lore, false, false);
+	}
 
+	public static ItemStack create(Material material, int amount, short damage, String name, List<String> lore, boolean hideFlags, boolean isGlowing) {
+		return createImpl(material, amount,damage,  name, lore, hideFlags, isGlowing);
+	}
+
+/* =================================================================================================================== */
+/* Create monster egg item detail overloads.                                                                           */
+/* =================================================================================================================== */
+	@SuppressWarnings("deprecation")
+	private static ItemStack createMonsterEggImpl(EntityType entityType, int amount, String name, List<String> lore) {
+		return create(Material.MONSTER_EGG, amount, entityType.getTypeId(), name, lore);
+	}
 
 	public static ItemStack createMonsterEgg(EntityType entityType, int amount) {
-		return new ItemStack(Material.MONSTER_EGG, amount, entityType.getTypeId());
+		return createMonsterEggImpl(entityType, amount, null, null);
 	}
 
-	public static ItemStack createMonsterEgg(EntityType entityType, int amount, String displayName) {
-		ItemStack itemStack = createMonsterEgg(entityType, amount);
-		ItemMeta itemMeta = itemStack.getItemMeta();
-
-		itemMeta.setDisplayName(ChatColorHelper.color(displayName));
-		itemStack.setItemMeta(itemMeta);
-
-		return itemStack;
+	public static ItemStack createMonsterEgg(EntityType entityType, int amount, String name) {
+		return createMonsterEggImpl(entityType, amount, name, null);
 	}
 
-	public static ItemStack createSkullHead(int amount, SkullType skullType) {
-		return new ItemStack(Material.SKULL_ITEM, 1, (short) skullType.ordinal());
+	public static ItemStack createMonsterEgg(EntityType entityType, int amount, String name, List<String> lore) {
+		return createMonsterEggImpl(entityType, amount, name, lore);
 	}
 
-	public static ItemStack createSkullHead(int amount, SkullType skullType, String displayName) {
-		ItemStack itemStack = createSkullHead(amount, skullType);
-		SkullMeta skullMeta = (SkullMeta) itemStack.getItemMeta();
+/* =================================================================================================================== */
+/* Create skull head item overloads.                                                                                   */
+/* =================================================================================================================== */
 
-		skullMeta.setDisplayName(ChatColorHelper.color(displayName));
-		itemStack.setItemMeta(skullMeta);
+	private static ItemStack createSkullHeadImpl(SkullType skullType, int amount, String name, List<String> lore) {
+		return create(Material.SKULL_ITEM, amount, (short) skullType.ordinal(), name, lore);
+    }
 
-		return itemStack;
+	public static ItemStack createSkullHead(SkullType skullType, int amount) {
+		return createSkullHeadImpl(skullType, amount, null, null);
 	}
 
-	public static ItemStack createSkullHead(int amount, SkullType skullType, String displayName, List<String> lore) {
-		ItemStack itemStack = createSkullHead(amount, skullType, displayName);
-		SkullMeta skullMeta = (SkullMeta) itemStack.getItemMeta();
-
-		skullMeta.setDisplayName(ChatColorHelper.color(displayName));
-		skullMeta.setLore(ChatColorHelper.colorList(lore));
-		itemStack.setItemMeta(skullMeta);
-
-		return itemStack;
+	public static ItemStack createSkullHead(SkullType skullType, int amount, String name) {
+        return createSkullHeadImpl(skullType, amount, name, null);
 	}
 
-	public static ItemStack createSkullHeadPlayer(int amount, String owner) {
-		ItemStack itemStack = new ItemStack(Material.SKULL_ITEM, amount, (short) SkullType.PLAYER.ordinal());
-		SkullMeta skullMeta = (SkullMeta) itemStack.getItemMeta();
-
-		skullMeta.setOwner(owner);
-		itemStack.setItemMeta(skullMeta);
-
-		return itemStack;
+	public static ItemStack createSkullHead(SkullType skullType, int amount, String name, List<String> lore) {
+        return createSkullHeadImpl(skullType, amount, name, lore);
 	}
 
-	public static ItemStack createSkullHeadPlayer(int amount, String owner, String displayName) {
-		ItemStack itemStack = createSkullHeadPlayer(amount, owner);
-		SkullMeta skullMeta = (SkullMeta) itemStack.getItemMeta();
+/* =================================================================================================================== */
+/* Create skull head item from owner overloads.                                                                        */
+/* =================================================================================================================== */
 
-		skullMeta.setDisplayName(ChatColorHelper.color(displayName));
-		itemStack.setItemMeta(skullMeta);
+	private static ItemStack createSkullHeadPlayerImpl(String owner, int amount, String name, List<String> lore) {
+		ItemStack head = create(Material.SKULL_ITEM, amount, (short) SkullType.PLAYER.ordinal(), name, lore);
+		SkullMeta headMeta = (SkullMeta) head.getItemMeta();
+		headMeta.setOwner(owner);
+		head.setItemMeta(headMeta);
 
-		return itemStack;
+		return head;
+    }
+
+	public static ItemStack createSkullHeadPlayer(String owner, int amount) {
+        return createSkullHeadPlayerImpl(owner, amount, null, null);
+    }
+
+	public static ItemStack createSkullHeadPlayer(String owner, int amount, String name) {
+        return createSkullHeadPlayerImpl(owner, amount, name, null);
 	}
 
-	public static ItemStack createSkullHeadPlayer(int amount, String owner, String displayName, List<String> lore) {
-		ItemStack itemStack = createSkullHeadPlayer(amount, owner, displayName);
-		SkullMeta skullMeta = (SkullMeta) itemStack.getItemMeta();
-
-		skullMeta.setLore(ChatColorHelper.colorList(lore));
-		itemStack.setItemMeta(skullMeta);
-
-		return itemStack;
-	}
-	
-	public static ItemStack createSkullTexture(String textureUrl) {
-		ItemStack itemStack = new ItemStack(Material.SKULL_ITEM, 1, (short) 3);
-		SkullMeta skullMeta = (SkullMeta) itemStack.getItemMeta();
-		GameProfile profile = new GameProfile(UUID.randomUUID(), null);
-		profile.getProperties().put("textures", new Property("textures", textureUrl));
-		Field profileField = null;
-		try {
-			profileField = skullMeta.getClass().getDeclaredField("profile");
-			profileField.setAccessible(true);
-			profileField.set(skullMeta, profile);
-		} catch (NoSuchFieldException | IllegalArgumentException | IllegalAccessException e) {
-			e.printStackTrace();
-		}
-		itemStack.setItemMeta(skullMeta);
-		return itemStack;
-	}
-	
-	public static ItemStack createSkullTexture(String textureUrl, String displayName) {
-		return setDetails(createSkullTexture(textureUrl), displayName);
-	}
-	public static ItemStack createSkullTexture(String textureUrl, String displayName, String... lore) {
-		return setDetails(createSkullTexture(textureUrl), displayName, lore);
+	public static ItemStack createSkullHeadPlayer(String owner, int amount, String name, List<String> lore) {
+        return createSkullHeadPlayerImpl(owner, amount, name, lore);
 	}
 
-	public static ItemStack createDye(DyeColor color) {
+/* =================================================================================================================== */
+/* Create dye from color overloads.                                                                                    */
+/* =================================================================================================================== */
+
+	private static ItemStack createDyeImpl(DyeColor color, int amount, String name, List<String> lore) {
 		Dye dye = new Dye();
 		dye.setColor(color);
 
-		return dye.toItemStack();
+		return create(dye.toItemStack().getType(), amount, name, lore);
 	}
 
 	public static ItemStack createDye(DyeColor color, int amount) {
-		ItemStack dyeItem = createDye(color);
-
-		dyeItem.setAmount(amount);
-
-		return dyeItem;
+		return createDyeImpl(color, amount, null, null);
 	}
 
-	public static ItemStack createDye(DyeColor color, int amount, String displayName) {
-		ItemStack dyeItem = createDye(color, amount);
-		ItemMeta dyeItemMeta = dyeItem.getItemMeta();
-
-		dyeItemMeta.setDisplayName(ChatColorHelper.color(displayName));
-		dyeItem.setItemMeta(dyeItemMeta);
-
-		return dyeItem;
+	public static ItemStack createDye(DyeColor color, int amount, String name) {
+		return createDyeImpl(color, amount, name, null);
 	}
 
-	public static ItemStack createDye(DyeColor color, int amount, String displayName, List<String> lore) {
-		ItemStack dyeItem = createDye(color, amount, displayName);
-		ItemMeta dyeItemMeta = dyeItem.getItemMeta();
-
-		dyeItemMeta.setLore(ChatColorHelper.colorList(lore));
-		dyeItem.setItemMeta(dyeItemMeta);
-
-		return dyeItem;
+	public static ItemStack createDye(DyeColor color, int amount, String name, List<String> lore) {
+		return createDyeImpl(color, amount, name, lore);
 	}
 
-	public static ItemStack createColoredArmor(Material armorPiece, Color color) {
-		ItemStack leatherArmor = new ItemStack(armorPiece);
-		LeatherArmorMeta leatherArmorMeta = (LeatherArmorMeta) leatherArmor.getItemMeta();
+/* =================================================================================================================== */
+/* Create leather armour overloads                                                                                     */
+/* =================================================================================================================== */
 
+	private static ItemStack createColoredArmourImpl(Material armourPiece, Color color, String name, List<String> lore) {
+		ItemStack leatherArmourPiece = create(armourPiece, 1, name, lore);
+		LeatherArmorMeta leatherArmorMeta = (LeatherArmorMeta) leatherArmourPiece.getItemMeta();
 		leatherArmorMeta.setColor(color);
-		leatherArmor.setItemMeta(leatherArmorMeta);
+		leatherArmourPiece.setItemMeta(leatherArmorMeta);
 
-		return leatherArmor;
+		return leatherArmourPiece;
 	}
 
-	public static ItemStack createColoredArmor(Material armorPiece, Color color, String displayName) {
-		ItemStack leatherArmor = createColoredArmor(armorPiece, color);
-		LeatherArmorMeta leatherArmorMeta = (LeatherArmorMeta) leatherArmor.getItemMeta();
+	private static ItemStack createColoredArmourImpl(Material armourPiece, String hexCode, String name, List<String> lore) {
+		ItemStack leatherArmourPiece = create(armourPiece, 1, name, lore);
+		LeatherArmorMeta leatherArmorMeta = (LeatherArmorMeta) leatherArmourPiece.getItemMeta();
+		leatherArmorMeta.setColor(hexToColor(hexCode));
+		leatherArmourPiece.setItemMeta(leatherArmorMeta);
 
-		leatherArmorMeta.setDisplayName(ChatColorHelper.color(displayName));
-		leatherArmor.setItemMeta(leatherArmorMeta);
-
-		return leatherArmor;
+		return leatherArmourPiece;
 	}
 
-	public static ItemStack createColoredArmor(Material armorPiece, Color color, String displayName, List<String> lore) {
-		ItemStack leatherArmor = createColoredArmor(armorPiece, color, displayName);
-		LeatherArmorMeta leatherArmorMeta = (LeatherArmorMeta) leatherArmor.getItemMeta();
-
-		leatherArmorMeta.setLore(ChatColorHelper.colorList(lore));
-		leatherArmor.setItemMeta(leatherArmorMeta);
-
-		return leatherArmor;
+	public static ItemStack createColoredArmour(Material armorPiece, Color color) {
+		return createColoredArmourImpl(armorPiece, color, null, null);
 	}
 
-	public static ItemStack createColoredArmor(Material armorPiece, String hexCode) {
-		ItemStack leatherArmor = new ItemStack(armorPiece);
-		LeatherArmorMeta leatherArmorMeta = (LeatherArmorMeta) leatherArmor.getItemMeta();
+	public static ItemStack createColoredArmour(Material armorPiece, Color color, String name) {
+		return createColoredArmourImpl(armorPiece, color, name, null);
+	}
 
-		if (hexCode != null) {
-			Color color = hexToColor(hexCode);
+	public static ItemStack createColoredArmour(Material armorPiece, Color color, String name, List<String> lore) {
+		return createColoredArmourImpl(armorPiece, color, name, lore);
+	}
 
-			if (color != null) {
-				leatherArmorMeta.setColor(color);
-				leatherArmor.setItemMeta(leatherArmorMeta);
-			}
-		}
+	public static ItemStack createColoredArmour(Material armorPiece, String hexCode) {
+		return createColoredArmourImpl(armorPiece, hexCode, null, null);
 
-		return leatherArmor;
 	}
 	
-	public static ItemStack createColoredArmor(Material armorPiece, String hexCode, String displayName) {
-		ItemStack leatherArmor = new ItemStack(armorPiece);
-		
-		if (hexCode != null) {
-			Color color = hexToColor(hexCode);
-			
-			if (color != null) {
-				leatherArmor = createColoredArmor(armorPiece, color, displayName);
-			}
-		}
-		
-		return leatherArmor;
+	public static ItemStack createColoredArmour(Material armorPiece, String hexCode, String name) {
+		return createColoredArmourImpl(armorPiece, hexCode, name, null);
 	}
 
+	public static ItemStack createColoredArmour(Material armourPiece, String hexCode, String name, List<String> lore) {
+		return createColoredArmourImpl(armourPiece, hexCode, name, lore);
+	}
+
+/* =================================================================================================================== */
+/* Create potion item from type.                                                                                       */
+/* =================================================================================================================== */
 	public static ItemStack createPotionItem(PotionType potionType, int amplifier, int durationSeconds, boolean splashable, boolean particles, boolean ambientParticles) {
 		ItemStack potionItem = new ItemStack(Material.POTION);
 
@@ -352,71 +272,30 @@ public class ItemHelper {
 		return potionItem;
 	}
 
-	public static ItemStack createPotionItem(PotionEffect effect, boolean splashable, boolean overrideSameEffect) {
-		ItemStack potionItem = new ItemStack(Material.POTION, 1);
-		PotionMeta potionMeta = (PotionMeta) potionItem.getItemMeta();
+/* =================================================================================================================== */
+/* Change the unbreakableness of an item.                                                                              */
+/* =================================================================================================================== */
+	private static ItemStack changeUnbreakableImpl(ItemStack item, boolean unbreakable) {
+		ItemMeta itemMeta = item.getItemMeta();
+		itemMeta.spigot().setUnbreakable(unbreakable);
 
-		potionMeta.addCustomEffect(effect, overrideSameEffect);
-		potionItem.setItemMeta(potionMeta);
-
-		Potion pot = new Potion(getPotionTypeFromEffect(effect));
-		if (splashable) pot.setSplash(true);
-		pot.apply(potionItem);
-
-
-		return potionItem;
-	}
-
-	private static PotionType getPotionTypeFromEffect(PotionEffect effect) {
-        PotionEffectType type = effect.getType();
-        if (type.equals(JUMP)) {return PotionType.JUMP;
-        } else if (type.equals(SPEED)) {return PotionType.SPEED;
-        } else if (type.equals(REGENERATION)) {return PotionType.REGEN;
-        } else if (type.equals(FIRE_RESISTANCE)) {return PotionType.FIRE_RESISTANCE;
-        } else if (type.equals(INCREASE_DAMAGE)) {return PotionType.STRENGTH;
-        } else if (type.equals(DAMAGE_RESISTANCE)) {return PotionType.NIGHT_VISION;
-		}
-        return PotionType.WATER; // Fallback to water if no matching type is found
-    }
-
-	public static String getRomanNumeral(int number) {
-		switch (number) {
-			case 1: return "I";
-			case 2: return "II";
-			case 3: return "III";
-			case 4: return "IV";
-			case 5: return "V";
-			case 6: return "VI";
-			case 7: return "VII";
-			case 8: return "VIII";
-			case 9: return "IX";
-			case 10: return "X";
-			default: return "" + number; // Fallback for numbers > 10
-		}
-	}
-
-	public static ItemStack setUnbreakable(ItemStack item) {
-		ItemMeta meta = item.getItemMeta();
-		meta.spigot().setUnbreakable(true);
-		item.setItemMeta(meta);
-
+		item.setItemMeta(itemMeta);
 		return item;
+	}
+	public static ItemStack setUnbreakable(ItemStack item) {
+		return changeUnbreakableImpl(item, true);
 	}
 
 	public static ItemStack setBreakable(ItemStack item) {
-		ItemMeta meta = item.getItemMeta();
-		meta.spigot().setUnbreakable(false);
-		item.setItemMeta(meta);
-
-		return item;
+		return changeUnbreakableImpl(item, false);
 	}
 
-	public static ItemStack setGlowing(ItemStack item, boolean glowing) {
-		if (item == null)
-			return null;
+/* =================================================================================================================== */
+/* Change the glowyness of an Item.                                                                                    */
+/* =================================================================================================================== */
+	private static ItemStack changeGlowingImpl(ItemStack item, boolean glowing) {
 		ItemMeta meta = item.getItemMeta();
-		if (meta == null)
-			return item;
+
 		if (glowing) {
 			meta.addEnchant(Enchantment.DURABILITY, 1, true);
 			meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
@@ -424,149 +303,37 @@ public class ItemHelper {
 			meta.removeEnchant(Enchantment.DURABILITY);
 			meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS);
 		}
+
 		item.setItemMeta(meta);
 		return item;
 	}
 
-	public static ItemStack setHideFlags(ItemStack item, boolean hide) {
-		if (item == null)
-			return null;
-		ItemMeta meta = item.getItemMeta();
-		if (meta == null)
-			return item;
-		if (hide) {
-			meta.addItemFlags(ItemFlag.values());
-		} else {
-			meta.removeItemFlags(ItemFlag.values());
-		}
-		item.setItemMeta(meta);
+	public static ItemStack setGlowing(ItemStack item) {
+		return changeGlowingImpl(item, true);
+	}
+
+	public static ItemStack unsetGlowing(ItemStack item) {
+		return changeGlowingImpl(item, false);
+	}
+
+/* =================================================================================================================== */
+/* Misc.                                                                                                               */
+/* =================================================================================================================== */
+	public static ItemStack addEnchant(ItemStack item, Enchantment type, int level) {
+		item.addUnsafeEnchantment(type, level);
 		return item;
-	}
-
-	public static ItemStack setLore(ItemStack item, List<String> lore) {
-		if (item == null)
-			return null;
-		ItemMeta meta = item.getItemMeta();
-		if (meta == null)
-			return item;
-		meta.setLore(lore);
-		item.setItemMeta(meta);
-		return item;
-	}
-
-	public static ItemStack setColor(ItemStack item, Color color) {
-		if (isAirOrNull(item))
-			return item;
-		ItemMeta meta = item.getItemMeta();
-		if (meta instanceof LeatherArmorMeta) {
-			LeatherArmorMeta m = (LeatherArmorMeta) meta;
-			m.setColor(color);
-		} else if (meta instanceof FireworkEffectMeta) {
-			FireworkEffectMeta m = (FireworkEffectMeta) meta;
-			m.setEffect(FireworkEffect.builder().withColor(color).build());
-		}
-		item.setItemMeta(meta);
-		return item;
-	}
-
-	public static void addRightClickMessage(ItemStack item) {
-		ItemMeta itemMeta = item.getItemMeta();
-
-		if (itemMeta.hasDisplayName()) {
-			String name = itemMeta.getDisplayName();
-			itemMeta.setDisplayName(ChatColorHelper.color( name + " &7(Right Click)"));
-			item.setItemMeta(itemMeta);
-		}
-	}
-
-	public static boolean isAirOrNull(ItemStack item) {
-		return item == null || item.getType() == Material.AIR;
-	}
-
-	public static boolean isType(ItemStack item, Material mat) {
-		return !isAirOrNull(item) && item.getType() == mat;
-	}
-
-	public static ItemStack getNextPageItem() {
-		return ItemHelper.createSkullTexture(
-				"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMTliZjMyOTJlMTI2YTEwNWI1NGViYTcxM2FhMWIxNTJkNTQxYTFkODkzODgyOWM1NjM2NGQxNzhlZDIyYmYifX19",
-				"&7Next Page"
-		);
-	}
-	public static ItemStack getPreviousPageItem() {
-		return ItemHelper.createSkullTexture(
-				"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYmQ2OWUwNmU1ZGFkZmQ4NGU1ZjNkMWMyMTA2M2YyNTUzYjJmYTk0NWVlMWQ0ZDcxNTJmZGM1NDI1YmMxMmE5In19fQ==",
-				"&7Previous Page"
-		);
-	}
-	public static ItemStack getGoBackItem() {
-		return ItemHelper.setDetails(new ItemStack(Material.ARROW), "&7Go back");
-	}
-	public static ItemStack getGlassFiller() {
-		return ItemHelper.setDetails(new ItemStack(Material.STAINED_GLASS_PANE, 1, (short) 7), " ");
-	}
-
-    public enum StainedClayColor {
-		WHITE(0),
-		ORANGE(1),
-		MAGENTA(2),
-		LIGHT_BLUE(3),
-		YELLOW(4),
-		LIME(5),
-		PINK(6),
-		GRAY(7),
-		LIGHT_GRAY(8),
-		CYAN(9),
-		PURPLE(10),
-		BLUE(11),
-		BROWN(12),
-		GREEN(13),
-		RED(14),
-		BLACK(15);
-
-		private final int colorCode;
-
-		StainedClayColor(int colorCode) {
-			this.colorCode = colorCode;
-		}
-
-		public int getColorCode() {
-			return colorCode;
-		}
 	}
 
 	// Convert hex code to Color
 	private static Color hexToColor(String hexCode) {
 		try {
-			// Remove # if present
-			if (hexCode.startsWith("#")) {
-				hexCode = hexCode.substring(1);
-			}
-
-			// Parse hexadecimal to integer
-			int rgb = Integer.parseInt(hexCode, 16);
-
-			// Extract individual color components
-			int r = (rgb >> 16) & 0xFF;
-			int g = (rgb >> 8) & 0xFF;
-			int b = rgb & 0xFF;
-
-			return Color.fromRGB(r, g, b);
+			if (hexCode == null) return null;
+			// Strip the # if present and parse directly to a 24-bit integer
+			int rgb = Integer.parseInt(hexCode.replace("#", ""), 16);
+			return Color.fromRGB(rgb);
 		} catch (NumberFormatException e) {
-			// Handle invalid hex code
 			e.printStackTrace();
 			return null;
 		}
-	}
-
-	/**
-	 * Format a double for display.
-	 * Converts the double to an integer if it's a whole number.
-	 *
-	 * @param value The double to be formatted.
-	 * @return A formatted string representation of the double value.
-	 */
-	public static String formatDouble(double value) {
-		return (value % 1 == 0) ? String.valueOf((int) value) : String.valueOf(value);
 	}
 }
