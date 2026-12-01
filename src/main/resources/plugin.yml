@@ -41,7 +41,10 @@ commands:
       description: Nickname!
    tell:
       description: Msg command!
-      aliases: [msg, t, whisper, w, reply, r]
+      aliases: [msg, t, whisper, w]
+   r:
+      description: Reply command!
+      aliases: [reply]
    setrank:
       description: Set a rank, or give it for a while (1m, 1y, 28d) and then go back to the old one
       usage: /setrank <player> <rank> [1m|1y|28d]

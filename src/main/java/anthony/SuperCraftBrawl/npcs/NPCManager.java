@@ -144,7 +144,7 @@ public class NPCManager implements Listener {
 		santaFrameWhite = Arrays.asList(main.color("&f&lCHRISTMAS RANK SALE"), main.color("&b&l20% OFF PRO!"),
 				main.color("&eClick to visit our store!"));
 		santa = npcLib.createNPC(santaFrameRed);
-		santa.setLocation(new Location(main.getLobbyWorld(), 173.5, 105.5, 657.5, -116f, 0.9f));
+		santa.setLocation(new Location(main.getLobbyWorld(), 173.5, 105.0625, 657.5, -116f, 0.9f));
 		santa.setSkin(santaSkin);
 		santa.create();
 		animateNpcs();

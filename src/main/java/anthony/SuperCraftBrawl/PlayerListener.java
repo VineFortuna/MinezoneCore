@@ -13,6 +13,7 @@ import anthony.SuperCraftBrawl.npcs.NPC;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.SuperCraftBrawl.ranks.Rank;
 import anthony.SuperCraftBrawl.titles.TitleSequence;
+import anthony.playermanager.PlayerManager;
 import anthony.util.SoundManager;
 import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.chat.BaseComponent;
@@ -229,6 +230,8 @@ public class PlayerListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        PlayerManager playerManager = new PlayerManager(this.main, player);
+        this.main.playerManager.put(player, playerManager);
 
         // Safety net: if this player is somehow still riding a vehicle from a previous session (EnderDragon,
         // Rudolph pet's Horse, etc.), eject and remove it so they don't log in stuck.
@@ -524,6 +527,7 @@ public class PlayerListener implements Listener {
         main.getScoreboardManager().removeLobbyBoard(player);
         main.staffchat.remove(player);
         main.globalchat.remove(player);
+        main.forgetPlayerManager(player);
 
         // Any Player->... maps in Core
         main.forgetPlayerEverywhere(p);

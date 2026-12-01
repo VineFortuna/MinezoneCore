@@ -57,6 +57,7 @@ import anthony.SuperCraftBrawl.tablist.TablistAnimationManager;
 import anthony.SuperCraftBrawl.tablist.TablistManager;
 import anthony.parkour.Arenas;
 import anthony.parkour.Parkour;
+import anthony.playermanager.PlayerManager;
 import anthony.util.ItemHelper;
 import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.chat.*;
@@ -149,6 +150,9 @@ public class Core extends JavaPlugin implements Listener {
     public Map<Player, Player> wagers = new HashMap<Player, Player>();
     public anthony.SuperCraftBrawl.lobbyitems.LobbyItems lobbyItems;
     public CandyAuraManager candyAura;
+
+    //PLAYER MANAGER
+    public Map<Player, PlayerManager> playerManager = new HashMap<Player, PlayerManager>();
 
     //GAME SIGNS MANAGER
     public SignManager signManager;
@@ -434,6 +438,35 @@ public class Core extends JavaPlugin implements Listener {
 
     public String color(String c) {
         return ChatColor.translateAlternateColorCodes('&', c);
+    }
+
+    /** Gets the player's PlayerManager, creating it if missing (e.g. after a /reload with players online). */
+    public PlayerManager getPlayerManager(Player player) {
+        PlayerManager manager = playerManager.get(player);
+        if (manager == null) {
+            manager = new PlayerManager(this, player);
+            playerManager.put(player, manager);
+        }
+        return manager;
+    }
+
+    /** Joins args[from..] with single spaces, no trailing space. */
+    private static String joinArgs(String[] args, int from) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < args.length; i++) {
+            if (i > from) sb.append(' ');
+            sb.append(args[i]);
+        }
+        return sb.toString();
+    }
+
+    /** Drops a quitting player's PlayerManager and any other player's reply target pointing at them. */
+    public void forgetPlayerManager(Player player) {
+        playerManager.remove(player);
+        for (PlayerManager manager : playerManager.values()) {
+            if (player.equals(manager.getRecentMessage()))
+                manager.setRecentMessage(null);
+        }
     }
 
     public NPCManager getNPCManager() {
@@ -1909,34 +1942,53 @@ public class Core extends JavaPlugin implements Listener {
                 }
             }
             if (cmd.getName().equalsIgnoreCase("tell") || cmd.getName().equalsIgnoreCase("msg")) {
-                if (args.length == 0) {
-                    player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Incorrect usage! Try doing: "
-                            + ChatColor.GREEN + "/tell <player> <message>");
+                if (args.length < 2) {
+                    player.sendMessage(color("&c&l(!) &rIncorrect usage! Try doing: &a/tell <player> <message>"));
                     return true;
                 }
                 Player target = Bukkit.getServer().getPlayerExact(args[0]);
+
+                if (target == null) {
+                    player.sendMessage(color("&c&l(!) &rThat player is not online!"));
+                    return true;
+                }
+                if (target.equals(player)) {
+                    player.sendMessage(color("&c&l(!) &rYou can't message yourself!"));
+                    return true;
+                }
+
                 PlayerData data = this.getDataManager().getPlayerData(target);
 
-                if (target != null) {
-                    if (data.pm == 0) {
-                        String message = "";
-
-                        for (int i = 1; i != args.length; i++) {
-                            message += args[i] + " ";
-                        }
-
-                        player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + ChatColor.GRAY + "You --> "
-                                + target.getName() + ChatColor.RESET + ": " + ChatColor.RESET + message);
-                        target.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + ChatColor.GRAY
-                                + player.getName() + " --> You" + ChatColor.RESET + ": " + ChatColor.RESET + message);
-                    } else if (data.pm == 1) {
-                        player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + ChatColor.YELLOW
-                                + target.getName() + ChatColor.LIGHT_PURPLE + " has private messaging disabled!");
-                    }
-
-                } else {
-                    player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Please specify a player!");
+                if (data != null && data.pm == 1) {
+                    player.sendMessage(color("&c&l(!) &a" + target.getName() + " &chas private messaging disabled!"));
+                    return true;
                 }
+
+                getPlayerManager(player).sendPrivateMsg(player, target, joinArgs(args, 1));
+                return true;
+            }
+            if (cmd.getName().equalsIgnoreCase("r")) {
+                if (args.length == 0) {
+                    player.sendMessage(color("&c&l(!) &rIncorrect usage! Try doing: &a/r <message>"));
+                    return true;
+                }
+
+                PlayerManager senderManager = getPlayerManager(player);
+                Player target = senderManager.getRecentMessage();
+
+                if (target == null || !target.isOnline()) {
+                    player.sendMessage(color("&c&l(!) &rYou have no one to reply to!"));
+                    return true;
+                }
+
+                PlayerData data = this.getDataManager().getPlayerData(target);
+
+                if (data != null && data.pm == 1) {
+                    player.sendMessage(color("&c&l(!) &a" + target.getName() + " &chas private messaging disabled!"));
+                    return true;
+                }
+
+                senderManager.sendPrivateMsg(player, target, joinArgs(args, 0));
                 return true;
             }
 
@@ -2612,6 +2664,8 @@ public class Core extends JavaPlugin implements Listener {
             rankSubscriptionManager.shutdown();
         if (gameTablistManager != null)
             gameTablistManager.shutdown();
+        if (trickTitle != null)
+            trickTitle.shutdown(); // destroy the title stands and take the packet handlers off
         if (lobbyBuildManager != null)
             lobbyBuildManager.clearPlacedBlocks();
         if (maxHealthGuard != null)

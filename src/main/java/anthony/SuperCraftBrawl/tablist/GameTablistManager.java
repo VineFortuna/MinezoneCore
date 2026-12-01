@@ -172,8 +172,21 @@ public class GameTablistManager implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        // The filter goes with their connection
-        views.remove(event.getPlayer().getUniqueId());
+        Player quitter = event.getPlayer();
+
+        // The filter goes with their connection. Done first, so the removals below pass through the other viewers' filters
+        views.remove(quitter.getUniqueId());
+
+        // When a player leaves, Bukkit only sends the tab removal to viewers who can see them. Somebody who is out of a
+        // game (or hidden) is hidden from the players still in it, and the filter held back that hidePlayer removal on
+        // purpose, so those clients still have their entry and would keep showing them after they left.
+        try {
+            PacketPlayOutPlayerInfo remove = new PacketPlayOutPlayerInfo(EnumPlayerInfoAction.REMOVE_PLAYER, handle(quitter));
+            for (Player viewer : Bukkit.getOnlinePlayers()) {
+                if (viewer.equals(quitter) || viewer.canSee(quitter)) continue; // Those get it from Bukkit
+                send(viewer, remove);
+            }
+        } catch (Throwable ignored) {}
     }
 
     // ---------------------------------------------------------------- the filter

@@ -1,71 +1,202 @@
 package anthony.SuperCraftBrawl.cosmetics;
 
-import net.minecraft.server.v1_8_R3.*;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelDuplexHandler;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelPromise;
+import net.minecraft.server.v1_8_R3.EntityArmorStand;
+import net.minecraft.server.v1_8_R3.EntityPlayer;
+import net.minecraft.server.v1_8_R3.EntitySilverfish;
+import net.minecraft.server.v1_8_R3.EntitySlime;
+import net.minecraft.server.v1_8_R3.Packet;
+import net.minecraft.server.v1_8_R3.PacketPlayOutAttachEntity;
+import net.minecraft.server.v1_8_R3.PacketPlayOutEntityDestroy;
+import net.minecraft.server.v1_8_R3.PacketPlayOutEntityMetadata;
+import net.minecraft.server.v1_8_R3.PacketPlayOutEntityTeleport;
+import net.minecraft.server.v1_8_R3.PacketPlayOutNamedEntitySpawn;
+import net.minecraft.server.v1_8_R3.PacketPlayOutRespawn;
+import net.minecraft.server.v1_8_R3.PacketPlayOutSpawnEntityLiving;
+import net.minecraft.server.v1_8_R3.WorldServer;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.craftbukkit.v1_8_R3.CraftWorld;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
-import org.bukkit.event.*;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.*;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Packet-only subtitle titles manager (1.8 R3).
- * - Multiple titles (key -> text + yOffset)
- * - Exactly ONE active title per player
- * - Title shows to OTHER players (not the owner)
- * - Lobby-only by world name
+ * Titles: a line of text over a player's head, above their gamertag, that other players see (not the owner).
+ * One active title per player, lobby world only. Nothing is spawned in the world: it is all packets.
+ *
+ * <p><b>How it is drawn.</b> The text is the name tag of a marker armor stand (armor stands are the only entities a 1.8
+ * client draws a tag for while they are invisible). The stand rides two invisible mobs stacked on the player (a
+ * silverfish, then a slime), and the player carries them, so the client moves all of it with the player and it never
+ * lags or jitters. The mobs are only there for their height. On a 1.8 client a rider sits at (its own ride offset +
+ * mount height * 0.75) above its mount, and a tag is drawn at (entity height + 0.5) above the entity:
+ * <pre>
+ *   silverfish sits on the head   1.8 * 0.75 + 0.2                 = 1.550
+ *   slime (size 1) sits on it     1.550 + 0.3 * 0.75               = 1.775
+ *   stand sits on the slime       1.775 + 0.51 * 0.75              = 2.158
+ *   tag (marker stand, height 0)  2.158 + 0.5                      = 2.658  (the gamertag is 1.8 + 0.5 = 2.30)
+ * </pre>
+ * The stand is a marker so its own height (1.975 otherwise) does not count. To move the text up or down, change the
+ * carriers (their heights are the only thing that sets it): a rider's position is decided by the client, so the old
+ * per-title "y offset" cannot do anything any more. (A single squid, 0.95 tall, put it at 2.56, about 0.1 lower.)
+ *
+ * <p><b>When it is shown.</b> Never guessed from distance or timers. Each viewer's connection gets a small Netty handler
+ * (the same kind as {@code GameTablistManager}) that keeps the entity ids this client has been told to spawn. When the
+ * owner is spawned for a viewer the title is sent right behind it; when the owner is destroyed for a viewer (out of
+ * range, hidePlayer, another world, leaving) the title is destroyed with them. So it is on exactly the screens that
+ * have the player, in the same order as the packets that put them there, and nothing is left floating behind.
  */
 public final class TitleCosmeticPackets implements Listener {
 
     // ----- Title definition -----
     public static final class TitleDef {
         public final String text;    // already colorized
-        public final double yOffset; // blocks above feet
+        public final double yOffset; // kept so existing callers still compile; the client decides the height now
         public TitleDef(String text, double yOffset) {
             this.text = text; this.yOffset = yOffset;
         }
     }
 
-    private static final class StandData {
-        EntityArmorStand nms; // not added to world
-        int entityId;
-        UUID uuid;
-        String key; // which title this stand represents
+    /** One owner's title entities. Built on the main thread, only read by the network threads. */
+    private static final class Label {
+        final UUID owner;
+        final String key;
+        final EntityPlayer ownerHandle;
+        final int ownerEntityId;
+        final EntitySilverfish carrier;  // invisible, sits on the owner's head
+        final EntitySlime carrier2;      // invisible, sits on the silverfish
+        final EntityArmorStand stand;    // the text, sits on the slime
+        final int carrierId;
+        final int carrier2Id;
+        final int standId;
+
+        Label(UUID owner, String key, EntityPlayer ownerHandle, EntitySilverfish carrier, EntitySlime carrier2,
+              EntityArmorStand stand, int carrierId, int carrier2Id, int standId) {
+            this.owner = owner;
+            this.key = key;
+            this.ownerHandle = ownerHandle;
+            this.ownerEntityId = ownerHandle.getId();
+            this.carrier = carrier;
+            this.carrier2 = carrier2;
+            this.stand = stand;
+            this.carrierId = carrierId;
+            this.carrier2Id = carrier2Id;
+            this.standId = standId;
+        }
     }
 
-    // Safe entity ID range — far above real NMS entity IDs to prevent collisions with players/mobs
-    private static final AtomicInteger TITLE_ENTITY_ID = new AtomicInteger(800000);
+    /** One viewer's connection. */
+    private static final class View {
+        final EntityPlayer handle;
+        /** Entity ids of the players this client has been told to spawn. Changed by the network thread only. */
+        final Set<Integer> tracked = ConcurrentHashMap.newKeySet();
+
+        View(EntityPlayer handle) {
+            this.handle = handle;
+        }
+    }
+
+    private static final String HANDLER_NAME = "scb-title-labels";
+    private static final long PULSE_TICKS = 40L;
+
+    // Far above real entity ids so ours never collide with a player or mob
+    private static final AtomicInteger ENTITY_IDS = new AtomicInteger(800000);
+
+    private static final Field SPAWN_ID_FIELD;
+    private static final Field DESTROY_IDS_FIELD;
+
+    static {
+        Field spawnId = null;
+        Field destroyIds = null;
+        try {
+            spawnId = PacketPlayOutNamedEntitySpawn.class.getDeclaredField("a");
+            destroyIds = PacketPlayOutEntityDestroy.class.getDeclaredField("a");
+            spawnId.setAccessible(true);
+            destroyIds.setAccessible(true);
+        } catch (Throwable t) {
+            spawnId = null;
+            destroyIds = null;
+        }
+        SPAWN_ID_FIELD = spawnId;
+        DESTROY_IDS_FIELD = destroyIds;
+    }
 
     private final Plugin plugin;
     private final String lobbyWorldName;
+    private final boolean usable;
 
     // Registry of available titles
     private final Map<String, TitleDef> registry = new LinkedHashMap<>();
 
-    // Player -> current active stand packets (shown to others)
-    private final Map<UUID, StandData> active = new HashMap<>();
+    // Player -> chosen title key, even while they are somewhere it is not shown (a game)
+    private final Map<UUID, String> pref = new ConcurrentHashMap<>();
 
-    // Player -> preferred active title key (even if not currently visible)
-    private final Map<UUID, String> pref = new HashMap<>();
+    // Owner -> the title they are showing now. Read by the network threads.
+    private final Map<UUID, Label> labels = new ConcurrentHashMap<>();
+    private final Map<Integer, Label> labelsByOwnerEntityId = new ConcurrentHashMap<>();
 
-    // Used to avoid rapid double-processing after world changes
-    private final Map<UUID, Long> lastWorldChange = new HashMap<>();
+    private final Map<UUID, View> views = new ConcurrentHashMap<>();
 
-    private int reattachTaskId = -1;
+    private BukkitTask pulse;
 
     public TitleCosmeticPackets(Plugin plugin, String lobbyWorldName) {
         this.plugin = plugin;
         this.lobbyWorldName = (lobbyWorldName == null) ? "" : lobbyWorldName;
+        this.usable = SPAWN_ID_FIELD != null && DESTROY_IDS_FIELD != null;
+
+        if (!usable) {
+            plugin.getLogger().severe("[Titles] Packet fields not found, titles are off");
+            return;
+        }
+
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        startReattachPulse();
+
+        // Already-online players, for a /reload
+        for (Player player : Bukkit.getOnlinePlayers()) attach(player);
+
+        // The client can drop a rider on its own now and then, so the link is re-sent now and then, only to the
+        // screens that have the owner
+        pulse = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+            @Override
+            public void run() {
+                pulse();
+            }
+        }, PULSE_TICKS, PULSE_TICKS);
+    }
+
+    /** Removes every title and the connection handlers. */
+    public void shutdown() {
+        if (pulse != null) pulse.cancel();
+        pulse = null;
+
+        for (UUID owner : new ArrayList<>(labels.keySet())) removeLabel(owner);
+
+        for (Player player : Bukkit.getOnlinePlayers()) detach(player);
+        views.clear();
+        pref.clear();
     }
 
     // ===== Registry API =====
@@ -77,24 +208,20 @@ public final class TitleCosmeticPackets implements Listener {
     public TitleDef getDef(String key) { return registry.get(key.toLowerCase(Locale.ROOT)); }
 
     // ===== Player API (one active per player) =====
+
     /** Set/switch the player's active title. Returns true if set OK. */
     public boolean setTitle(Player p, String key) {
         if (key == null) return false;
         key = key.toLowerCase(Locale.ROOT);
-        TitleDef def = registry.get(key);
-        if (def == null) return false;
+        if (!registry.containsKey(key)) return false;
 
         pref.put(p.getUniqueId(), key);
+        if (!usable) return true;
 
-        StandData cur = active.get(p.getUniqueId());
-        if (cur != null && key.equalsIgnoreCase(cur.key)) return true; // already shown
+        Label current = labels.get(p.getUniqueId());
+        if (current != null && current.key.equals(key)) return true; // already shown
 
-        hideFor(p); // replace current
-        if (isInLobby(p)) showFor(p, def, key);
-        // After owner updates, refresh all viewers in world
-        for (Player viewer : p.getWorld().getPlayers()) {
-            if (viewer != p) refreshForViewer(viewer);
-        }
+        rebuild(p);
         return true;
     }
 
@@ -105,267 +232,260 @@ public final class TitleCosmeticPackets implements Listener {
         if (key.equalsIgnoreCase(current)) {
             clearTitle(p);
             return false;
-        } else {
-            return setTitle(p, key);
         }
+        return setTitle(p, key);
     }
 
     /** Clear any active title for the player. */
     public void clearTitle(Player p) {
         pref.remove(p.getUniqueId());
-        hideFor(p);
-        // also refresh viewers so they destroy this owner’s stand
-        for (Player viewer : p.getWorld().getPlayers()) {
-            if (viewer != p) refreshForViewer(viewer);
-        }
+        removeLabel(p.getUniqueId());
     }
 
-    public boolean isEnabled(Player p) { return active.containsKey(p.getUniqueId()); }
+    public boolean isEnabled(Player p) { return labels.containsKey(p.getUniqueId()); }
     public boolean isEnabled(Player p, String key) {
-        StandData sd = active.get(p.getUniqueId());
-        return (sd != null && sd.key.equalsIgnoreCase(String.valueOf(key)));
+        Label label = labels.get(p.getUniqueId());
+        return label != null && label.key.equalsIgnoreCase(String.valueOf(key));
     }
     public String getActiveKey(Player p) { return pref.get(p.getUniqueId()); }
 
     // ===== Events =====
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onTeleport(PlayerTeleportEvent e) {
-        final Player p = e.getPlayer();
-        if (e.getFrom() != null && e.getTo() != null && e.getFrom().getWorld() != e.getTo().getWorld()) {
-            return; // handled in onChangedWorld
-        }
-        String key = pref.get(p.getUniqueId());
-        if (key == null || !isInLobby(p)) return;
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (!p.isOnline() || !isInLobby(p)) return;
-            refreshOwnerForAllViewers(p);
-        });
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        // Before the server tells them about anybody, so no spawn goes by unseen
+        attach(e.getPlayer());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        removeLabel(id);
+        pref.remove(id);
+        views.remove(id);
     }
 
     @EventHandler
     public void onChangedWorld(PlayerChangedWorldEvent e) {
-        Player p = e.getPlayer();
-        lastWorldChange.put(p.getUniqueId(), System.currentTimeMillis());
-
-        hideFor(p);
-
-        String key = pref.get(p.getUniqueId());
-        if (key != null && isInLobby(p)) {
-            TitleDef def = registry.get(key);
-            if (def != null) showFor(p, def, key);
-        }
-
-        // 3s later, do a HARD refresh for all viewers in this world
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            for (Player viewer : p.getWorld().getPlayers()) {
-                refreshForViewerHard(viewer);
-            }
-        }, 60L);
+        rebuild(e.getPlayer());
     }
 
-    @EventHandler public void onQuit(PlayerQuitEvent e)  { hideFor(e.getPlayer()); pref.remove(e.getPlayer().getUniqueId()); }
-    @EventHandler public void onDeath(PlayerDeathEvent e){ hideFor(e.getEntity()); }
-
-    // Send active titles to the NEW viewer (exclude self-view)
-    @EventHandler public void onJoin(PlayerJoinEvent e) {
-        // 3s later, HARD refresh for this viewer (vanilla-safe)
-        Bukkit.getScheduler().runTaskLater(plugin, () -> refreshForViewerHard(e.getPlayer()), 60L);
-    }
-
-    // Viewer-side refresh hooks
     @EventHandler
-    public void onViewerWorldChange(PlayerChangedWorldEvent e) {
-        Bukkit.getScheduler().runTaskLater(plugin, () -> refreshForViewerHard(e.getPlayer()), 60L);
+    public void onDeath(PlayerDeathEvent e) {
+        removeLabel(e.getEntity().getUniqueId()); // They come back as a new entity, see onRespawn
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onViewerTeleport(PlayerTeleportEvent e) {
-        final Player viewer = e.getPlayer();
-        Long last = lastWorldChange.get(viewer.getUniqueId());
-        if (last != null && (System.currentTimeMillis() - last) < 300) return;
-        Bukkit.getScheduler().runTask(plugin, () -> refreshForViewer(viewer));
-    }
-
-    // ===== Refresh logic =====
-
-    // Soft refresh (no destroy): fine most of the time
-    private void refreshForViewer(Player viewer) {
-        if (!viewer.isOnline()) return;
-
-        if (!isInLobby(viewer)) {
-            for (StandData sd : active.values()) {
-                send(viewer, new PacketPlayOutEntityDestroy(new int[]{ sd.entityId }));
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent e) {
+        final Player p = e.getPlayer();
+        Bukkit.getScheduler().runTask(plugin, new Runnable() {
+            @Override
+            public void run() {
+                if (p.isOnline()) rebuild(p);
             }
-            return;
-        }
-
-        World vw = viewer.getWorld();
-        for (Map.Entry<UUID, StandData> entry : active.entrySet()) {
-            Player owner = Bukkit.getPlayer(entry.getKey());
-            if (owner == null || !owner.isOnline()) continue;
-            if (owner == viewer) continue;
-            if (owner.getWorld() != vw) continue;
-
-            // vanilla-safe order (no destroy)
-            sendSpawnAndAttach(viewer, owner, entry.getValue());
-        }
+        });
     }
 
-    // HARD refresh: destroy first, then re-spawn/attach (fixes vanilla dropping passengers)
-    private void refreshForViewerHard(Player viewer) {
-        if (!viewer.isOnline()) return;
+    // ===== Labels =====
 
-        if (!isInLobby(viewer)) {
-            for (StandData sd : active.values()) {
-                send(viewer, new PacketPlayOutEntityDestroy(new int[]{ sd.entityId }));
-            }
-            return;
-        }
-
-        World vw = viewer.getWorld();
-        for (Map.Entry<UUID, StandData> entry : active.entrySet()) {
-            Player owner = Bukkit.getPlayer(entry.getKey());
-            if (owner == null || !owner.isOnline()) continue;
-            if (owner == viewer) continue;
-            if (owner.getWorld() != vw) continue;
-
-            sendHardRefresh(viewer, owner, entry.getValue());
-        }
-    }
-
-    private void refreshOwnerForAllViewers(Player owner) {
-        StandData sd = active.get(owner.getUniqueId());
-        if (sd == null) return;
-        for (Player viewer : owner.getWorld().getPlayers()) {
-            if (viewer == owner || !viewer.isOnline()) continue;
-            // soft refresh here (owner moved/teleported recently)
-            sendSpawnAndAttach(viewer, owner, sd);
-        }
-    }
-
-    // ===== Core =====
     private boolean isInLobby(Player p) {
         if (lobbyWorldName.isEmpty()) return true;
         World w = p.getWorld();
         return w != null && w.getName().equalsIgnoreCase(lobbyWorldName);
     }
 
-    private void showFor(Player owner, TitleDef def, String key) {
-        WorldServer nmsWorld = ((CraftWorld) owner.getWorld()).getHandle();
-        EntityArmorStand stand = new EntityArmorStand(nmsWorld);
-        stand.setLocation(owner.getLocation().getX(),
-                owner.getLocation().getY() + def.yOffset,
-                owner.getLocation().getZ(), 0f, 0f);
-        stand.setInvisible(true);
-        stand.setSmall(true);
-        setMarkerSafe(stand, true);
-        stand.setCustomName(def.text);
-        stand.setCustomNameVisible(true);
+    /** Makes the player's title match what they chose and where they are. */
+    private void rebuild(Player p) {
+        removeLabel(p.getUniqueId());
 
-        StandData sd = new StandData();
-        sd.nms = stand;
-        sd.key = key;
+        String key = pref.get(p.getUniqueId());
+        if (key == null || !p.isOnline() || p.isDead() || !isInLobby(p)) return;
+        TitleDef def = registry.get(key);
+        if (def == null) return;
 
-        // Override the NMS-assigned ID with one from our safe range (800k+)
-        // to prevent collisions with real player/entity IDs
-        int safeId = TITLE_ENTITY_ID.incrementAndGet();
-        try {
-            Field idField = net.minecraft.server.v1_8_R3.Entity.class.getDeclaredField("id");
-            idField.setAccessible(true);
-            idField.setInt(stand, safeId);
-        } catch (Throwable ignored) {}
+        Label label = build(p, def, key);
+        labels.put(p.getUniqueId(), label);
+        labelsByOwnerEntityId.put(label.ownerEntityId, label);
 
-        sd.entityId = safeId;
-        sd.uuid = stand.getUniqueID();
-        active.put(owner.getUniqueId(), sd);
-
-        for (Player viewer : owner.getWorld().getPlayers()) {
-            if (!viewer.isOnline() || viewer == owner) continue;
-            sendSpawnAndAttach(viewer, owner, sd);
+        // Everybody whose client already has this player. The ones who get them later are handled as they spawn.
+        for (View view : views.values()) {
+            if (view.handle == label.ownerHandle || !view.tracked.contains(label.ownerEntityId)) continue;
+            for (Packet<?> packet : spawnPackets(label)) view.handle.playerConnection.sendPacket(packet);
         }
     }
 
-    private void hideFor(Player owner) {
-        StandData sd = active.remove(owner.getUniqueId());
-        if (sd == null) return;
-        PacketPlayOutEntityDestroy destroy = new PacketPlayOutEntityDestroy(new int[]{ sd.entityId });
-        for (Player p : Bukkit.getOnlinePlayers()) send(p, destroy);
+    private void removeLabel(UUID owner) {
+        Label label = labels.remove(owner);
+        if (label == null) return;
+        labelsByOwnerEntityId.remove(label.ownerEntityId);
+
+        // To everyone: destroying an entity a client does not have does nothing
+        PacketPlayOutEntityDestroy destroy = new PacketPlayOutEntityDestroy(label.carrierId, label.carrier2Id, label.standId);
+        for (View view : views.values()) view.handle.playerConnection.sendPacket(destroy);
     }
 
-    /** Soft pipeline: spawn → metadata → (pre)teleport → attach (attach LAST) */
-    private void sendSpawnAndAttach(Player viewer, Player owner, StandData sd) {
-        TitleDef def = registry.get(sd.key);
-        double yOff = (def != null ? def.yOffset : 1.10D);
+    private Label build(Player owner, TitleDef def, String key) {
+        WorldServer world = ((CraftWorld) owner.getWorld()).getHandle();
+        EntityPlayer ownerHandle = ((CraftPlayer) owner).getHandle();
 
-        sd.nms.setLocation(owner.getLocation().getX(),
-                owner.getLocation().getY() + yOff,
-                owner.getLocation().getZ(), 0f, 0f);
+        EntitySilverfish carrier = new EntitySilverfish(world);
+        carrier.setInvisible(true);
+        carrier.b(true); // silent: the client would otherwise play this mob's own sounds
 
-        send(viewer, new PacketPlayOutSpawnEntityLiving(sd.nms));
-        send(viewer, new PacketPlayOutEntityMetadata(sd.entityId, sd.nms.getDataWatcher(), true));
-        send(viewer, makeTeleport(sd)); // pre-attach teleport to lock position
-        send(viewer, new PacketPlayOutAttachEntity(0, sd.nms, ((CraftPlayer) owner).getHandle())); // attach LAST
+        EntitySlime carrier2 = new EntitySlime(world);
+        carrier2.setSize(1);
+        carrier2.setInvisible(true);
+        carrier2.b(true);
 
-        // tiny re-attach 1 tick later for vanilla edge cases
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!viewer.isOnline() || !owner.isOnline()) return;
-            send(viewer, new PacketPlayOutAttachEntity(0, sd.nms, ((CraftPlayer) owner).getHandle()));
-        }, 1L);
+        EntityArmorStand stand = new EntityArmorStand(world);
+        stand.setInvisible(true);
+        stand.setSmall(true);
+        stand.n(true); // marker: no height of its own, so the tag is drawn 0.5 above the stand
+        stand.setCustomName(def.text);
+        stand.setCustomNameVisible(true);
+
+        carrier.setLocation(ownerHandle.locX, ownerHandle.locY, ownerHandle.locZ, 0f, 0f);
+        carrier2.setLocation(ownerHandle.locX, ownerHandle.locY, ownerHandle.locZ, 0f, 0f);
+        stand.setLocation(ownerHandle.locX, ownerHandle.locY, ownerHandle.locZ, 0f, 0f);
+
+        return new Label(owner.getUniqueId(), key, ownerHandle, carrier, carrier2, stand,
+                assignId(carrier), assignId(carrier2), assignId(stand));
     }
 
-    /** HARD pipeline: destroy → spawn → metadata → teleport → attach (attach LAST) */
-    private void sendHardRefresh(Player viewer, Player owner, StandData sd) {
-        // 0) Destroy first (even if client doesn't know it yet, it's harmless)
-        send(viewer, new PacketPlayOutEntityDestroy(new int[]{ sd.entityId }));
-
-        // 1..4) Re-spawn pipeline (same as soft, but after destroy)
-        sendSpawnAndAttach(viewer, owner, sd);
+    private static int assignId(net.minecraft.server.v1_8_R3.Entity entity) {
+        int id = ENTITY_IDS.incrementAndGet();
+        try {
+            Field idField = net.minecraft.server.v1_8_R3.Entity.class.getDeclaredField("id");
+            idField.setAccessible(true);
+            idField.setInt(entity, id);
+        } catch (Throwable ignored) {}
+        return id;
     }
 
-    private PacketPlayOutEntityTeleport makeTeleport(StandData sd) {
+    /** Everything a client needs to show the title on its owner, in the order it needs it. */
+    private List<Packet<?>> spawnPackets(Label label) {
+        List<Packet<?>> packets = new ArrayList<>(12);
+        packets.add(new PacketPlayOutSpawnEntityLiving(label.carrier));
+        packets.add(new PacketPlayOutEntityMetadata(label.carrierId, label.carrier.getDataWatcher(), true));
+        packets.add(new PacketPlayOutSpawnEntityLiving(label.carrier2));
+        packets.add(new PacketPlayOutEntityMetadata(label.carrier2Id, label.carrier2.getDataWatcher(), true));
+        packets.add(new PacketPlayOutSpawnEntityLiving(label.stand));
+        packets.add(new PacketPlayOutEntityMetadata(label.standId, label.stand.getDataWatcher(), true));
+        // Next to the owner before they are attached, so there is no frame with the title at the spot it was made
+        packets.add(teleport(label.carrierId, label.ownerHandle));
+        packets.add(teleport(label.carrier2Id, label.ownerHandle));
+        packets.add(teleport(label.standId, label.ownerHandle));
+        attachPackets(label, packets);
+        return packets;
+    }
+
+    private static void attachPackets(Label label, List<Packet<?>> into) {
+        into.add(new PacketPlayOutAttachEntity(0, label.carrier, label.ownerHandle));
+        into.add(new PacketPlayOutAttachEntity(0, label.carrier2, label.carrier));
+        into.add(new PacketPlayOutAttachEntity(0, label.stand, label.carrier2));
+    }
+
+    private static PacketPlayOutEntityTeleport teleport(int entityId, EntityPlayer at) {
         return new PacketPlayOutEntityTeleport(
-                sd.entityId,
-                (int) Math.floor(sd.nms.locX * 32.0D),
-                (int) Math.floor(sd.nms.locY * 32.0D),
-                (int) Math.floor(sd.nms.locZ * 32.0D),
+                entityId,
+                (int) Math.floor(at.locX * 32.0D),
+                (int) Math.floor(at.locY * 32.0D),
+                (int) Math.floor(at.locZ * 32.0D),
                 (byte) 0,
                 (byte) 0,
                 false
         );
     }
 
-    // periodic reattach (prevents occasional client detaches)
-    private void startReattachPulse() {
-        if (reattachTaskId != -1) return;
-        reattachTaskId = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (active.isEmpty()) return;
-            final double MAX_DIST_SQ = 64 * 64;
+    /** Re-sends the riding link to the screens that have the owner, and drops titles that no longer belong. */
+    private void pulse() {
+        try {
+            for (Label label : new ArrayList<>(labels.values())) {
+                Player owner = Bukkit.getPlayer(label.owner);
+                if (owner == null || !owner.isOnline() || !isInLobby(owner)
+                        || ((CraftPlayer) owner).getHandle() != label.ownerHandle) {
+                    // Gone, somewhere else, or a new entity (respawn) that the events missed
+                    if (owner != null && owner.isOnline()) rebuild(owner);
+                    else removeLabel(label.owner);
+                    continue;
+                }
 
-            for (Map.Entry<UUID, StandData> entry : active.entrySet()) {
-                Player owner = Bukkit.getPlayer(entry.getKey());
-                StandData sd = entry.getValue();
-                if (owner == null || !owner.isOnline() || sd == null) continue;
-
-                for (Player viewer : owner.getWorld().getPlayers()) {
-                    if (!viewer.isOnline() || viewer == owner) continue;
-                    if (viewer.getLocation().distanceSquared(owner.getLocation()) > MAX_DIST_SQ) continue;
-
-                    // soft re-attach is enough most of the time
-                    send(viewer, new PacketPlayOutAttachEntity(0, sd.nms, ((CraftPlayer) owner).getHandle()));
+                List<Packet<?>> packets = new ArrayList<>(3);
+                attachPackets(label, packets);
+                for (View view : views.values()) {
+                    if (view.handle == label.ownerHandle || !view.tracked.contains(label.ownerEntityId)) continue;
+                    for (Packet<?> packet : packets) view.handle.playerConnection.sendPacket(packet);
                 }
             }
-        }, 20L, 20L).getTaskId();
+        } catch (Throwable t) {
+            plugin.getLogger().warning("[Titles] " + t);
+        }
     }
 
-    // ===== helpers =====
-    private static void send(Player to, Packet<?> packet) {
-        ((CraftPlayer) to).getHandle().playerConnection.sendPacket(packet);
-    }
-    private static void setMarkerSafe(EntityArmorStand stand, boolean marker) {
+    // ===== The connection handler =====
+
+    private void attach(Player player) {
+        final View view = new View(((CraftPlayer) player).getHandle());
+        views.put(player.getUniqueId(), view);
+
         try {
-            Method m = EntityArmorStand.class.getMethod("setMarker", boolean.class);
-            m.invoke(stand, marker);
+            Channel channel = view.handle.playerConnection.networkManager.channel;
+            if (channel == null || channel.pipeline().get(HANDLER_NAME) != null) return;
+
+            channel.pipeline().addBefore("packet_handler", HANDLER_NAME, new ChannelDuplexHandler() {
+                @Override
+                public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
+                    Label spawned = null;
+                    List<Integer> goneIds = null;
+
+                    try {
+                        if (msg instanceof PacketPlayOutNamedEntitySpawn) {
+                            int id = SPAWN_ID_FIELD.getInt(msg);
+                            view.tracked.add(id);
+                            spawned = labelsByOwnerEntityId.get(id);
+                        } else if (msg instanceof PacketPlayOutEntityDestroy) {
+                            for (int id : (int[]) DESTROY_IDS_FIELD.get(msg)) {
+                                view.tracked.remove(id);
+                                Label label = labelsByOwnerEntityId.get(id);
+                                if (label != null) {
+                                    if (goneIds == null) goneIds = new ArrayList<>(6);
+                                    goneIds.add(label.carrierId);
+                                    goneIds.add(label.carrier2Id);
+                                    goneIds.add(label.standId);
+                                }
+                            }
+                        } else if (msg instanceof PacketPlayOutRespawn) {
+                            view.tracked.clear(); // The client drops every entity when it changes world
+                        }
+                    } catch (Throwable ignored) {
+                        // Better no title than a broken connection
+                    }
+
+                    super.write(ctx, msg, promise);
+
+                    // Behind the packet that caused it, on this same thread, so the order is always right
+                    try {
+                        if (spawned != null && spawned.ownerHandle != view.handle) {
+                            for (Packet<?> packet : spawnPackets(spawned)) ctx.write(packet);
+                        }
+                        if (goneIds != null) {
+                            int[] ids = new int[goneIds.size()];
+                            for (int i = 0; i < ids.length; i++) ids[i] = goneIds.get(i);
+                            ctx.write(new PacketPlayOutEntityDestroy(ids));
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
+    private void detach(Player player) {
+        try {
+            Channel channel = ((CraftPlayer) player).getHandle().playerConnection.networkManager.channel;
+            if (channel != null && channel.pipeline().get(HANDLER_NAME) != null)
+                channel.pipeline().remove(HANDLER_NAME);
         } catch (Throwable ignored) {}
     }
 }

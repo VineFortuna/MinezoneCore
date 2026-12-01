@@ -43,14 +43,14 @@ public class ElfClass extends BaseClass {
 		this.isUsed = false;
 		playerInv.setItem(0, getAttackWeapon());
 		playerInv.setItem(1, getSugarBombs());
-		player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 1, false, false));
+		player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 0, false, false));
 	}
 
 	@SuppressWarnings("unlikely-arg-type")
 	@Override
 	public void tick(int gameTicks) {
 		if (!(player.getActivePotionEffects().contains(PotionEffectType.SPEED)))
-			player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 1, false, false));
+			player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 0, false, false));
 
 		if (instance.classes.containsKey(player) && instance.classes.get(player).getType() == ClassType.Zombie
 				&& instance.classes.get(player).getLives() > 0) {
@@ -115,10 +115,10 @@ public class ElfClass extends BaseClass {
 										}
 									} else if (gamePlayer != player) {
 										EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
-												DamageCause.VOID, 5.5);
+												DamageCause.VOID, 3.0);
 										instance.getGameManager().getMain().getServer().getPluginManager()
 												.callEvent(damageEvent);
-										gamePlayer.damage(5.5, player);
+										gamePlayer.damage(3.0, player);
 										gamePlayer
 												.addPotionEffect(new PotionEffect(PotionEffectType.CONFUSION, 190, 2));
 										gamePlayer.setVelocity(new Vector(0, 0.6, 0).multiply(1.0D));
@@ -149,9 +149,7 @@ public class ElfClass extends BaseClass {
 						return;
 					}
 
-					player.setHealth(Math.min(health + 10.0, maxHealth));
-
-					player.addPotionEffect(new PotionEffect(PotionEffectType.INCREASE_DAMAGE, 110, 0));
+					player.setHealth(Math.min(health + 6.0, maxHealth));
 
 					for (Player gamePlayer : instance.players) {
 						gamePlayer.playSound(player.getLocation(), Sound.EAT, 2, 2);
