@@ -25,9 +25,12 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
+import xyz.xenondevs.particle.ParticleBuilder;
+import xyz.xenondevs.particle.ParticleEffect;
 
+import java.awt.Color;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.Iterator;
 import java.util.Random;
 
 public class FishermanClass extends BaseClass {
@@ -38,30 +41,38 @@ public class FishermanClass extends BaseClass {
     private final Ability grappleAbility = new Ability("&3&lGrappling Hook", 8, player);
     private final Ability bucketAbility = new Ability("&3&lFish Bucket", player);
     private final PotionEffect poison = new PotionEffect(PotionEffectType.POISON, 6 * 20, 0, false, true);
+    private final PotionEffect speed = new PotionEffect(PotionEffectType.SPEED, 5 * 20, 1, false, true);
     private static final int RANDOM_FISH_AMOUNT = 4;
     private static final int MINIMUM_HITS_AMOUNT = 4;
+    private static final int POISON_PARTICLE_AMOUNT = 10;
+    private static final double TACTICAL_FISH_RANGE = 2;
 
     private int hits;
-    private ArrayList<Item> puffer = new ArrayList<>();
-    
+    private final ArrayList<Item> activeExplodingFish = new ArrayList<>();
+    private final Random random = new Random();
+
     private final ItemStack flyingFish = ItemHelper.setDetails(new ItemStack(Material.RAW_FISH),
             "&a&lFlying Fish &7(Right Click)",
-            "&7Launch at enemies to fishslap them");
-    
-    private final ItemStack pufferFish = ItemHelper.setDetails(new ItemStack(Material.RAW_FISH, 1, (short) 3),
+            "&7Launch at enemies to fish slap",
+            "&7them into the air");
+
+    private final ItemStack explodingFish = ItemHelper.setDetails(new ItemStack(Material.RAW_FISH, 1, (short) 3),
             "&e&lTactical Fish &7(Right Click)",
-            "&7Explodes when approached by an enemy",
-            "&7Inflicts &2&oPoison&r &e1 &7for &e6 &7seconds",
-            "&7Detonates after &e15s");
-    
+            "&7Explodes when an enemy gets close, inflicting",
+            "&2&o" + ItemHelper.getPotionEffectName(poison.getType()) + "&r &e" + (poison.getAmplifier() + 1)
+                    + " &7for &e" + poison.getDuration() / 20 + "s",
+            "",
+            "&7Range: &a" + ItemHelper.formatDouble(TACTICAL_FISH_RANGE) + " &7blocks");
+
     private final ItemStack speedFish = ItemHelper.setDetails(new ItemStack(Material.RAW_FISH, 1, (short) 2),
             "&b&lTricky Fish &7(Right Click)",
-            "&7Swim away with &b&oSpeed&e 1 &7for &e5 &7s");
-    
-    private final ItemStack healFish = ItemHelper.setDetails(new ItemStack(Material.COOKED_FISH, 1, (short) 1),
+            "&7Swim away with &b&o" + ItemHelper.getPotionEffectName(speed.getType()) + "&r &e" + (speed.getAmplifier() + 1)
+                    + " &7for &e" + speed.getDuration() / 20 + "s");
+
+    private final ItemStack healingFish = ItemHelper.setDetails(new ItemStack(Material.COOKED_FISH, 1, (short) 1),
             "&c&lHearty Fish &7(Right Click)",
             "&7Heals &e0.5 &c❤");
-    
+
     public FishermanClass(GameInstance instance, Player player) {
         super(instance, player);
         createArmor(
@@ -81,29 +92,86 @@ public class FishermanClass extends BaseClass {
                 new ItemStack(Material.FISHING_ROD),
                 grappleAbility.getAbilityNameRightClickMessage(),
                 "",
-                "&7Hook onto a block to grapple towards it",
-                ""
+                "&7Hook onto a block to grapple towards it"
         );
         weapon.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 3);
         weapon.addUnsafeEnchantment(Enchantment.KNOCKBACK, 1);
         ItemHelper.setUnbreakable(weapon);
 
-        // Empty bucket
-        bucketItem = ItemHelper.setDetails(
-                new ItemStack(Material.BUCKET, MINIMUM_HITS_AMOUNT),
-                "&fBucket",
-                "&7Hit enemies to collect fish",
-                "&7You need &e" + MINIMUM_HITS_AMOUNT + " &7to fill your bucket"
-        );
+        // Empty bucket, its lore and amount follow the hits left
+        bucketItem = new ItemStack(Material.BUCKET);
+        updateBucketItem();
 
         // Filled bucket ability
         waterBucketItem = ItemHelper.setDetails(
                 new ItemStack(Material.WATER_BUCKET),
                 bucketAbility.getAbilityNameRightClickMessage(),
-                "&7Receive &e" + RANDOM_FISH_AMOUNT + " &7random fish"
+                "&7Receive &e" + RANDOM_FISH_AMOUNT + " &7random fish:",
+                "&7▸ &a&oFlying Fish",
+                "&7▸ &e&oTactical Fish",
+                "&7▸ &b&oTricky Fish",
+                "&7▸ &c&oHearty Fish"
         );
     }
-    
+
+    @Override
+    public void tick(int gameTicks) {
+        if (!isPlayerAlive()) return;
+        grappleAbility.updateActionBar(player, this);
+
+        if (gameTicks % 2 == 0) {
+            detonateTacticalFish();
+        }
+    }
+
+    @Override
+    public void setItems(Inventory playerInv) {
+        hits = 0;
+        updateBucketItem();
+        grappleAbility.getCooldownInstance().reset();
+        playerInv.setItem(0, weapon);
+        playerInv.setItem(1, bucketItem);
+    }
+
+    @Override
+    public void useItem(PlayerInteractEvent event) {
+        ItemStack item = event.getPlayer().getItemInHand();
+        Action action = event.getAction();
+        boolean remove = false;
+
+        if (item == null) return;
+        if (player.getGameMode() == GameMode.SPECTATOR) return;
+        if (action != Action.RIGHT_CLICK_BLOCK && action != Action.RIGHT_CLICK_AIR) return;
+
+        if (item.isSimilar(bucketItem)) bucketAbility.sendCustomMessage("&c&l(!) &rCollect " + (MINIMUM_HITS_AMOUNT - hits) + " more fish!");
+
+        if (item.isSimilar(waterBucketItem)) useFishBucket();
+
+        if (item.isSimilar(healingFish)) {
+            useHealingFish();
+            remove = true;
+        }
+
+        if (item.isSimilar(speedFish)) {
+            useSpeedFish();
+            remove = true;
+        }
+
+        if (item.isSimilar(flyingFish)) {
+            useFlyingFish();
+            remove = true;
+        }
+
+        if (item.isSimilar(explodingFish)) {
+            useExplodingFish();
+            remove = true;
+        }
+
+        if (remove) {
+            removeFish(event);
+        }
+    }
+
     @Override
     public void onFish(PlayerFishEvent event) {
         if (!grappleAbility.isReady()){
@@ -137,45 +205,7 @@ public class FishermanClass extends BaseClass {
             }
         }
     }
-    
-    @Override
-    public void tick(int gameTicks) {
-        if (!isPlayerAlive()) return;
-        grappleAbility.updateActionBar(player, this);
 
-        if (gameTicks % 10 == 0) {
-            detonateTacticalFish();
-        }
-    }
-
-    private void detonateTacticalFish() {
-        List<Item> toRemove = new ArrayList<>();
-        for (Item fish : puffer) {
-            Location loc = fish.getLocation();
-            boolean nearby = false;
-            for (Player p : instance.players) {
-                if (!checkIfDead(p, instance) &&
-                        p != player && p.getLocation().distance(loc) <= 2) {
-                    nearby = true;
-                    EntityDamageEvent damageEvent = new EntityDamageEvent(p,
-                            EntityDamageEvent.DamageCause.VOID, 5);
-                    instance.getGameManager().getMain().getServer().getPluginManager()
-                            .callEvent(damageEvent);
-                    p.damage(5, player);
-                    p.addPotionEffect(poison);
-                }
-            }
-            if (nearby) {
-                player.getWorld().playSound(loc, Sound.EXPLODE, 1, 1);
-                player.getWorld().playEffect(loc, Effect.EXPLOSION_LARGE, 1);
-                player.playSound(player.getLocation(), Sound.SUCCESSFUL_HIT, 1, 1);
-                fish.remove();
-                toRemove.add(fish);
-            }
-        }
-        puffer.removeAll(toRemove);
-    }
-    
     @Override
     public void doDamage(EntityDamageByEntityEvent event) {
         if (!isPlayerAlive()) return;
@@ -189,69 +219,49 @@ public class FishermanClass extends BaseClass {
                         && heldItem.equals(weapon);
 
         if (!isWeaponMelee) return;
-        onPlayerHit();
+        addBucketHit();
     }
 
-    private void onPlayerHit() {
-        if (hits < RANDOM_FISH_AMOUNT) {
+    @Override
+    public void onPlayerDied() {
+        removeAllTacticalFish();
+    }
+
+    private void addBucketHit() {
+        if (hits < MINIMUM_HITS_AMOUNT) {
             hits++;
-            player.getInventory().getItem(1).setAmount(RANDOM_FISH_AMOUNT - hits);
-            if (hits == RANDOM_FISH_AMOUNT) {
+            if (hits == MINIMUM_HITS_AMOUNT) {
                 bucketAbility.sendCustomMessage("&2&l(!) &rYour bucket is full of fish. Bring out the whole ocean!");
                 player.getInventory().setItem(1, waterBucketItem);
                 player.playSound(player.getLocation(), Sound.WATER, 1, 1);
+            } else {
+                updateBucketItem();
+                player.getInventory().setItem(1, bucketItem);
             }
         }
     }
-    
-    @Override
-    public void useItem(PlayerInteractEvent event) {
-        ItemStack item = event.getPlayer().getItemInHand();
-        Action action = event.getAction();
-        boolean remove = false;
 
-        if (item == null) return;
-        if (player.getGameMode() == GameMode.SPECTATOR) return;
-        if (action != Action.RIGHT_CLICK_BLOCK && action != Action.RIGHT_CLICK_AIR) return;
-
-        if (item.isSimilar(bucketItem)) bucketAbility.sendCustomMessage("&c&l(!) &rCollect " + (MINIMUM_HITS_AMOUNT - hits) + " more fish!");
-
-        if (item.isSimilar(waterBucketItem)) onFishBucket();
-
-        if (item.isSimilar(healFish)) {
-            onHealFish();
-            remove = true;
-        }
-
-        if (item.isSimilar(speedFish)) {
-            onSpeedFish();
-            remove = true;
-        }
-
-        if (item.isSimilar(flyingFish)) {
-            onFlyingFish();
-            remove = true;
-        }
-
-        if (item.isSimilar(pufferFish)) {
-            onPufferFish();
-            remove = true;
-        }
-
-        if (remove) {
-            removeFish(event);
-        }
+    private void updateBucketItem() {
+        int hitsLeft = MINIMUM_HITS_AMOUNT - hits;
+        ItemHelper.setDetails(
+                bucketItem,
+                "&c&lEmpty Bucket",
+                "&7Hit enemies to collect fish",
+                "",
+                "&7Fills up after &e" + hitsLeft + " &7" + (hitsLeft == 1 ? "hit" : "hits")
+        );
+        bucketItem.setAmount(hitsLeft);
     }
 
-    private void onFishBucket() {
+    private void useFishBucket() {
         addFish();
+        hits = 0;
+        updateBucketItem();
         player.getInventory().setItem(1, bucketItem);
         player.playSound(player.getLocation(), Sound.SPLASH2, 1, 1);
-        hits = 0;
     }
 
     private void addFish() {
-        Random random = new Random();
         for (int i = 0; i < RANDOM_FISH_AMOUNT; i++) {
             int chance = random.nextInt(4) + 1;
             if (chance == 1)
@@ -259,13 +269,13 @@ public class FishermanClass extends BaseClass {
             else if (chance == 2)
                 player.getInventory().addItem(speedFish);
             else if (chance == 3)
-                player.getInventory().addItem(pufferFish);
+                player.getInventory().addItem(explodingFish);
             else
-                player.getInventory().addItem(healFish);
+                player.getInventory().addItem(healingFish);
         }
     }
 
-    private void onHealFish() {
+    private void useHealingFish() {
         double heal = Math.min(1, player.getMaxHealth() - player.getHealth());
         if (heal > 0) {
             player.setHealth(player.getHealth() + heal);
@@ -273,11 +283,11 @@ public class FishermanClass extends BaseClass {
         } else {
             player.sendMessage(instance.getGameManager().getMain()
                     .color("&c&l(!) &rYou are already full of health!"));
-            player.getInventory().addItem(healFish);
+            player.getInventory().addItem(healingFish);
         }
     }
 
-    private void onSpeedFish() {
+    private void useSpeedFish() {
         int duration = 0;
         for (PotionEffect effect : player.getActivePotionEffects()) {
             if (effect.getType().equals(PotionEffectType.SPEED)) {
@@ -286,11 +296,11 @@ public class FishermanClass extends BaseClass {
                 break;
             }
         }
-        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 5 * 20 + duration, 0));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, speed.getDuration() + duration, speed.getAmplifier(), false, true));
         player.playSound(player.getLocation(), Sound.EAT, 1, 1);
     }
 
-    private void onFlyingFish() {
+    private void useFlyingFish() {
         if (player.getGameMode() != GameMode.SPECTATOR) {
             ItemProjectile proj = new ItemProjectile(instance, player, new ProjectileOnHit() {
                 @Override
@@ -305,9 +315,9 @@ public class FishermanClass extends BaseClass {
                             player.playSound(hit.getLocation(), Sound.SUCCESSFUL_HIT, 1, 1);
 
                             Vector v = player.getLocation().getDirection();
-                            EntityDamageEvent damageEvent = new EntityDamageEvent(hit, EntityDamageEvent.DamageCause.PROJECTILE, 4.5);
+                            EntityDamageEvent damageEvent = new EntityDamageEvent(hit, EntityDamageEvent.DamageCause.PROJECTILE, 5);
                             instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
-                            hit.damage(2, player);
+                            hit.damage(5, player);
                             v.setY(0.9);
                             hit.setVelocity(v);
 
@@ -321,40 +331,98 @@ public class FishermanClass extends BaseClass {
         }
     }
 
-    private void onPufferFish() {
+    private void useExplodingFish() {
         ItemProjectile proj = new ItemProjectile(instance, player, new ProjectileOnHit() {
             @Override
             public void onHit(Player hit) {
                 Location hitLoc = this.getBaseProj().getEntity().getLocation();
                 player.playSound(hitLoc, Sound.SUCCESSFUL_HIT, 1, 1);
-                Item fish = player.getWorld().dropItem(hitLoc, pufferFish);
+                Item fish = player.getWorld().dropItem(hitLoc, explodingFish);
                 fish.setPickupDelay(Integer.MAX_VALUE);
                 BukkitRunnable runnable = new BukkitRunnable() {
                     @Override
                     public void run() {
-                        puffer.add(fish);
+                        if (!isPlayerAlive()) {
+                            fish.remove();
+                            return;
+                        }
+                        activeExplodingFish.add(fish);
                         player.getWorld().playEffect(fish.getLocation().add(0, 0.5, 0), Effect.VILLAGER_THUNDERCLOUD, 1);
                         player.getWorld().playSound(fish.getLocation(), Sound.FIRE_IGNITE, 1, 1);
                     }
                 };
                 runnable.runTaskLater(instance.getGameManager().getMain(), 15);
-                runnable = new BukkitRunnable() {
-                    @Override
-                    public void run() {
-                        if (puffer.contains(fish)) {
-                            Location loc = fish.getLocation();
-                            player.getWorld().createExplosion(loc.getX(), loc.getY(), loc.getZ(), 2, false, false);
-                            fish.remove();
-                            puffer.remove(fish);
-                        }
-                    }
-                };
-                runnable.runTaskLater(instance.getGameManager().getMain(), 20 * 10);
             }
 
-        }, pufferFish);
+        }, explodingFish);
         instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
                 player.getLocation().getDirection().multiply(2.0D));
+    }
+
+    private void detonateTacticalFish() {
+        if (activeExplodingFish.isEmpty()) return;
+
+        Iterator<Item> it = activeExplodingFish.iterator();
+        while (it.hasNext()) {
+            Item fish = it.next();
+            if (!fish.isValid()) {
+                it.remove();
+                continue;
+            }
+
+            Location loc = fish.getLocation();
+            boolean nearby = false;
+            for (Player p : instance.players) {
+                if (p == player || p.getWorld() != loc.getWorld()) continue;
+                if (p.getLocation().distanceSquared(loc) > TACTICAL_FISH_RANGE * TACTICAL_FISH_RANGE) continue;
+                if (checkIfDead(p, instance)) continue;
+                if (instance.getGameManager().spawnProt.containsKey(p)) continue;
+                if (instance.duosMap != null && instance.team.get(p).equals(instance.team.get(player))) continue;
+
+                nearby = true;
+                EntityDamageEvent damageEvent = new EntityDamageEvent(p,
+                        EntityDamageEvent.DamageCause.ENTITY_ATTACK, 5);
+                instance.getGameManager().getMain().getServer().getPluginManager()
+                        .callEvent(damageEvent);
+                p.damage(5, player);
+                p.addPotionEffect(poison);
+                spawnPoisonParticles(p);
+            }
+            if (nearby) {
+                player.getWorld().playSound(loc, Sound.EXPLODE, 1, 1);
+                player.getWorld().playEffect(loc, Effect.EXPLOSION_LARGE, 1);
+                player.playSound(player.getLocation(), Sound.SUCCESSFUL_HIT, 1, 1);
+                fish.remove();
+                it.remove();
+            }
+        }
+    }
+
+    // A single burst when the poison is applied, same look as Spider's Venom
+    private void spawnPoisonParticles(Player poisoned) {
+        Location loc = poisoned.getLocation().add(0, 0.6, 0);
+        ParticleBuilder particleBuilder = new ParticleBuilder(ParticleEffect.REDSTONE);
+        particleBuilder.setColor(Color.GREEN);
+        particleBuilder.setOffset(0.1f, 0.1f, 0.1f);
+
+        for (int i = 0; i < POISON_PARTICLE_AMOUNT; i++) {
+            double radius = 0.3 + random.nextDouble() * 0.7;
+            double angle = random.nextDouble() * 2 * Math.PI;
+
+            float offsetX = (float) (radius * Math.cos(angle));
+            float offsetZ = (float) (radius * Math.sin(angle));
+            float offsetY = (float) (random.nextDouble() * 1.8);
+
+            particleBuilder.setLocation(loc.clone().add(offsetX, offsetY, offsetZ));
+            particleBuilder.display(instance.players);
+        }
+    }
+
+    private void removeAllTacticalFish() {
+        for (Item fish : activeExplodingFish) {
+            fish.remove();
+        }
+        activeExplodingFish.clear();
     }
 
     private void removeFish(PlayerInteractEvent event) {
@@ -365,14 +433,6 @@ public class FishermanClass extends BaseClass {
             player.getInventory().remove(player.getItemInHand());
         else
             player.getItemInHand().setAmount(amount);
-    }
-
-    @Override
-    public void setItems(Inventory playerInv) {
-        hits = 0;
-        grappleAbility.getCooldownInstance().reset();
-        playerInv.setItem(0, weapon);
-        playerInv.setItem(1, bucketItem);
     }
 
     @Override
