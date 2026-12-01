@@ -113,8 +113,8 @@ public class ScoreboardManager {
             if (data != null) {
                 java.util.List<String> lines = new java.util.ArrayList<>(java.util.Arrays.asList(
                         "",
-                        main.color("&fTokens: &a" + fmt(data.tokens)),  // ← formatted with commas
                         main.color("&fRank: &r" + rankName),
+                        main.color("&fTokens: &a" + fmt(data.tokens)),  // ← formatted with commas
                         "",
                         // shows ✧ plus the level like your existing line
                         main.color("&fLevel: &f" + data.checkPlayerLevel(player, data) + "✧" + data.level),
