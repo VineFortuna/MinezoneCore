@@ -120,6 +120,11 @@ public class ChristmasHuntManager implements Listener {
     }
 
     private void giveMysteryChests(Player p, int amount) {
+        // Present Hunt chests are COMMON chests. The old counter is only a fallback if chest storage is down
+        // (it is converted into COMMON chests on the next start).
+        if (core.getChestStorage() != null
+                && core.getChestStorage().giveChests(p, anthony.SuperCraftBrawl.mysterychest.ChestRarity.COMMON, amount))
+            return;
         PlayerData data = core.getDataManager().getPlayerData(p);
         if (data != null)
             data.mysteryChests += amount;
@@ -133,7 +138,7 @@ public class ChristmasHuntManager implements Listener {
 
         switch (foundTotal) {
             case 2:
-                p.sendMessage(core.color(PREFIX + "You were rewarded with &e2 Mystery Chests"));
+                p.sendMessage(core.color(PREFIX + "You were rewarded with &e2 Common Mystery Chests"));
                 giveMysteryChests(p, 2);
                 break;
             case 3:

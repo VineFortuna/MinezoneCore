@@ -69,6 +69,57 @@ public class ChestStorage implements Listener {
         }
 
         main.getServer().getPluginManager().registerEvents(this, main);
+        convertOldChests();
+    }
+
+    /**
+     * One-time conversion of the old PlayerData.MysteryChests counter: every old chest (online or offline
+     * players, from any source) becomes a COMMON chest, then the old counter is zeroed. Runs on every
+     * start, but after the first time nothing is left to convert. Both statements run in one transaction,
+     * so a failure can never convert chests without zeroing them (which would give them twice next start).
+     * Never throws: if it fails the old counters stay as they were and it is tried again next start.
+     */
+    private void convertOldChests() {
+        Connection c = null;
+        boolean autoCommit = true;
+        try {
+            c = connection();
+            autoCommit = c.getAutoCommit();
+            c.setAutoCommit(false);
+            int converted;
+            try (Statement st = c.createStatement()) {
+                converted = st.executeUpdate("INSERT INTO " + CHESTS_TABLE + " (uuid, tier, amount) " +
+                        "SELECT UUID, '" + ChestRarity.COMMON.name() + "', MysteryChests FROM PlayerData WHERE MysteryChests > 0 " +
+                        "ON DUPLICATE KEY UPDATE amount = amount + VALUES(amount)");
+                st.executeUpdate("UPDATE PlayerData SET MysteryChests = 0 WHERE MysteryChests > 0");
+            }
+            c.commit();
+
+            // Players already online (e.g. after /reload) still hold the old count in memory,
+            // which their next save would write back, so clear it there too.
+            if (converted > 0 && main.getDataManager() != null) {
+                for (Player online : Bukkit.getOnlinePlayers()) {
+                    anthony.SuperCraftBrawl.playerdata.PlayerData data = main.getDataManager().getPlayerData(online);
+                    if (data != null)
+                        data.mysteryChests = 0;
+                }
+            }
+            if (converted > 0)
+                main.getLogger().info("[MysteryChests] Converted the old chests of " + converted + " player(s) into COMMON chests.");
+        } catch (Throwable t) {
+            main.getLogger().severe("[MysteryChests] Could not convert the old chests, will try again next start: " + t);
+            try {
+                if (c != null)
+                    c.rollback();
+            } catch (SQLException ignored) {
+            }
+        } finally {
+            try {
+                if (c != null)
+                    c.setAutoCommit(autoCommit);
+            } catch (SQLException ignored) {
+            }
+        }
     }
 
     public boolean isEnabled() {

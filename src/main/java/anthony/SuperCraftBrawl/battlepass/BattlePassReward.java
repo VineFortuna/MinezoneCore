@@ -78,10 +78,14 @@ public class BattlePassReward {
 
 	public static BattlePassReward mysteryChests(int amount) {
 		return new BattlePassReward(Material.ENDER_CHEST, (short) 0, amount,
-				"&d" + amount + " Mystery Chest" + (amount == 1 ? "" : "s"),
+				"&f" + amount + " Common Mystery Chest" + (amount == 1 ? "" : "s"),
 				(main, player, data) -> {
-					data.mysteryChests += amount;
-					player.sendMessage(main.color("&aYou received &d" + amount + " Mystery Chest" + (amount == 1 ? "" : "s") + "&a!"));
+					// Battle Pass chests are COMMON chests. The old counter is only a fallback if chest storage is
+					// down (it is converted into COMMON chests on the next start).
+					if (main.getChestStorage() == null
+							|| !main.getChestStorage().giveChests(player, anthony.SuperCraftBrawl.mysterychest.ChestRarity.COMMON, amount))
+						data.mysteryChests += amount;
+					player.sendMessage(main.color("&aYou received &f" + amount + " Common Mystery Chest" + (amount == 1 ? "" : "s") + "&a!"));
 				});
 	}
 
