@@ -4,19 +4,26 @@ import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
+import anthony.SuperCraftBrawl.Game.projectile.ProjectileOnHit;
 import anthony.util.ChatColorHelper;
 import anthony.util.ItemHelper;
 import org.bukkit.*;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.*;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
+import xyz.xenondevs.particle.ParticleBuilder;
+import xyz.xenondevs.particle.ParticleEffect;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +40,21 @@ public class BlazeClass extends BaseClass {
 	private final Ability armyAbility = new Ability("&6&lArmy", player);
 	private static final double ARMY_ABILITY_DURATION = 25;
 	private static final int FIREBALL_AMOUNT = 10;
+	/** Rise: the blaze powders fly this many ticks after the launch, when the player is already up in the air. */
+	private static final long RISE_POWDER_DELAY_TICKS = 6;
+	/** The gap between neighbouring blaze powders of the H, in blocks. */
+	private static final double H_SPACING = 0.7;
+	private static final double RISE_POWDER_SPEED = 1.6;
+	/** A blaze powder that hasn't hit anything is gone after this many ticks. */
+	private static final int RISE_POWDER_LIFETIME_TICKS = 60;
+	private static final double RISE_POWDER_DAMAGE = 5.0;
+	private static final int RISE_POWDER_FIRE_TICKS = 100;
+	/** The H as (column, row) cells: two bars with the crossbar's middle between them. Row 1 is the top. */
+	private static final int[][] H_CELLS = {
+			{-1, 1}, {1, 1},
+			{-1, 0}, {0, 0}, {1, 0},
+			{-1, -1}, {1, -1}
+	};
 	/** The blazes of the army that is out, and the task that despawns them. */
 	private final List<Blaze> armyBlazes = new ArrayList<>();
 	private BukkitTask armyDespawnTask;
@@ -166,28 +188,96 @@ public class BlazeClass extends BaseClass {
 		}
 	}
 
+	/** The player is launched first, and the H of blaze powders flies a moment later, from up in the air. */
 	private void useRiseAbility() {
-		launchFireballs(2, 0);
-		launchFireballs(4, 10);
-        launchPlayerUp();
+		launchPlayerUp();
+		instance.trackClassTask(Bukkit.getScheduler().runTaskLater(instance.getGameManager().getMain(), () -> {
+			if (!isPlayerAlive()) return;
+			launchHPowders();
+			playBlazeEffect();
+		}, RISE_POWDER_DELAY_TICKS));
 	}
 
 	private void launchPlayerUp() {
 		player.setVelocity(new Vector(0, 1.6, 0).multiply(1.0D));
 	}
 
-	private void launchFireballs(int count, long delay) {
-		Bukkit.getScheduler().runTaskLater(instance.getGameManager().getMain(), () -> {
-			for (int i= 0; i < count; i++) {
-				launchFireball();
-				playBlazeEffect();
-			}
-		}, delay);
+	/**
+	 * Seven blaze powders in the shape of an H, in the plane across where the player is looking, all flying the way
+	 * they look at this moment. They are the game's item projectiles (the Wizard's fireballs are the same), so they hit
+	 * players and stop at blocks like every other projectile.
+	 */
+	private void launchHPowders() {
+		Location eye = player.getEyeLocation();
+		Vector forward = eye.getDirection().normalize();
+		// Across the view, level with the ground, so the H stays upright however they are looking up or down
+		double yaw = Math.toRadians(eye.getYaw());
+		Vector right = new Vector(-Math.cos(yaw), 0, -Math.sin(yaw));
+		Vector up = right.clone().crossProduct(forward).normalize();
+		Vector origin = eye.toVector().add(forward.clone().multiply(1.0));
+		Vector velocity = forward.clone().multiply(RISE_POWDER_SPEED);
+
+		for (int[] cell : H_CELLS) {
+			Vector position = origin.clone()
+					.add(right.clone().multiply(cell[0] * H_SPACING))
+					.add(up.clone().multiply(cell[1] * H_SPACING));
+			Location from = new Location(player.getWorld(), position.getX(), position.getY(), position.getZ());
+
+			ItemProjectile powder = new ItemProjectile(instance, player, new ProjectileOnHit() {
+				@SuppressWarnings("deprecation")
+				@Override
+				public void onHit(Player hit) {
+					Location hitLoc = this.getBaseProj().getEntity().getLocation();
+					if (hit != null && hit.getGameMode() != GameMode.SPECTATOR && hit != player
+							&& (instance.duosMap == null || !instance.team.get(hit).equals(instance.team.get(player)))) {
+						EntityDamageEvent damageEvent = new EntityDamageEvent(hit, DamageCause.PROJECTILE, RISE_POWDER_DAMAGE);
+						instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
+						hit.damage(RISE_POWDER_DAMAGE, player);
+						hit.setFireTicks(RISE_POWDER_FIRE_TICKS);
+					}
+					for (Player gamePlayer : instance.players) {
+						gamePlayer.playEffect(hitLoc, Effect.MOBSPAWNER_FLAMES, 1);
+					}
+				}
+			}, new ItemStack(Material.BLAZE_POWDER), RISE_POWDER_LIFETIME_TICKS);
+
+			instance.getGameManager().getProjManager().shootProjectile(powder, from, velocity.clone());
+			// Only for looks: a burning item is drawn with flames around it. It lasts as long as the powder flies
+			// (it takes a little fire damage each second, far from what an item can take)
+			if (powder.getEntity() != null) powder.getEntity().setFireTicks(RISE_POWDER_LIFETIME_TICKS + 20);
+			keepFlyingStraight(powder, velocity);
+		}
 	}
 
-	private void launchFireball() {
-		SmallFireball fireball = player.launchProjectile(SmallFireball.class);
-		fireball.setIsIncendiary(false);
+	/** The powder would fall, so its velocity is set again every tick until it hits something or its time is up. */
+	private void keepFlyingStraight(final ItemProjectile projectile, final Vector velocity) {
+		instance.trackClassTask(new BukkitRunnable() {
+			private int ticks = 0;
+
+			@Override
+			public void run() {
+				if (projectile.getEntity() == null || !projectile.getEntity().isValid() || projectile.getEntity().isDead()) {
+					cancel();
+					return;
+				}
+
+				if (++ticks > RISE_POWDER_LIFETIME_TICKS) {
+					projectile.getEntity().remove();
+					cancel();
+					return;
+				}
+
+				projectile.getEntity().setVelocity(velocity.clone());
+
+				// A trail of flames behind it
+				ParticleBuilder flame = new ParticleBuilder(ParticleEffect.FLAME);
+				flame.setLocation(projectile.getEntity().getLocation());
+				flame.setOffset(0.05f, 0.05f, 0.05f);
+				flame.setSpeed(0.01f);
+				flame.setAmount(2);
+				flame.display(instance.players);
+			}
+		}.runTaskTimer(instance.getGameManager().getMain(), 1L, 1L));
 	}
 
 	private void playBlazeEffect() {

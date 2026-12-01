@@ -9,7 +9,9 @@ import anthony.util.ItemHelper;
 import anthony.util.SoundManager;
 import net.md_5.bungee.api.ChatColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Effect;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.enchantments.Enchantment;
@@ -23,11 +25,21 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.Potion;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
 public class CreeperClass extends BaseClass {
+
+	/** Self Explode: the Creeper swells for this long (1.5 seconds), then blows up. */
+	private static final int CHARGE_TICKS = 30;
+	/** Slowness this strong means they can't walk, and this much Jump Boost (a huge one turns into none at all) can't jump. */
+	private static final int CHARGE_SLOWNESS = 6;
+	private static final int CHARGE_NO_JUMP = 128;
+	/** Back toward where they stood, as a part of the way each tick (the Shulker's levitation does the same). */
+	private static final double CHARGE_HOLD_STRENGTH = 0.5;
 
 	private ItemStack weapon;
 	private ItemStack potionItem;
@@ -37,6 +49,8 @@ public class CreeperClass extends BaseClass {
 	private final Ability potionAbility = new Ability("&a&lDamage Potion", 3, player);
 	private final Ability tntAbility = new Ability("&a&lDestructionators", 10, player);
 	private final Ability suicideAbility = new Ability("&a&lSelf Explode", 1, player);
+	/** They are swelling right now, so Self Explode can't be started a second time. */
+	private boolean charging = false;
 
 	public CreeperClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -90,8 +104,10 @@ public class CreeperClass extends BaseClass {
 		suicideItem = ItemHelper.setDetails(
 				new ItemStack(Material.STONE_BUTTON),
 				suicideAbility.getAbilityNameRightClickMessage(),
-				"&7Explode yourself, doing damage",
-				"&7to &oeveryone"
+				"",
+				"&7Charge up like a real Creeper, unable",
+				"&7to move, then explode and die,",
+				"&7doing damage to &oeveryone &7around you"
 		);
 	}
 
@@ -171,6 +187,7 @@ public class CreeperClass extends BaseClass {
 
 		if (item.equals(suicideItem)) {
 			if (instance.getGameManager().spawnProt.containsKey(player)) return;
+			if (charging) return;
 			if (!suicideAbility.isReady()) return;
 			useSuicideAbility();
 			suicideAbility.use();
@@ -183,9 +200,114 @@ public class CreeperClass extends BaseClass {
 		SoundManager.playSoundToAll(player, Sound.FUSE, 1, 1);
 	}
 
+	/**
+	 * Like a real Creeper: it stops, hisses and swells, flashing white faster and faster, and then blows up. They can't
+	 * move at all while it charges (in the air they hang there), but they can still look around. They are never teleported, which would snap their
+	 * view when they turn their head: they can't walk (Slowness) and can't jump (Jump Boost), and every tick they are
+	 * only pushed back toward where they stood, like the Shulker's levitation, so a hit can't move them either.
+	 */
 	private void useSuicideAbility() {
-		TNTPrimed tnt = player.getWorld().spawn(player.getLocation().add(0, 1, 0), TNTPrimed.class);
+		charging = true;
+		final Location anchor = player.getLocation();
+		player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, CHARGE_TICKS + 10, CHARGE_SLOWNESS, true));
+		player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, CHARGE_TICKS + 10, CHARGE_NO_JUMP, true));
+
+		instance.trackClassTask(new BukkitRunnable() {
+			private int ticks = 0;
+			private int sinceFlash = 0;
+			private boolean white = false;
+
+			@Override
+			public void run() {
+				// Gone, dead meanwhile or the game is over: nothing to explode, like a Creeper killed while it swells
+				if (!player.isOnline() || !instance.players.contains(player) || !isPlayerAlive()
+						|| instance.state == GameState.ENDED) {
+					stopCharging();
+					cancel();
+					return;
+				}
+
+				if (ticks >= CHARGE_TICKS) {
+					cancel();
+					stopCharging();
+					explodeAndDie();
+					return;
+				}
+
+				// Stopped right where they were, on the ground or in the air: the velocity is set again every tick, so
+				// they neither fall nor drift, and anything that pushes them is taken back toward the spot
+				Location now = player.getLocation();
+				player.setVelocity(new Vector(
+						(anchor.getX() - now.getX()) * CHARGE_HOLD_STRENGTH,
+						(anchor.getY() - now.getY()) * CHARGE_HOLD_STRENGTH,
+						(anchor.getZ() - now.getZ()) * CHARGE_HOLD_STRENGTH));
+
+				// The flash: white and back, quicker and quicker, like the Creeper's body swelling
+				int period = ticks < 12 ? 5 : ticks < 22 ? 3 : 2;
+				if (ticks == 0 || ++sinceFlash >= period) {
+					sinceFlash = 0;
+					white = !white;
+					if (white) showWhiteArmor();
+					else loadArmor(player);
+				}
+
+				playChargeSounds(ticks);
+				ticks++;
+			}
+		}.runTaskTimer(instance.getGameManager().getMain(), 0L, 1L));
+	}
+
+	/** Ends the charge: they can move again and the class armor is back on. */
+	private void stopCharging() {
+		charging = false;
+		player.removePotionEffect(PotionEffectType.SLOW);
+		player.removePotionEffect(PotionEffectType.JUMP);
+		// Not onto a new class they switched to, or a dead player: they get their armor when they respawn
+		if (player.isOnline() && instance.classes.get(player) == this) loadArmor(player);
+	}
+
+	/** The whole body goes white, the head too. */
+	private void showWhiteArmor() {
+		org.bukkit.inventory.EntityEquipment equipment = player.getEquipment();
+		equipment.setHelmet(new ItemStack(Material.WOOL));
+		equipment.setChestplate(ItemHelper.createColoredArmor(Material.LEATHER_CHESTPLATE, "FFFFFF"));
+		equipment.setLeggings(ItemHelper.createColoredArmor(Material.LEATHER_LEGGINGS, "FFFFFF"));
+		equipment.setBoots(ItemHelper.createColoredArmor(Material.LEATHER_BOOTS, "FFFFFF"));
+	}
+
+	/** The hiss of a Creeper about to blow, and notes that go up as it gets closer. */
+	private void playChargeSounds(int tick) {
+		Location loc = player.getLocation();
+		float progress = tick / (float) CHARGE_TICKS;
+
+		if (tick % 10 == 0) {
+			for (Player gamePlayer : instance.players)
+				gamePlayer.playSound(loc, Sound.CREEPER_HISS, 1.2f, 0.6f + progress * 0.8f);
+		}
+		if (tick % 3 == 0) {
+			for (Player gamePlayer : instance.players)
+				gamePlayer.playSound(loc, Sound.NOTE_PLING, 0.5f, 0.5f + progress * 1.5f);
+		}
+	}
+
+	/** The blast: it hurts everyone around, and the Creeper itself is always killed by it. */
+	private void explodeAndDie() {
+		Location loc = player.getLocation();
+
+		for (Player gamePlayer : instance.players) {
+			gamePlayer.playEffect(loc.clone().add(0, 1, 0), Effect.EXPLOSION_HUGE, 1);
+			gamePlayer.playSound(loc, Sound.EXPLODE, 3, 1);
+		}
+
+		// The damage to everyone else comes from a TNT that goes off right away
+		TNTPrimed tnt = player.getWorld().spawn(loc.clone().add(0, 1, 0), TNTPrimed.class);
 		tnt.setFuseTicks(0);
+
+		// Always dead, whatever the blast would have done: this is the game's own death (the one every lethal hit ends
+		// in, see GameManager#OnEntityDamage), so no armor, recent hit or protection can save them, and they never die
+		// in vanilla. The hit from long ago that would name someone else as the killer is forgotten
+		player.setLastDamageCause(null);
+		instance.PlayerDeath(player);
 	}
 
 	@Override
