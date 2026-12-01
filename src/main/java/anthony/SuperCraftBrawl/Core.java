@@ -195,8 +195,8 @@ public class Core extends JavaPlugin implements Listener {
     //FLOATING BLOCK:
     public FloatingBlockManager floating;
     public FloatingBlocks floatingBlocks;
-    public FloatingBlocks.Entry dailyRewardEntry; // kept so claimDailyReward can push instant subtitle updates
-    public final Set<UUID> dailyRewardClaimsInProgress = new HashSet<>();// kept so claimDailyReward can push instant subtitle updates
+    public FloatingBlocks.Entry dailyRewardEntry; // the REWARDS block, kept so claimDailyReward can push instant subtitle updates
+    public final Set<UUID> dailyRewardClaimsInProgress = new HashSet<>();// stops a double click from claiming the daily reward twice
 
     //ARMOR STANDS
     public ArmorStandManager armorStandManager;
@@ -2406,12 +2406,6 @@ public class Core extends JavaPlugin implements Listener {
                 }
                 // else: the game scoreboard owns nametag/class; do nothing.
             } catch (Throwable ignored) {}
-        }
-    }
-
-    public void showNPCs(Player player) {
-        for (NPC npc : npcs) {
-            npc.showTo(player);
         }
     }
 

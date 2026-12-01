@@ -1,8 +1,8 @@
 package anthony.SuperCraftBrawl.floatingblock;
 
 import anthony.SuperCraftBrawl.Core;
+import anthony.SuperCraftBrawl.gui.ClassesGUI;
 import anthony.SuperCraftBrawl.gui.RewardsGUI;
-import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.util.ItemHelper;
 import org.bukkit.*;
 import org.bukkit.entity.ArmorStand;
@@ -84,9 +84,12 @@ public final class FloatingBlockManager {
                 return;
             }
 
-            Location dailyRewardLoc = new Location(w, 192.5, 108.2, 632.5);
+            // The daily reward is an NPC now (see NPCManager), but the Rewards menu also holds the monthly supporter
+            // reward, so the REWARDS block stays where the Daily Reward block was. SCB CLASSES stands at the old Store
+            // spot (that block is part of SOCIALS & STORE now, so the spot was empty).
+            Location rewardsLoc     = new Location(w, 192.5, 108.2, 632.5);
+            Location scbClassesLoc  = new Location(w, 192.5, 108.2, 626.5);
             Location socialsLoc     = new Location(w, 186.5, 108.2, 626.5);
-            Location storeLoc       = new Location(w, 192.5, 108.2, 626.5);
             Location classesLoc     = new Location(w, 186.5, 108.2, 632.5);
 
             /*
@@ -94,22 +97,34 @@ public final class FloatingBlockManager {
              *
              * /save-all saves the armor stands to the world.
              * On restart, Bukkit metadata is gone, so old title/subtitle stands
-             * like "Click to Claim!" and "Next Reward..." can stay behind.
+             * like the old Daily Reward block's "Click to Claim!" and "Next Reward..." can stay behind.
              *
              * This removes old saved floating-block armor stands around these locations
              * before spawning the fresh plugin-controlled ones.
              */
-            cleanupSavedFloatingBlockStands(w, dailyRewardLoc, socialsLoc, storeLoc, classesLoc);
+            cleanupSavedFloatingBlockStands(w, rewardsLoc, scbClassesLoc, socialsLoc, classesLoc);
 
             // 1) REWARDS — opens the Rewards menu (daily reward + the monthly supporter reward).
             // The subtitle is per-player via NMS metadata packets: how many rewards they can claim right now.
             this.core.dailyRewardEntry = this.core.floatingBlocks.add(
-                    dailyRewardLoc,
+                    rewardsLoc,
                     new ItemStack(Material.CHEST, 1, (short) 0),
                     "&e&lREWARDS",
                     (player) -> "&a" + this.core.getDailyRewards().claimableCount(player) + " &rto claim!",
                     (player) -> {
                         new RewardsGUI(this.core).inv.open(player);
+                    }
+            );
+
+            // 1) SCB CLASSES, opens the Class Selector (the same menu as the Classes item and /classes). The Daily
+            // Reward is an NPC now (see NPCManager), this block took its spot.
+            this.core.floatingBlocks.add(
+                    scbClassesLoc,
+                    new ItemStack(Material.ENCHANTMENT_TABLE, 1, (short) 0),
+                    "&6&lSCB CLASSES",
+                    "&eClick to view!",
+                    (player) -> {
+                        new ClassesGUI(this.core).inv.open(player);
                     }
             );
 
@@ -125,22 +140,6 @@ public final class FloatingBlockManager {
                         player.performCommand("socials");
                     }
             );
-
-            // SCB CLASSES - was swapped out for a PRESENT HUNT block during the holiday season, and that block is gone (the
-            // Present Hunt is opened through the Mr. Grinch NPC now, see NPCManager). This one is still off, and its
-            // old spot (classesLoc) is the SOCIALS & STORE block now, so it needs a spot of its own if it comes back.
-            // Left in place (not deleted) so it's easy to bring back.
-            /*
-            this.core.floatingBlocks.add(
-                    classesLoc,
-                    new ItemStack(Material.ENCHANTMENT_TABLE, 1, (short) 0),
-                    "&6&lSCB CLASSES",
-                    "&aRight Click",
-                    (player) -> {
-                        player.performCommand("classes");
-                    }
-            );
-            */
 
             this.core.floatingBlocks.spawnAll();
         }, 40L);

@@ -48,11 +48,27 @@ public class DailyRewards {
     }
 
     /**
-     * Called when a player clicks the Daily Reward in the Rewards menu.
+     * The second line of the Daily Reward NPC for this player: Click to Claim! or how long until the next reward.
+     */
+    public String getSubtitle(Player player) {
+        PlayerData data = this.core.getDataManager().getPlayerData(player);
+        if (data == null || isDailyClaimable(data)) return "&aClick to Claim!";
+
+        return "&rNext Reward: &a" + this.core.formatCooldown(dailyCooldownLeft(data));
+    }
+
+    /** Claims the daily reward for a click in the Rewards menu (the effect plays at the REWARDS block). */
+    public void claimDailyReward(Player player) {
+        claimDailyReward(player, false);
+    }
+
+    /**
+     * Called when a player clicks the Daily Reward NPC (fromNpc, the villager answers and the effect plays at the NPC)
+     * or in the Rewards menu.
      * Checks the 24-hour cooldown and either gives the reward or tells
      * the player how long they have to wait.
      */
-    public void claimDailyReward(Player player) {
+    public void claimDailyReward(Player player, boolean fromNpc) {
         PlayerData data = this.core.getDataManager().getPlayerData(player);
         if (data == null) return;
 
@@ -70,7 +86,8 @@ public class DailyRewards {
                 long remaining = dailyCooldownLeft(data);
                 player.sendMessage(this.core.color("&c&l(!) &rYou already claimed your daily reward!"));
                 player.sendMessage(this.core.color("&rNext reward available in: &a" + this.core.formatCooldown(remaining)));
-                player.playSound(player.getLocation(), org.bukkit.Sound.NOTE_BASS, 1f, 0.5f);
+                // The villager says no: a haggle sound from the NPC
+                if (fromNpc && this.core.getNPCManager() != null) this.core.getNPCManager().playDailyRewardSound(player, false);
                 return;
             }
 
@@ -82,9 +99,14 @@ public class DailyRewards {
             // Lock the cooldown immediately so spam-clicking cannot claim again
             data.lastDailyReward = now;
 
-            // Update the Rewards block immediately for this player and play the animation
-            // ONLY when the reward is actually claimed
-            refreshRewardsBlock(player, true);
+            // Update the Rewards block and the Daily Reward NPC immediately for this player, and play the animation
+            // (at the NPC if they clicked it, at the block if they used the Rewards menu). Only when the reward is
+            // actually claimed
+            refreshRewardsBlock(player, !fromNpc);
+            if (this.core.getNPCManager() != null) {
+                this.core.getNPCManager().refreshDailyReward(player);
+                if (fromNpc) this.core.getNPCManager().playDailyRewardEffect();
+            }
 
             // Give the reward here
             player.sendMessage(this.core.color("&8&m------------------------------"));
@@ -99,6 +121,8 @@ public class DailyRewards {
             player.sendMessage(this.core.color("&rCome back tomorrow for more!"));
             player.sendMessage(this.core.color("&8&m------------------------------"));
             player.playSound(player.getLocation(), org.bukkit.Sound.LEVEL_UP, 1f, 1f);
+            // And the villager says yes: from the NPC
+            if (fromNpc && this.core.getNPCManager() != null) this.core.getNPCManager().playDailyRewardSound(player, true);
             this.core.battlePassQuest(player, anthony.SuperCraftBrawl.battlepass.BattlePassQuest.DAILY_REWARD, 1);
 
             data.tokens += tokens;

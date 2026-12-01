@@ -18,6 +18,7 @@ import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -39,15 +40,18 @@ public class NPCManager implements Listener {
 	private NPCLib npcLib;
 
 	// NPCS HERE:
-    private net.jitse.npclib.api.NPC fishing, scbClassic, flagwars, socialMedia, parkour, customGames, survey, grinch, santa;
-	private List<String> surveyFrameGreen, surveyFrameWhite, flagWarsFrameWhite, flagWarsFrameYellow;
+    private net.jitse.npclib.api.NPC fishing, scbClassic, flagwars, socialMedia, parkour, customGames, dailyReward, grinch, santa;
+	private List<String> flagWarsFrameWhite, flagWarsFrameYellow;
 	private BukkitTask animationTask, santaAnimationTask;
+	/** The two lines of text above the Daily Reward NPC, different for every player. */
+	private DailyRewardHologram dailyRewardText;
 	private List<String> santaFrameRed, santaFrameWhite;
 	/** When each player last clicked Santa, so a click the client sends twice runs /store once. Cleared on quit. */
 	private final Map<UUID, Long> santaClicks = new HashMap<UUID, Long>();
+	/** Same for the Daily Reward NPC, so a double click doesn't tell the player twice that it was claimed. Cleared on quit. */
+	private final Map<UUID, Long> dailyRewardClicks = new HashMap<UUID, Long>();
 
 	private static final String STORE_URL = "https://minezone.tebex.io";
-	private static final String SURVEY_URL ="https://docs.google.com/forms/d/e/1FAIpQLSfPqu6WDrVQW59YjzzVT0O5ZWa-8cHibHt3w7MBlHjInpOWyA/viewform?usp=dialog";
 
     public NPCManager(Core main) {
 		this.main = main;
@@ -63,9 +67,6 @@ public class NPCManager implements Listener {
 		Skin fishermanSkin = new Skin(
 				"ewogICJ0aW1lc3RhbXAiIDogMTYxNDE3ODA2NzIzNywKICAicHJvZmlsZUlkIiA6ICJmZDYwZjM2ZjU4NjE0ZjEyYjNjZDQ3YzJkODU1Mjk5YSIsCiAgInByb2ZpbGVOYW1lIiA6ICJSZWFkIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlL2I2MTY0YTNjM2JlYjFiYzAzMTAwMzBmMjgxNTU4OTE5ODEzZjBhMTVjMmQ3Y2I3NzIyNGMxZDk0ZmZmMjE0NDQiCiAgICB9CiAgfQp9",
 				"GsrpTxzgihotEuasiq0cefZtiIzhyASNyAcXiHfFI+HqsC8aAZP/P6HYRa7zC3iQqMvDaVMZYFnmBui3B4KC49STqXy7UheGPT5xylV3dfjurinwpOUYJMNRcJYW9pLb98jVZ+bQW9LKHUdRbxgkGJxpJQQ+LQlROfpZ9DaM/fdVjImiMSUyUeCF5WyMxadRrEWeo+a1Cn25IrNWo+KWQy7OWLJONeZcuboZGqobuckZKfIRvW1Vtt2v45PXRI5ec/6YO6kr+yGVS51xlAZOzxjaaGACA+/5gHLeEu0Oka/hdGY0HdukqKcg3TXf1cZZ7qB/VCpnAuWOguTfXU09gh2BGRvOizsQpL5tRpg4lA/l5Q70t2jtj+79M2yRYC7LQs/SrUUIX6VJ3w8ylKKqTjLE+PVCmgwgW1bYX3tpt9xEhRJ5kPv47iX0DkVcGxE2QW3xd8gyJfE5BzeKhcXjEV+GJNa2NOiHnVIKJPuj+trJnOiKDainhcR00+Ncna5I9TomGm2r0TGUrO/bPqW7b2yvpBNUnAweUYjU/eG2E9uY5IzVPwO9M+PqulqD5Reqq3MW32WAcmLkO417Tn48tZnAmYjVoM5zb16ZN/J9LQgHMf9L0/ZgguBgKOx0UQeedJjwgkA9BZdL6LuTiLwfcEt2ZxSwvvAXfBWVmrSlVns=");
-		Skin angelinoSkin = new Skin(
-				"ewogICJ0aW1lc3RhbXAiIDogMTc5NTM4OTExMzYyOCwKICAicHJvZmlsZUlkIiA6ICI3OTUyYWI4MTM5NTE0MDViODdlYjAyMmMzYzZiYzkyNyIsCiAgInByb2ZpbGVOYW1lIiA6ICJBbmdlbGlubzExIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzNjZDhmMDI1MDE3ODVkMTZiMDkzZjRkNjU5Njk4YTc5ZmNkNTBhMDA5NGY1MzM0OWQ0OGQ2NjMyZmM2ZTEzMmQiCiAgICB9CiAgfQp9",
-				"NUFSw3okBHfms33ztfGV2WK2QYjNuZBOWxAYvAeoXQDBPT8bqycyn/fIyOUFnqOyh1ph63gzNnAfD4AmA+KDKbDaXiIkVGNvfTHiAuoe8pnWs7oY2+o09S/On0GsOj/DvppPX9oWNcggqGN6N5nW21BKN6WPsb/g8KE1kWoi/gfLLFcZEp5EJa8vUq2/6c+emefFvMQPr1PnqtJTZN1qCpqhjtr98oOM26TE5TLIUE657mWoLbK/UjXdbdIm6cnxcdulZJVIlWyM18v6Ade4f1KsOoFZ0EIyxtvYU9RZFQYK+/IydnANPbFIrvf1PvXAB4vTMho8102xAGHZezPxBeV80TkrertZ9IFE3XkV5qIJTVfTczeiM1gn5Z4cTx+agFEhvOhjTeIaiixKqei6Z719lTMgESMI7ZxMq/byTtrNP/759MqrLW6OOsa9PSUGoFSXx1tBn1wRLohSZyciAbQqlMNR7pRjUEeFt5Y7jsS4wnNS0QsBQyVjUNiwyY/ZR9u8ca+7fZ+w/hQXqhP46YoKm+/VrltDoufy2T02O7JwXB2g1CpZsv7dbcXRysB7xZD3mcaHoZdUVL7JUlaTfR13mJubZt5bbPblHGojVX4TodzROvAZ5ekwJ4/EN8rqkoTf4pjAH2HTdsO6Fq0vWFtHAti5fl7TUuwHJGrFmGc=");
 		Skin drewpSkin = new Skin(
 				"ewogICJ0aW1lc3RhbXAiIDogMTc5NTM4ODQ0NTgxNSwKICAicHJvZmlsZUlkIiA6ICIyMzYwZTc3MzU0Y2U0MjZmYmQ2OTc4Njg1ZDdhYmJkYSIsCiAgInByb2ZpbGVOYW1lIiA6ICJkcmV3cCIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9kODEwM2JlNWJmZGU2ODNjMTU5YzM3MzkzMWU4N2VkOTViM2Y3ZThiMDg2NDVmMWUzZTg1ZWM3NGZhOWI1NDciLAogICAgICAibWV0YWRhdGEiIDogewogICAgICAgICJtb2RlbCIgOiAic2xpbSIKICAgICAgfQogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS83YzQxOGRmYmQzNzQxMmE1NWU5ZjE0MjVjOTgwN2E1OTFhZDEwY2Y3MWIxZWRiNTc2YTU4N2JlOTExNGMyNzdmIgogICAgfQogIH0KfQ==",
 				"NnC5yUHd5BlzC3JkqCKBJ2tOvCiG9zaEUgrHvFXjTnSrg5EecK/kztXXtqEuh/LUOcc2hGdzADFJ95H4e4mWwgSmoM7RXTfsQiyEvvvErWwkzvxM++M6Ehmq+0MIJ9AWo3ZVjEAcpkZxs8Qhz/dFX5uKxn9pZzCkdeDg7F0uZnRp0PgLXqwToej9CoW2ZlXYAcQmN4eAp9J4DzLrOZszKUDiYDYAgo9bPGCW8Jv3L4vKLaBcTp67r7barVCRSEFq+bqOIgB2lz8dUNa95mDAgRYQBEAKMeosUBfLPDepFEGAD1dsHMqgTG4JgTvlRMXMyMWzziGTW4uNwLocEJS9JmQCBX2Dtw6Rrtcc9BqMFhij29XCGhuI9PBEOjVyxpS2yJHvN0dmKa7JtPnBxXnUhJcG+YUWdeuC9WcdrxNyzSJdhVVOyr7ilXDi3riQOrJQX3Hh6f8RY1a0xOZ67LdfHMGayvA4didT5Lc5ziRYxlfXAk0z5C9JuknhOICrmuN/CsqpID+qrxGag4o+/OC6E44qyF6vFa0Z4JYI/VtKdsr6fmnZC0nTurnXnsnfF4F8yX3bgbdqLJkjVfE3+UBHluRDk/Y+GW9U1CurlXav7XQXmY+O6up9FjEn9ZpAM6iRxMJpIgkArV5olHYTbsBEi4u3Wt3HYj3w0yvozL33WNw=");
@@ -114,15 +115,18 @@ public class NPCManager implements Listener {
 		fishing.setItem(NPCSlot.MAINHAND, ItemHelper.create(Material.FISHING_ROD));
 		fishing.create();
 
-		// Two shared immutable frames, the reward line flips between green and white
-		surveyFrameGreen = Arrays.asList(main.color("&6&lSERVER SURVEY"), main.color("&a300 Token Reward!"),
-				main.color("&eClick to view!"));
-		surveyFrameWhite = Arrays.asList(main.color("&6&lSERVER SURVEY"), main.color("&f300 Token Reward!"),
-				main.color("&eClick to view!"));
-		survey = npcLib.createNPC(surveyFrameGreen);
-		survey.setLocation(new Location(main.getLobbyWorld(), 184.5, 108, 640.5, -155.3f, -0.2f));
-		survey.setSkin(angelinoSkin);
-		survey.create();
+		// The Daily Reward NPC, where the Server Survey NPC stood. It does what the Daily Reward floating block did: the
+		// click claims the reward, and the second line is different for every player (Click to Claim! or the time left),
+		// see DailyRewardHologram. The skin is the villager in a Santa suit, NameMC skin 574957b8a6ddb373 (classic arms),
+		// signed by Mojang through MineSkin.
+		Skin librarianSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc5NDE0OTg4MjQ2NSwKICAicHJvZmlsZUlkIiA6ICJlYzdkYzZmZTVkM2M0ZWNiYjJiYzEwM2E3NmQ4NmE5NCIsCiAgInByb2ZpbGVOYW1lIiA6ICJQYXBlck1hY2hpbmU5MSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8xNWYxNzI3MjE3OWE2ZWFjYmVhNjRiZmI0MWQ0NmRjNzIxY2RiN2I0ZTNiM2U4MDYwNjFiNDhkNTNhZmM4MTUzIgogICAgfQogIH0KfQ==",
+				"pEOKYGjVN3ltD3HUjWBVH2Nbs+nEPj9jtHuJQI+Qsx9z9dztEyj4AhAp/XQgA1YQ5z6NMvo9/VnuA9uWk5aLLDteAVmb9b9lYiKVAmfRAHkm3vK2tvUTrO1PeX1sU9YC8ueqzdw4AjWu6nU8u0i0D61Uckvd6iPXu24oHxX8Kz4BVgABr+y0NhYFYezJj6CBg1kDvBEub1vu7JP+pKwn+m20CWu7CDyzXSNaRc6KcHlym9lQ6Ugy6GWsySGruG3ZCSyZ950ZKPbJFjTP6D6Ewf7lZYj+JGmU3pFxZ6LNMoVAnqcYagnnvLDFKYWKFflGj3m/x+Dp5KfXjBMYX1h1RZwPvmwlZPA4ONXrimhsUiau99WX3sjzwCOKZ6b+qnK9hqAq9FLFPpQVuevM15AxAs0bLePKi2GkwUuMMqBkY3KbRtUEG74x5Q8qJVodOEljfNsb1AsTCBPu6EB0/rDo+14cOQG8FMaJ5vpnc50/QRvLptRJbC2WYB0a/aFcbzDLkJxgXF+oBRrX1458gDsUmhZBfVaHiTWhwBsMyRsgHx0CI3FEUnBVBYss8z0OQTmccNexMLKbqk1gztjsfzXvUTt3Ff1ZzbhNNqWR/Y13znW7bDugvgiSbx8KqgCDvckAdkG5VmBm3W1+ngKiM6vEbIpUPTsJ54bU7jVC+GnkXSM=");
+		dailyReward = npcLib.createNPC(new java.util.ArrayList<String>()); // no text of its own, see DailyRewardHologram
+		dailyReward.setLocation(new Location(main.getLobbyWorld(), 184.5, 108, 640.5, -155.3f, -0.2f));
+		dailyReward.setSkin(librarianSkin);
+		dailyReward.create();
+		dailyRewardText = new DailyRewardHologram(main, dailyReward.getLocation());
 
 		// Mr. Grinch, who the Present Hunt is opened through. The skin is "Grinch" from NameMC (slim arms), signed by
 		// Mojang through MineSkin since the client only accepts a skin that is
@@ -152,8 +156,7 @@ public class NPCManager implements Listener {
 	}
 
 	/**
-	 * Every 0.5 seconds the survey reward line and the Flag Wars NEW! tag swap color, both on one task so they stay
-	 * in step. Cancelled in {@link #shutdown()}.
+	 * Every 0.5 seconds the Flag Wars NEW! tag swaps color. Cancelled in {@link #shutdown()}.
 	 */
 	private void animateNpcs() {
 		animationTask = new BukkitRunnable() {
@@ -162,7 +165,6 @@ public class NPCManager implements Listener {
 			@Override
 			public void run() {
 				flipped = !flipped;
-				survey.setText(flipped ? surveyFrameWhite : surveyFrameGreen);
 				flagwars.setText(flipped ? flagWarsFrameYellow : flagWarsFrameWhite);
 			}
 		}.runTaskTimer(main, 10L, 10L);
@@ -272,14 +274,12 @@ public class NPCManager implements Listener {
 		} else if (e.getNPC() == parkour) {
             SoundManager.playClickSound(player);
             mainParkour(player);
-		} else if (e.getNPC() == survey) {
-			TextComponent message = new TextComponent(main.color("&5&l(!) "));
-			TextComponent link = new TextComponent(main.color("&e&l&nCLICK HERE"));
-			link.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, SURVEY_URL));
-			message.addExtra(link);
-			message.addExtra(new TextComponent(main.color("&f to fill out our &o5min&f survey and claim your &a300 Tokens&f, "
-					+ "and your chance to win 1 month of &6&lLEGENDARY&r&f rank! Survey ends &7&nNovember 30th")));
-			player.spigot().sendMessage(message);
+		} else if (e.getNPC() == dailyReward) {
+			long now = System.currentTimeMillis();
+			Long last = dailyRewardClicks.get(player.getUniqueId());
+			if (last != null && now - last < 600L) return;
+			dailyRewardClicks.put(player.getUniqueId(), now);
+			main.getDailyRewards().claimDailyReward(player, true);
 		} else if (e.getNPC() == grinch) {
 			anthony.SuperCraftBrawl.christmas.ChristmasHuntManager hunt = main.getChristmasManager();
 			if (hunt != null) hunt.talkToGrinch(player, grinch.getLocation());
@@ -300,7 +300,7 @@ public class NPCManager implements Listener {
 
 	/**
 	 * Santa's click: sends the player a chat link to the store. A server cannot open a browser by itself, so the
-	 * player clicks the link in chat (the same way the survey NPC works). A double click counts once.
+	 * player clicks the link in chat (the same way the Santa NPC always did). A double click counts once.
 	 */
 	private void openStore(final Player player) {
 		long now = System.currentTimeMillis();
@@ -319,6 +319,29 @@ public class NPCManager implements Listener {
 	@EventHandler
 	public void onQuit(PlayerQuitEvent e) {
 		santaClicks.remove(e.getPlayer().getUniqueId());
+		dailyRewardClicks.remove(e.getPlayer().getUniqueId());
+	}
+
+	// ---------------------------------------------------------------- Daily Reward NPC
+
+	/** The reward was just claimed (or the player must see their own line again): this player's second line is checked now. */
+	public void refreshDailyReward(Player player) {
+		if (dailyRewardText != null && player != null && player.isOnline()) dailyRewardText.refresh(player);
+	}
+
+	/**
+	 * The villager's answer, played to the player from the NPC's spot: yes when the reward was just claimed, a haggle
+	 * when it was claimed already and they have to wait.
+	 */
+	public void playDailyRewardSound(Player player, boolean claimed) {
+		if (dailyReward == null || player == null) return;
+		player.playSound(dailyReward.getLocation(), claimed ? Sound.VILLAGER_YES : Sound.VILLAGER_HAGGLE, 1f, 1f);
+	}
+
+	/** The reward was just claimed: the same fire ring and emerald burst the floating chest had, at the NPC. */
+	public void playDailyRewardEffect() {
+		if (dailyReward == null || main.floatingBlocks == null) return;
+		main.floatingBlocks.playDailyRewardClaimAnimation(dailyReward.getLocation().clone().add(0, 1.0, 0));
 	}
 
     private void mainParkour(Player player) {
@@ -338,7 +361,7 @@ public class NPCManager implements Listener {
 			Bukkit.getScheduler().runTask(main, () -> flagwars.show(e.getPlayer()));
 			Bukkit.getScheduler().runTask(main, () -> parkour.show(e.getPlayer()));
 			Bukkit.getScheduler().runTask(main, () -> customGames.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> survey.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> dailyReward.show(e.getPlayer()));
 			Bukkit.getScheduler().runTask(main, () -> grinch.show(e.getPlayer()));
 			Bukkit.getScheduler().runTask(main, () -> santa.show(e.getPlayer()));
 		}, 20L);
@@ -358,9 +381,14 @@ public class NPCManager implements Listener {
             santaAnimationTask.cancel();
             santaAnimationTask = null;
         }
+        if (dailyRewardText != null) {
+            dailyRewardText.shutdown();
+            dailyRewardText = null;
+        }
         santaClicks.clear();
+        dailyRewardClicks.clear();
 
-        net.jitse.npclib.api.NPC[] all = { fishing, scbClassic, flagwars, socialMedia, parkour, customGames, survey, grinch, santa };
+        net.jitse.npclib.api.NPC[] all = { fishing, scbClassic, flagwars, socialMedia, parkour, customGames, dailyReward, grinch, santa };
 
         for (net.jitse.npclib.api.NPC npc : all) {
             if (npc == null) continue;

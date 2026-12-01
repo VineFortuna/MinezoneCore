@@ -33,7 +33,9 @@ public class LobbyItems {
         player.getInventory().setItem(0,
                 ItemHelper.setDetails(new ItemStack(Material.COMPASS), "&eGame Selector &7(Right Click)"));
 
-        player.getInventory().setItem(3, getLobbyClassesItem());
+        // The Classes item is off for now, the SCB CLASSES floating block in the lobby opens the Class Selector instead.
+        // Put the line back to bring the item back (slot 3).
+        // player.getInventory().setItem(3, getLobbyClassesItem());
         player.getInventory().setItem(4,
                 ItemHelper.setDetails(new ItemStack(Material.CHEST), "&eCosmetics &7(Right Click)"));
         player.getInventory().setItem(7, getBattlePassItem());
