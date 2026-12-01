@@ -14,8 +14,11 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -227,5 +230,18 @@ public class BedrockClass extends BaseClass {
 	@Override
 	public ItemStack getAttackWeapon() {
 		return weapon;
+	}
+
+	@EventHandler
+	public void onEntityDamage(EntityDamageByEntityEvent event) {
+		Entity damager = event.getDamager();
+
+		if (!(damager instanceof Player))
+			return;
+
+		if (!bedrockInvincibility)
+			return;
+
+		event.setCancelled(true);
 	}
 }
