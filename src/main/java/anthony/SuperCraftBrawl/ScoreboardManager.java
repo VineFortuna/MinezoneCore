@@ -47,7 +47,7 @@ public class ScoreboardManager {
         int intoTier = maxed ? perTier : progress.xp - tier * perTier;
 
         lines.add("");
-        lines.add(main.color("&fBattle Pass: &6✦" + tier));
+        lines.add(main.color("&fBattle Pass: &6" + tier + "✦"));
         lines.add(Bars.dotsBar(intoTier, perTier, 10, ChatColor.GOLD, ChatColor.GRAY, '■', '■', true, true));
     }
 
@@ -117,7 +117,7 @@ public class ScoreboardManager {
                         main.color("&fTokens: &a" + fmt(data.tokens)),  // ← formatted with commas
                         "",
                         // shows ✧ plus the level like your existing line
-                        main.color("&fLevel: &f" + data.checkPlayerLevel(player, data) + "✧" + data.level),
+                        main.color("&fLevel: &f" + data.checkPlayerLevel(player, data) + data.level + "✧"),
                         expBar
                 ));
                 addBattlePassLines(player, lines);
