@@ -133,7 +133,7 @@ public class NPCManager implements Listener {
 		Skin grinchSkin = new Skin(
 				"ewogICJ0aW1lc3RhbXAiIDogMTc2NTIzNjUxNjIzMywKICAicHJvZmlsZUlkIiA6ICI5NjFlZjYzYTE0ZDQ0ZjdhODM1ZGFiMTRlMmFmNmUwOSIsCiAgInByb2ZpbGVOYW1lIiA6ICJ1UGlwZSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS82Y2ExYTM2NmEyZmU3ZDAzM2UxZGRjMmIyNmY5ZWJiYmY5NmFkNWZmODM0ZThmM2RiZTA2YjQ3ZTM4YzdiMjJiIiwKICAgICAgIm1ldGFkYXRhIiA6IHsKICAgICAgICAibW9kZWwiIDogInNsaW0iCiAgICAgIH0KICAgIH0KICB9Cn0=",
 				"ukY+wecA9unbYrB4fT1MhAT2euPtoBgOj2AljKoVi3l0ox3sXYHYCPI0qNPks3++9EbpciQr9HS7rXIPCUvCi3RIpWideOd0zpTgvrxVkL/R9beEM12YWyXhknD++2DVJ1G4Hz8YweTYvGjiTA5E43zKNEBWlPqDfKCZLmuP7XVv522ewsIaGUmdBrbKSeSGZEz8nldOFLvfT7Bq0MphWE5DK6L/1BFyEOR479svKcmB49rjVh2SQ08nIP1FvU0LkmZBGY9xScSuJ9vlZ309XmAUv2n2MOubDcOZVv4mif2KNfkrOhm18itGfecAg9anFaUtJ2YN3t3EVbzxo0Ruxlg1+IGM4UyqGH4ZeYTZsUpIzC50Zcp9FYWXzfWyRoOob6QNqev5Unhe4A9Scb/goWXX77wL9Nn67QG6vJ0KxQT0VA0eF+qEbIT//y1m7SyEJYoW75T4EqvNGy7HhnsMGrBGIEqQ60eQloD/YrvS1/oi/eb60ihd1ygXSH885uZkZPTWC1k9nvWJif2RzLk8ydS7akSBpsQUd9LsK9kzXKpGbu1815+C6A/e1Qpry8HlyFfpJWP5+zX7Igj12u4nuRDB1WH71cDysBVFU9sDaTBkpXYC1KMaM+Eqs182JNlvVPHg0bBcthuFvbqyK0+LiGac0zElWWBq7nUcX5W18zA=");
-		grinch = npcLib.createNPC(Arrays.asList(main.color("&2&lMR. GRINCH"), main.color("&eClick me!")));
+		grinch = npcLib.createNPC(Arrays.asList(main.color("&2&lMR. GRINCH"), main.color("&eHey, you! Click me!")));
 		grinch.setLocation(new Location(main.getLobbyWorld(), 194.5, 108, 639.5, 152.8f, 0f));
 		grinch.setSkin(grinchSkin);
 		grinch.create();

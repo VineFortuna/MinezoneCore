@@ -26,21 +26,18 @@ public class LobbyItems {
     * when in lobby
      */
     public void mainLobbyItems(Player player) {
-        if (core.getCommands() != null) {
-            player.getInventory().setItem(1,
-                    ItemHelper.setDetails(new ItemStack(Material.EYE_OF_ENDER), "&eActive Games &7(Right Click)"));
-        }
+        // Slots 1 to 9 are indexes 0 to 8: Game Selector, Extras, My Profile, (4 free), Cosmetics, the fishing rod or
+        // gadget, (7 and 8 free), Battle Pass
         player.getInventory().setItem(0,
                 ItemHelper.setDetails(new ItemStack(Material.COMPASS), "&eGame Selector &7(Right Click)"));
-
-        // The Classes item is off for now, the SCB CLASSES floating block in the lobby opens the Class Selector instead.
-        // Put the line back to bring the item back (slot 3).
-        // player.getInventory().setItem(3, getLobbyClassesItem());
+        // Extras holds the Active Games and the SCB Classes (the Classes item and the Active Games item are not in the
+        // hotbar anymore, see ExtrasGUI)
+        player.getInventory().setItem(1, getExtrasItem());
+        ItemStack stats = ItemHelper.createSkullHeadPlayer(1, player.getName());
+        player.getInventory().setItem(2, ItemHelper.setDetails(stats, "&eMy Profile &7(Right Click)"));
         player.getInventory().setItem(4,
                 ItemHelper.setDetails(new ItemStack(Material.CHEST), "&eCosmetics &7(Right Click)"));
-        player.getInventory().setItem(7, getBattlePassItem());
-        ItemStack stats = ItemHelper.createSkullHeadPlayer(1, player.getName());
-        player.getInventory().setItem(8, ItemHelper.setDetails(stats, "&eMy Profile &7(Right Click)"));
+        player.getInventory().setItem(8, getBattlePassItem());
 
         CosmeticManager cosmeticManager = core.getCosmeticManager();
         Cosmetic equippedGadget = cosmeticManager == null ? null : cosmeticManager.getEquipped(player, CosmeticCategory.GADGET);
@@ -53,7 +50,8 @@ public class LobbyItems {
         if (core.tournament) {
             ItemStack tournament = ItemHelper.createSkullTexture(
                     "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZTM0YTU5MmE3OTM5N2E4ZGYzOTk3YzQzMDkxNjk0ZmMyZmI3NmM4ODNhNzZjY2U4OWYwMjI3ZTVjOWYxZGZlIn19fQ==");
-            player.getInventory().setItem(2, ItemHelper.setDetails(tournament, "&eTournament &7(Right Click)"));
+            // Slot 4: slot 3 is My Profile now
+            player.getInventory().setItem(3, ItemHelper.setDetails(tournament, "&eTournament &7(Right Click)"));
         }
         player.setAllowFlight(true);
     }
@@ -102,9 +100,15 @@ public class LobbyItems {
 				"&7Click to open the class selector");
 	}
 
-	/** The lobby's Battle Pass item (slot 8). Right clicking it opens the Battle Pass, see PlayerListener#someGuis. */
+	/** The lobby's Extras item (slot 2, an emerald). Right clicking it opens the Extras menu, see PlayerListener#extrasItem. */
+	public static ItemStack getExtrasItem() {
+		return ItemHelper.setDetails(new ItemStack(Material.EMERALD),
+				"&eExtras &7(Right Click)", "", "&7View active games and SCB classes here!");
+	}
+
+	/** The lobby's Battle Pass item (slot 9, enchanted paper). Right clicking it opens the Battle Pass, see PlayerListener#someGuis. */
 	public static ItemStack getBattlePassItem() {
-		return ItemHelper.setDetails(new ItemStack(Material.NETHER_STAR), "&eBattle Pass &7(Right Click)");
+		return ItemHelper.setGlowing(ItemHelper.setDetails(new ItemStack(Material.PAPER), "&eBattle Pass &7(Right Click)"), true);
 	}
 
 	/*
