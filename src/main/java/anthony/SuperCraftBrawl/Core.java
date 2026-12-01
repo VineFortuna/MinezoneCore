@@ -2367,12 +2367,6 @@ public class Core extends JavaPlugin implements Listener {
         }
     }
 
-    public void showNPCs(Player player) {
-        for (NPC npc : npcs) {
-            npc.showTo(player);
-        }
-    }
-
     public Map<Player, Holograms> holograms = new HashMap<Player, Holograms>();
 
     public String getColorForNames(Player player, Rank rank) {

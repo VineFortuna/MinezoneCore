@@ -267,7 +267,6 @@ public class PlayerListener implements Listener {
             if (other == null || !other.isOnline() || other == player) continue;
             main.sendScoreboardUpdate(other);
         }
-        main.showNPCs(player);
 
         event.setJoinMessage(main.color("" + rank.getArrowColor() + "► " + tag +
                 main.getColorForNames(player, rank) + "&c jingled into the server!"));
