@@ -4,7 +4,7 @@ import anthony.SuperCraftBrawl.gui.games.CustomGamesGUI;
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.GameManager;
 import anthony.SuperCraftBrawl.gui.ClassicModeGUI;
-import anthony.SuperCraftBrawl.gui.DuelsModeGUI;
+import anthony.SuperCraftBrawl.gui.SCBModeSelectGUI;
 import anthony.SuperCraftBrawl.gui.fishing.FishingGUI;
 import anthony.util.ItemHelper;
 import anthony.util.SoundManager;
@@ -13,6 +13,8 @@ import net.jitse.npclib.api.events.NPCInteractEvent;
 import net.jitse.npclib.api.skin.Skin;
 import net.jitse.npclib.api.state.NPCSlot;
 import net.md_5.bungee.api.ChatColor;
+import net.md_5.bungee.api.chat.ClickEvent;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -20,9 +22,16 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public class NPCManager implements Listener {
 
@@ -30,7 +39,15 @@ public class NPCManager implements Listener {
 	private NPCLib npcLib;
 
 	// NPCS HERE:
-    private net.jitse.npclib.api.NPC fishing, scbClassic, scbDuels, socialMedia, parkour, customGames;
+    private net.jitse.npclib.api.NPC fishing, scbClassic, flagwars, socialMedia, parkour, customGames, survey, grinch, santa;
+	private List<String> surveyFrameGreen, surveyFrameWhite, flagWarsFrameWhite, flagWarsFrameYellow;
+	private BukkitTask animationTask, santaAnimationTask;
+	private List<String> santaFrameRed, santaFrameWhite;
+	/** When each player last clicked Santa, so a click the client sends twice runs /store once. Cleared on quit. */
+	private final Map<UUID, Long> santaClicks = new HashMap<UUID, Long>();
+
+	private static final String STORE_URL = "https://minezone.tebex.io";
+	private static final String SURVEY_URL ="https://docs.google.com/forms/d/e/1FAIpQLSfPqu6WDrVQW59YjzzVT0O5ZWa-8cHibHt3w7MBlHjInpOWyA/viewform?usp=dialog";
 
     public NPCManager(Core main) {
 		this.main = main;
@@ -46,24 +63,37 @@ public class NPCManager implements Listener {
 		Skin fishermanSkin = new Skin(
 				"ewogICJ0aW1lc3RhbXAiIDogMTYxNDE3ODA2NzIzNywKICAicHJvZmlsZUlkIiA6ICJmZDYwZjM2ZjU4NjE0ZjEyYjNjZDQ3YzJkODU1Mjk5YSIsCiAgInByb2ZpbGVOYW1lIiA6ICJSZWFkIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlL2I2MTY0YTNjM2JlYjFiYzAzMTAwMzBmMjgxNTU4OTE5ODEzZjBhMTVjMmQ3Y2I3NzIyNGMxZDk0ZmZmMjE0NDQiCiAgICB9CiAgfQp9",
 				"GsrpTxzgihotEuasiq0cefZtiIzhyASNyAcXiHfFI+HqsC8aAZP/P6HYRa7zC3iQqMvDaVMZYFnmBui3B4KC49STqXy7UheGPT5xylV3dfjurinwpOUYJMNRcJYW9pLb98jVZ+bQW9LKHUdRbxgkGJxpJQQ+LQlROfpZ9DaM/fdVjImiMSUyUeCF5WyMxadRrEWeo+a1Cn25IrNWo+KWQy7OWLJONeZcuboZGqobuckZKfIRvW1Vtt2v45PXRI5ec/6YO6kr+yGVS51xlAZOzxjaaGACA+/5gHLeEu0Oka/hdGY0HdukqKcg3TXf1cZZ7qB/VCpnAuWOguTfXU09gh2BGRvOizsQpL5tRpg4lA/l5Q70t2jtj+79M2yRYC7LQs/SrUUIX6VJ3w8ylKKqTjLE+PVCmgwgW1bYX3tpt9xEhRJ5kPv47iX0DkVcGxE2QW3xd8gyJfE5BzeKhcXjEV+GJNa2NOiHnVIKJPuj+trJnOiKDainhcR00+Ncna5I9TomGm2r0TGUrO/bPqW7b2yvpBNUnAweUYjU/eG2E9uY5IzVPwO9M+PqulqD5Reqq3MW32WAcmLkO417Tn48tZnAmYjVoM5zb16ZN/J9LQgHMf9L0/ZgguBgKOx0UQeedJjwgkA9BZdL6LuTiLwfcEt2ZxSwvvAXfBWVmrSlVns=");
+		Skin angelinoSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc5NTM4OTExMzYyOCwKICAicHJvZmlsZUlkIiA6ICI3OTUyYWI4MTM5NTE0MDViODdlYjAyMmMzYzZiYzkyNyIsCiAgInByb2ZpbGVOYW1lIiA6ICJBbmdlbGlubzExIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzNjZDhmMDI1MDE3ODVkMTZiMDkzZjRkNjU5Njk4YTc5ZmNkNTBhMDA5NGY1MzM0OWQ0OGQ2NjMyZmM2ZTEzMmQiCiAgICB9CiAgfQp9",
+				"NUFSw3okBHfms33ztfGV2WK2QYjNuZBOWxAYvAeoXQDBPT8bqycyn/fIyOUFnqOyh1ph63gzNnAfD4AmA+KDKbDaXiIkVGNvfTHiAuoe8pnWs7oY2+o09S/On0GsOj/DvppPX9oWNcggqGN6N5nW21BKN6WPsb/g8KE1kWoi/gfLLFcZEp5EJa8vUq2/6c+emefFvMQPr1PnqtJTZN1qCpqhjtr98oOM26TE5TLIUE657mWoLbK/UjXdbdIm6cnxcdulZJVIlWyM18v6Ade4f1KsOoFZ0EIyxtvYU9RZFQYK+/IydnANPbFIrvf1PvXAB4vTMho8102xAGHZezPxBeV80TkrertZ9IFE3XkV5qIJTVfTczeiM1gn5Z4cTx+agFEhvOhjTeIaiixKqei6Z719lTMgESMI7ZxMq/byTtrNP/759MqrLW6OOsa9PSUGoFSXx1tBn1wRLohSZyciAbQqlMNR7pRjUEeFt5Y7jsS4wnNS0QsBQyVjUNiwyY/ZR9u8ca+7fZ+w/hQXqhP46YoKm+/VrltDoufy2T02O7JwXB2g1CpZsv7dbcXRysB7xZD3mcaHoZdUVL7JUlaTfR13mJubZt5bbPblHGojVX4TodzROvAZ5ekwJ4/EN8rqkoTf4pjAH2HTdsO6Fq0vWFtHAti5fl7TUuwHJGrFmGc=");
+		Skin drewpSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc5NTM4ODQ0NTgxNSwKICAicHJvZmlsZUlkIiA6ICIyMzYwZTc3MzU0Y2U0MjZmYmQ2OTc4Njg1ZDdhYmJkYSIsCiAgInByb2ZpbGVOYW1lIiA6ICJkcmV3cCIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9kODEwM2JlNWJmZGU2ODNjMTU5YzM3MzkzMWU4N2VkOTViM2Y3ZThiMDg2NDVmMWUzZTg1ZWM3NGZhOWI1NDciLAogICAgICAibWV0YWRhdGEiIDogewogICAgICAgICJtb2RlbCIgOiAic2xpbSIKICAgICAgfQogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS83YzQxOGRmYmQzNzQxMmE1NWU5ZjE0MjVjOTgwN2E1OTFhZDEwY2Y3MWIxZWRiNTc2YTU4N2JlOTExNGMyNzdmIgogICAgfQogIH0KfQ==",
+				"NnC5yUHd5BlzC3JkqCKBJ2tOvCiG9zaEUgrHvFXjTnSrg5EecK/kztXXtqEuh/LUOcc2hGdzADFJ95H4e4mWwgSmoM7RXTfsQiyEvvvErWwkzvxM++M6Ehmq+0MIJ9AWo3ZVjEAcpkZxs8Qhz/dFX5uKxn9pZzCkdeDg7F0uZnRp0PgLXqwToej9CoW2ZlXYAcQmN4eAp9J4DzLrOZszKUDiYDYAgo9bPGCW8Jv3L4vKLaBcTp67r7barVCRSEFq+bqOIgB2lz8dUNa95mDAgRYQBEAKMeosUBfLPDepFEGAD1dsHMqgTG4JgTvlRMXMyMWzziGTW4uNwLocEJS9JmQCBX2Dtw6Rrtcc9BqMFhij29XCGhuI9PBEOjVyxpS2yJHvN0dmKa7JtPnBxXnUhJcG+YUWdeuC9WcdrxNyzSJdhVVOyr7ilXDi3riQOrJQX3Hh6f8RY1a0xOZ67LdfHMGayvA4didT5Lc5ziRYxlfXAk0z5C9JuknhOICrmuN/CsqpID+qrxGag4o+/OC6E44qyF6vFa0Z4JYI/VtKdsr6fmnZC0nTurnXnsnfF4F8yX3bgbdqLJkjVfE3+UBHluRDk/Y+GW9U1CurlXav7XQXmY+O6up9FjEn9ZpAM6iRxMJpIgkArV5olHYTbsBEi4u3Wt3HYj3w0yvozL33WNw=");
+		Skin flagWarsSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc4MjM0MzczNjcxNCwKICAicHJvZmlsZUlkIiA6ICI0N2Q1ZjY1ZWQyOWM0ZTU0OWRmNjlmNGNiZmExNTg3OCIsCiAgInByb2ZpbGVOYW1lIiA6ICJQaWtlcnkiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZmIxMjc3Zjk5ZjJkZmU1MWQ0YjhkNTU4OTcwYmI1NTMyYTk1OWE3NGIzYmMyM2ZmMWRiZjA3ODljZGQ0NDVlOCIKICAgIH0KICB9Cn0=",
+				"IFTvnqG3xZCYkQ6fe3U8IcVsbd+RkfFuHJv2uK21cnwIhaie0ABMGDbLgMTcutfZo+ujtxAMaAJYdljyp4Gg5b34AJhhGTo6dyuzZ0lmH7x73GAA5IstrfuVNK7vSIFnP/5I0C5zjK5joW3NqtkxXzRPwgxbP6NuuSDhiwOYQrTEGPoHCq5RFyaJ5LSpiqUMNU+i+vynlWNLnE7p90ZbSholPp4oB+DvP1lDy+n2xD8lQLrJeDHa/MtDr+C6oZZx5pkULOCV5iZfI/RDjhodA6RZAu6/Ij0o0YT2zPXJQBb6OT5oHr/Xl2ZgTlKVY4g6xYjmpZbPzkyGlK6meP6RMq9fKukMtjzTL9hAdMwWa7Wdll1MM6ynoxMF5nIhHeUWkRBocfYVGpsXQuGBCyWgoCYJRzkJT7O9uwKUUncn9mRG4ZbU+hwCQth30hUOfqZVNOmLiYeD0eWqqB0/XwOwK8rnYoNkhtPW3EedSMQqhvI9XcV/XZNTzC4c93waPt+yPtTqVMX/ReBtavaQMFKAqtSRWPBpA+fVMaBGkkdI+ZEU80QaSDQ3oQJLq3kza0kgJx3/UPwt+cIMwpi3g3nt5JJk1zMg7SEeiYPsriZ2VeeWmWylcmrlLz7yqhouTcHdVRKzd6JK6I+xzPxX7Nohmrk24d9Xo7cZQpvy7ItF0XI=");
 
-		scbClassic = npcLib.createNPC(Arrays.asList(main.color("&6&lSUPER CRAFT BROS"), main.color("&fMode: &aClassic"),
+		scbClassic = npcLib.createNPC(Arrays.asList(main.color("&6&lSUPER CRAFT BROS"), main.color("&fModes: &aClassic, Duels"),
 				main.color("&eClick to Play!")));
-		scbClassic.setLocation(new Location(main.getLobbyWorld(), 191.5, 106, 657.5, 174, 2));
+		scbClassic.setLocation(new Location(main.getLobbyWorld(), 191.5, 106, 660.5, 174, 2));
 		scbClassic.setSkin(sethblingSkin);
 		scbClassic.setItem(NPCSlot.MAINHAND, ItemHelper.create(Material.COMPASS));
 		scbClassic.create();
 
-		scbDuels = npcLib.createNPC(Arrays.asList(main.color("&6&lSUPER CRAFT BROS"), main.color("&fMode: &aDuels"),
-				main.color("&eClick to Play!")));
-		scbDuels.setLocation(new Location(main.getLobbyWorld(), 187.5, 106, 657.5, -174, 3));
-		scbDuels.setSkin(sethblingSkin);
-		scbDuels.setItem(NPCSlot.MAINHAND, ItemHelper.create(Material.COMPASS));
-		scbDuels.create();
+		// Two shared immutable frames, the NEW! tag flips between white and yellow
+		flagWarsFrameWhite = Arrays.asList(main.color("&6&lFLAG WARS &f&lNEW!"), main.color("&rMode: &aSolo"),
+				main.color("&eClick to Play!"));
+		flagWarsFrameYellow = Arrays.asList(main.color("&6&lFLAG WARS &e&lNEW!"), main.color("&rMode: &aSolo"),
+				main.color("&eClick to Play!"));
+		flagwars = npcLib.createNPC(flagWarsFrameWhite);
+		flagwars.setLocation(new Location(main.getLobbyWorld(), 187.5, 106, 660.5, -174, 3));
+		flagwars.setSkin(flagWarsSkin);
+		flagwars.setItem(NPCSlot.MAINHAND, ItemHelper.createFlagWarsBanner());
+		flagwars.create();
 
 		parkour = npcLib.createNPC(Arrays.asList(main.color("&6&lPARKOUR"), main.color("&eClick to Play!")));
-		parkour.setLocation(new Location(main.getLobbyWorld(), 183.5, 106, 656.5, -158, 2));
-		parkour.setSkin(sethblingSkin);
+		parkour.setLocation(new Location(main.getLobbyWorld(), 165.5, 109, 670.5, -38f, 2.5f));
+		parkour.setSkin(drewpSkin);
 		parkour.create();
 
 		socialMedia = npcLib.createNPC(Arrays.asList("" + ChatColor.AQUA + ChatColor.BOLD + "View Social Medias", "",
@@ -74,15 +104,81 @@ public class NPCManager implements Listener {
 
 		// Where the stats NPC used to stand
 		customGames = npcLib.createNPC(Arrays.asList(main.color("&6&lCUSTOM GAMES"), main.color("&eClick to View!")));
-		customGames.setLocation(new Location(main.getLobbyWorld(), 180.5, 105, 650.5, -90, 1)); // facing east
+		customGames.setLocation(new Location(main.getLobbyWorld(), 180.5, 106, 652.5, -90, 1)); // facing east
 		customGames.setSkin(sethblingSkin);
 		customGames.create();
 
 		fishing = npcLib.createNPC(Arrays.asList(main.color("&6&lFISHING"), main.color("&eClick to view!")));
-		fishing.setLocation(new Location(main.getLobbyWorld(), 195.5, 106, 656.5, 162, 3));
+		fishing.setLocation(new Location(main.getLobbyWorld(), 215.5, 106, 665.5, -0.3f, 0.5f));
 		fishing.setSkin(fishermanSkin);
 		fishing.setItem(NPCSlot.MAINHAND, ItemHelper.create(Material.FISHING_ROD));
 		fishing.create();
+
+		// Two shared immutable frames, the reward line flips between green and white
+		surveyFrameGreen = Arrays.asList(main.color("&6&lSERVER SURVEY"), main.color("&a300 Token Reward!"),
+				main.color("&eClick to view!"));
+		surveyFrameWhite = Arrays.asList(main.color("&6&lSERVER SURVEY"), main.color("&f300 Token Reward!"),
+				main.color("&eClick to view!"));
+		survey = npcLib.createNPC(surveyFrameGreen);
+		survey.setLocation(new Location(main.getLobbyWorld(), 184.5, 108, 640.5, -155.3f, -0.2f));
+		survey.setSkin(angelinoSkin);
+		survey.create();
+
+		// Mr. Grinch, who the Present Hunt is opened through. The skin is "Grinch" from NameMC (slim arms), signed by
+		// Mojang through MineSkin since the client only accepts a skin that is
+		Skin grinchSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc2NTIzNjUxNjIzMywKICAicHJvZmlsZUlkIiA6ICI5NjFlZjYzYTE0ZDQ0ZjdhODM1ZGFiMTRlMmFmNmUwOSIsCiAgInByb2ZpbGVOYW1lIiA6ICJ1UGlwZSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS82Y2ExYTM2NmEyZmU3ZDAzM2UxZGRjMmIyNmY5ZWJiYmY5NmFkNWZmODM0ZThmM2RiZTA2YjQ3ZTM4YzdiMjJiIiwKICAgICAgIm1ldGFkYXRhIiA6IHsKICAgICAgICAibW9kZWwiIDogInNsaW0iCiAgICAgIH0KICAgIH0KICB9Cn0=",
+				"ukY+wecA9unbYrB4fT1MhAT2euPtoBgOj2AljKoVi3l0ox3sXYHYCPI0qNPks3++9EbpciQr9HS7rXIPCUvCi3RIpWideOd0zpTgvrxVkL/R9beEM12YWyXhknD++2DVJ1G4Hz8YweTYvGjiTA5E43zKNEBWlPqDfKCZLmuP7XVv522ewsIaGUmdBrbKSeSGZEz8nldOFLvfT7Bq0MphWE5DK6L/1BFyEOR479svKcmB49rjVh2SQ08nIP1FvU0LkmZBGY9xScSuJ9vlZ309XmAUv2n2MOubDcOZVv4mif2KNfkrOhm18itGfecAg9anFaUtJ2YN3t3EVbzxo0Ruxlg1+IGM4UyqGH4ZeYTZsUpIzC50Zcp9FYWXzfWyRoOob6QNqev5Unhe4A9Scb/goWXX77wL9Nn67QG6vJ0KxQT0VA0eF+qEbIT//y1m7SyEJYoW75T4EqvNGy7HhnsMGrBGIEqQ60eQloD/YrvS1/oi/eb60ihd1ygXSH885uZkZPTWC1k9nvWJif2RzLk8ydS7akSBpsQUd9LsK9kzXKpGbu1815+C6A/e1Qpry8HlyFfpJWP5+zX7Igj12u4nuRDB1WH71cDysBVFU9sDaTBkpXYC1KMaM+Eqs182JNlvVPHg0bBcthuFvbqyK0+LiGac0zElWWBq7nUcX5W18zA=");
+		grinch = npcLib.createNPC(Arrays.asList(main.color("&2&lMR. GRINCH"), main.color("&eClick me!")));
+		grinch.setLocation(new Location(main.getLobbyWorld(), 194.5, 108, 639.5, 152.8f, 0f));
+		grinch.setSkin(grinchSkin);
+		grinch.create();
+
+		// Santa, the Christmas rank sale. Skin of the "Santa" account, signed by Mojang. The title flips between red
+		// and white every 0.3 seconds, two shared immutable frames like the NPCs above
+		Skin santaSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc5NTcyNDExNTc0MywKICAicHJvZmlsZUlkIiA6ICJjN2ZkZGI5YWFkZmQ0YmUzYjMyNmQ3MDBkZjI1MmU4OCIsCiAgInByb2ZpbGVOYW1lIiA6ICJTYW50YSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8zZjg2NjgyMWJmYmY1MWMwNWZmNzk4YWYxMDk1NzVhZmZhMThjNzc5MTUxODEwYjUyZTk5YzU0N2MzMzc5ZWI3IgogICAgfQogIH0KfQ==",
+				"WNSydUq2iw8fhJgUQmGdSxewbkBzTqrwiB73scagSHHlYMWNbnnrCQpHNSAFn5hqiGEIQOsf3ZdxhcwDtVC8A4muf7W1twqW0FnPuBVPGpqA+yuIvYJlBM09l78Mrk2IhZNiVai0u4E7Jzy2ZVZDdJPvXc8Amfa2aWLYcuuaCrmNIM8qoD8AL/hPSZoisZpLQ+jhT0JpZfMJh/QoibA04Exq+Hn+o6z6Ex2lrihb8ZgwpUZ9FRRv4TsVc0eSP2+rhzilD5QIeLhoW/mn9oIPExXhW7KkIheg60NMzxnbYRgxbOmsMq1YRYv9BwQ/Hby2FI2e+i6EBqTpLbBrQhNu7lf5nh0yHkyTh2RxMfDnMv2o1RHjW2vvfh2pnN/cZ2cECSZYeuNcikcs9LqXDXG/BrFYOl55wzQAn2Kk1yXHPn2lvszhrq9kgkF/SUXcPaD7OYMFDh0VKAzeCuh8qT9qFAlYOF1+gPINoqMLtG4+0U4/Jqla5mVHPfg3YAl94KkEkQMw0TgJXAYqOMbxvJlslEWXnhhQfidN3w+RJ6qpjXvM8OOCm9RO1CiqBKKQdT6wUvLcGu+ADiRiptqKmYqLe1xCin+uWddvEm7FkgEEw5QrOueQUtaEiPwCmpZdfgeIQbegBWxo2teab85DibLGfE4cFPebz4VuqIUHxzO97V4=");
+		santaFrameRed = Arrays.asList(main.color("&c&lCHRISTMAS RANK SALE"), main.color("&b&l20% OFF PRO!"),
+				main.color("&eClick to visit our store!"));
+		santaFrameWhite = Arrays.asList(main.color("&f&lCHRISTMAS RANK SALE"), main.color("&b&l20% OFF PRO!"),
+				main.color("&eClick to visit our store!"));
+		santa = npcLib.createNPC(santaFrameRed);
+		santa.setLocation(new Location(main.getLobbyWorld(), 173.5, 105.0625, 657.5, -116f, 0.9f));
+		santa.setSkin(santaSkin);
+		santa.create();
+		animateNpcs();
+		animateSanta();
+	}
+
+	/**
+	 * Every 0.5 seconds the survey reward line and the Flag Wars NEW! tag swap color, both on one task so they stay
+	 * in step. Cancelled in {@link #shutdown()}.
+	 */
+	private void animateNpcs() {
+		animationTask = new BukkitRunnable() {
+			boolean flipped = false;
+
+			@Override
+			public void run() {
+				flipped = !flipped;
+				survey.setText(flipped ? surveyFrameWhite : surveyFrameGreen);
+				flagwars.setText(flipped ? flagWarsFrameYellow : flagWarsFrameWhite);
+			}
+		}.runTaskTimer(main, 10L, 10L);
+	}
+
+	/** Every 0.3 seconds (6 ticks) Santa's title swaps between red and white. Cancelled in {@link #shutdown()}. */
+	private void animateSanta() {
+		santaAnimationTask = new BukkitRunnable() {
+			boolean white = false;
+
+			@Override
+			public void run() {
+				white = !white;
+				santa.setText(white ? santaFrameWhite : santaFrameRed);
+			}
+		}.runTaskTimer(main, 6L, 6L);
 	}
 
 	private void update() { // Updates NPCs
@@ -167,15 +263,28 @@ public class NPCManager implements Listener {
 		if (e.getNPC() == fishing) {
 			new FishingGUI(main, null).inv.open(player);
 		} else if (e.getNPC() == scbClassic) {
-			new ClassicModeGUI(main, null).inv.open(player);
-		} else if (e.getNPC() == scbDuels) {
-			new DuelsModeGUI(main, null).inv.open(player);
+			new SCBModeSelectGUI(main).inv.open(player);
+		} else if (e.getNPC() == flagwars) {
+			anthony.flagwars.FWModeSelectGUI.openOrJoin(main.getFwGameManager(), player);
 		} else if (e.getNPC() == customGames) {
 			SoundManager.playClickSound(player);
 			new CustomGamesGUI(main).inv.open(player);
 		} else if (e.getNPC() == parkour) {
             SoundManager.playClickSound(player);
             mainParkour(player);
+		} else if (e.getNPC() == survey) {
+			TextComponent message = new TextComponent(main.color("&5&l(!) "));
+			TextComponent link = new TextComponent(main.color("&e&l&nCLICK HERE"));
+			link.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, SURVEY_URL));
+			message.addExtra(link);
+			message.addExtra(new TextComponent(main.color("&f to fill out our &o5min&f survey and claim your &a300 Tokens&f, "
+					+ "and your chance to win 1 month of &6&lLEGENDARY&r&f rank! Survey ends &7&nNovember 30th")));
+			player.spigot().sendMessage(message);
+		} else if (e.getNPC() == grinch) {
+			anthony.SuperCraftBrawl.christmas.ChristmasHuntManager hunt = main.getChristmasManager();
+			if (hunt != null) hunt.talkToGrinch(player, grinch.getLocation());
+		} else if (e.getNPC() == santa) {
+			openStore(player);
 		} else if (e.getNPC() == socialMedia) {
 			player.sendMessage(main.color("&8&m-------&8[Social Media]&8&m-------"));
 			player.sendMessage("");
@@ -187,6 +296,29 @@ public class NPCManager implements Listener {
 			player.sendMessage("");
 			player.sendMessage(main.color("&8&m----------------------------"));
 		}
+	}
+
+	/**
+	 * Santa's click: sends the player a chat link to the store. A server cannot open a browser by itself, so the
+	 * player clicks the link in chat (the same way the survey NPC works). A double click counts once.
+	 */
+	private void openStore(final Player player) {
+		long now = System.currentTimeMillis();
+		Long last = santaClicks.get(player.getUniqueId());
+		if (last != null && now - last < 600L) return;
+		santaClicks.put(player.getUniqueId(), now);
+
+		TextComponent message = new TextComponent(main.color("&d&l(!) "));
+		TextComponent link = new TextComponent(main.color("&e&l&nCLICK HERE"));
+		link.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, STORE_URL));
+		message.addExtra(link);
+		message.addExtra(new TextComponent(main.color("&f to visit our store at &e&nminezone.tebex.io")));
+		player.spigot().sendMessage(message);
+	}
+
+	@EventHandler
+	public void onQuit(PlayerQuitEvent e) {
+		santaClicks.remove(e.getPlayer().getUniqueId());
 	}
 
     private void mainParkour(Player player) {
@@ -203,15 +335,32 @@ public class NPCManager implements Listener {
 			Bukkit.getScheduler().runTask(main, () -> fishing.show(e.getPlayer()));
 			Bukkit.getScheduler().runTask(main, () -> scbClassic.show(e.getPlayer()));
 			//Bukkit.getScheduler().runTask(main, () -> socialMedia.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> scbDuels.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> flagwars.show(e.getPlayer()));
 			Bukkit.getScheduler().runTask(main, () -> parkour.show(e.getPlayer()));
 			Bukkit.getScheduler().runTask(main, () -> customGames.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> survey.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> grinch.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> santa.show(e.getPlayer()));
 		}, 20L);
 		// }
 	}
 
+    public NPCLib getNpcLib() {
+        return npcLib;
+    }
+
     public void shutdown() {
-        net.jitse.npclib.api.NPC[] all = { fishing, scbClassic, scbDuels, socialMedia, parkour, customGames };
+        if (animationTask != null) {
+            animationTask.cancel();
+            animationTask = null;
+        }
+        if (santaAnimationTask != null) {
+            santaAnimationTask.cancel();
+            santaAnimationTask = null;
+        }
+        santaClicks.clear();
+
+        net.jitse.npclib.api.NPC[] all = { fishing, scbClassic, flagwars, socialMedia, parkour, customGames, survey, grinch, santa };
 
         for (net.jitse.npclib.api.NPC npc : all) {
             if (npc == null) continue;

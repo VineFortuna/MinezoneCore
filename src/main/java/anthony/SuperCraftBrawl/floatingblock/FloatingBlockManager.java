@@ -3,6 +3,7 @@ package anthony.SuperCraftBrawl.floatingblock;
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.gui.RewardsGUI;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
+import anthony.util.ItemHelper;
 import org.bukkit.*;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.EntityType;
@@ -112,28 +113,24 @@ public final class FloatingBlockManager {
                     }
             );
 
-            // 2) SOCIALS
+            // 2) SOCIALS & STORE, one block for both. /socials lists the store too. It stands where the Present Hunt
+            // block was (classesLoc); the old Socials and Store spots are empty now, and still in the cleanup above so
+            // the armor stands of those two blocks that were saved in the world are removed.
             this.core.floatingBlocks.add(
-                    socialsLoc,
-                    new ItemStack(Material.BOOKSHELF, 1, (short) 0),
-                    "&6&lSOCIALS",
-                    "&aRight Click",
+                    classesLoc,
+                    new ItemStack(Material.EMERALD_BLOCK, 1, (short) 0),
+                    "&6&lSOCIALS & STORE",
+                    "&eRight Click",
                     (player) -> {
                         player.performCommand("socials");
                     }
             );
 
-            // 3) STORE
-            this.core.floatingBlocks.add(
-                    storeLoc,
-                    new ItemStack(Material.EMERALD_BLOCK, 1, (short) 0),
-                    "&6&lSTORE",
-                    "&aRight Click",
-                    (player) -> {
-                        player.performCommand("store");
-                    }
-            );
-
+            // SCB CLASSES - was swapped out for a PRESENT HUNT block during the holiday season, and that block is gone (the
+            // Present Hunt is opened through the Mr. Grinch NPC now, see NPCManager). This one is still off, and its
+            // old spot (classesLoc) is the SOCIALS & STORE block now, so it needs a spot of its own if it comes back.
+            // Left in place (not deleted) so it's easy to bring back.
+            /*
             this.core.floatingBlocks.add(
                     classesLoc,
                     new ItemStack(Material.ENCHANTMENT_TABLE, 1, (short) 0),
@@ -143,6 +140,7 @@ public final class FloatingBlockManager {
                         player.performCommand("classes");
                     }
             );
+            */
 
             this.core.floatingBlocks.spawnAll();
         }, 40L);

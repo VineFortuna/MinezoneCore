@@ -5,7 +5,7 @@ softdepend: [MinezonePunish]
 commands:
    join:
       description: Join a game
-      usage: /join [map name]
+      usage: /join [map name | flagwars [solo]]
    hub:
       description: Hub command
       aliases: [h, lobby]
@@ -41,9 +41,13 @@ commands:
       description: Nickname!
    tell:
       description: Msg command!
-      aliases: [msg, t, whisper, w, reply, r]
+      aliases: [msg, t, whisper, w]
+   r:
+      description: Reply command!
+      aliases: [reply]
    setrank:
-      description: Rank command!
+      description: Set a rank, or give it for a while (1m, 1y, 28d) and then go back to the old one
+      usage: /setrank <player> <rank> [1m|1y|28d]
       permission: scb.setrank
    setlives:
       description: Set lives command!
@@ -162,9 +166,23 @@ commands:
    battlepass:
       description: Open the Battle Pass
       aliases: [bp, pass]
+   xmasmusic:
+      description: Stop the Christmas song that plays when you join
+      usage: /xmasmusic
+   ranksub:
+      description: Rank subscriptions bought on the store (give, end, info)
+      usage: /ranksub give <player> <rank> <time> | end <player> | info <player>
+      permission: scb.setrank
    sleigh:
       description: Ride Santa's sleigh in the lobby (toggle on and off)
       usage: /sleigh
+   minecadelobby:
+      description: Go to the MinecadeLobby world (Staff only)
+      usage: /minecadelobby
+      aliases: [mcl]
+   presentreset:
+      description: Reset Present Hunt progress (Staff only, for testing)
+      usage: /presentreset [player]
    bpupgrade:
       description: Move up one Battle Pass tier (Staff only, for testing)
       usage: /bpupgrade [player]
@@ -181,8 +199,8 @@ commands:
       description: Join a specific game (used by the /invite Click here to join message)
       usage: /joingame <game>
    scbsetup:
-      description: Edit the original map worlds (games play on copies of them)
-      usage: /scbsetup <tp <map>|save|leave>
+      description: Make new maps and edit the original map worlds (games play on copies of them)
+      usage: /scbsetup <create <map>|tp <map>|save|status|tools|mode|icon <item>|enable <map>|disable <map>|leave>
       aliases: [ss]
    setimportantarea:
       description: Protect an area of the lobby from Legendary building
@@ -206,6 +224,19 @@ commands:
    partychat:
      description: Party chat command
      aliases: [ pc, pchat ]
+   fw:
+      description: Flag Wars gamemode command
+      usage: /fw help (join/leave moved to /join flagwars and /leave)
+      aliases: [flagwars, fd, vd]
+   fwsetup:
+      description: Staff tool to configure a Flag Wars map
+      permission: fw.admin
+   partychatmute:
+     description: Disable party messages
+     aliases: [ pcm ]
+   building:
+     description: Toggle Building Mode
+     aliases: [ bd ]
 
 permissions:
    scb.admin:
@@ -217,6 +248,7 @@ permissions:
          scb.broadcast: true
          scb.ignite: true
          scb.give: true
+         fw.admin: true
          scb.purchases: true
          punish.networkban: true
    scb.developer:
