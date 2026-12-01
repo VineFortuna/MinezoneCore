@@ -30,8 +30,8 @@ public class SquidClass extends BaseClass {
 
 	// Ink
 	/** Seconds until one more ink is back. */
-	private static final double INK_COOLDOWN = 6;
-	private static final int MAX_INK_AMOUNT = 4;
+	private static final double INK_COOLDOWN = 10;
+	private static final int MAX_INK_AMOUNT = 3;
 	private static final int INK_PELLETS = 8;
 	private static final double INK_PELLET_SPEED = 1.5;
 	/** Pellets and their trails are gone after this long, so the ink is a short range weapon. */
