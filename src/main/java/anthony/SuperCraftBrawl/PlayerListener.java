@@ -926,6 +926,11 @@ public class PlayerListener implements Listener {
                     else if (item.getItemMeta().getDisplayName().contains("Tournament"))
                         new TournamentGUI(main).inv.open(player);
                 }
+            } else if (item.getType() == Material.PAPER) {
+                // The lobby's Battle Pass item (enchanted paper) runs /battlepass (same checks and messages as the command)
+                if (player.getWorld() == main.getLobbyWorld() && item.hasItemMeta() && item.getItemMeta().hasDisplayName()
+                        && item.getItemMeta().getDisplayName().contains("Battle Pass"))
+                    player.performCommand("battlepass");
             } else if (item.getType() == Material.NETHER_STAR) {
                 if (player.getWorld() == main.getLobbyWorld()) {
                     // The lobby's Battle Pass item runs /battlepass (same checks and messages as the command)
@@ -937,6 +942,21 @@ public class PlayerListener implements Listener {
                 }
             }
         }
+    }
+
+    /** The lobby's Extras item (the emerald) opens the Extras menu: the active games and the SCB classes. */
+    @EventHandler
+    public void extrasItem(PlayerInteractEvent e) {
+        ItemStack item = e.getItem();
+        if (item == null || item.getType() != Material.EMERALD || !item.hasItemMeta()
+                || !item.getItemMeta().hasDisplayName() || !item.getItemMeta().getDisplayName().contains("Extras"))
+            return;
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK)
+            return;
+
+        e.setCancelled(true);
+        if (e.getPlayer().getWorld() == main.getLobbyWorld())
+            new anthony.SuperCraftBrawl.gui.ExtrasGUI(main).inv.open(e.getPlayer());
     }
 
     /*

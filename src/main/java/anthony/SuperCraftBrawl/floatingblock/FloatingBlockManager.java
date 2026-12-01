@@ -1,7 +1,7 @@
 package anthony.SuperCraftBrawl.floatingblock;
 
 import anthony.SuperCraftBrawl.Core;
-import anthony.SuperCraftBrawl.playerdata.PlayerData;
+import anthony.SuperCraftBrawl.gui.ClassesGUI;
 import anthony.util.ItemHelper;
 import org.bukkit.*;
 import org.bukkit.entity.ArmorStand;
@@ -22,7 +22,6 @@ public final class FloatingBlockManager {
     // target
     private static final String WORLD_NAME = "lobby-1";
     private static final double X = 186.5, Y = 116.0, Z = 633.5;
-    private static final long DAILY_REWARD_COOLDOWN = 24 * 60 * 60 * 1000L;
 
     public FloatingBlockManager(Core core) { this.core = core; }
 
@@ -84,7 +83,8 @@ public final class FloatingBlockManager {
                 return;
             }
 
-            Location dailyRewardLoc = new Location(w, 192.5, 108.2, 632.5);
+            // The Daily Reward block stood here until it became an NPC (see NPCManager), now it is SCB CLASSES
+            Location scbClassesLoc  = new Location(w, 192.5, 108.2, 632.5);
             Location socialsLoc     = new Location(w, 186.5, 108.2, 626.5);
             Location storeLoc       = new Location(w, 192.5, 108.2, 626.5);
             Location classesLoc     = new Location(w, 186.5, 108.2, 632.5);
@@ -94,32 +94,22 @@ public final class FloatingBlockManager {
              *
              * /save-all saves the armor stands to the world.
              * On restart, Bukkit metadata is gone, so old title/subtitle stands
-             * like "Click to Claim!" and "Next Reward..." can stay behind.
+             * like the old Daily Reward block's "Click to Claim!" and "Next Reward..." can stay behind.
              *
              * This removes old saved floating-block armor stands around these locations
              * before spawning the fresh plugin-controlled ones.
              */
-            cleanupSavedFloatingBlockStands(w, dailyRewardLoc, socialsLoc, storeLoc, classesLoc);
+            cleanupSavedFloatingBlockStands(w, scbClassesLoc, socialsLoc, storeLoc, classesLoc);
 
-            // 1) DAILY REWARD — subtitle is per-player via NMS metadata packets
-            this.core.dailyRewardEntry = this.core.floatingBlocks.add(
-                    dailyRewardLoc,
-                    new ItemStack(Material.CHEST, 1, (short) 0),
-                    "&e&lDAILY REWARD",
+            // 1) SCB CLASSES, opens the Class Selector (the same menu as the Classes item and /classes). The Daily
+            // Reward is an NPC now (see NPCManager), this block took its spot.
+            this.core.floatingBlocks.add(
+                    scbClassesLoc,
+                    new ItemStack(Material.ENCHANTMENT_TABLE, 1, (short) 0),
+                    "&6&lSCB CLASSES",
+                    "&eClick to view!",
                     (player) -> {
-                        PlayerData d = this.core.getDataManager().getPlayerData(player);
-                        if (d == null) return "&aClick to Claim!";
-
-                        long elapsed = System.currentTimeMillis() - d.lastDailyReward;
-
-                        if (d.lastDailyReward > 0 && elapsed < DAILY_REWARD_COOLDOWN) {
-                            return "&rNext Reward: &a" + this.core.formatCooldown(DAILY_REWARD_COOLDOWN - elapsed);
-                        }
-
-                        return "&aClick to Claim!";
-                    },
-                    (player) -> {
-                        this.core.getDailyRewards().claimDailyReward(player);
+                        new ClassesGUI(this.core).inv.open(player);
                     }
             );
 
@@ -135,22 +125,6 @@ public final class FloatingBlockManager {
                         player.performCommand("socials");
                     }
             );
-
-            // SCB CLASSES - was swapped out for a PRESENT HUNT block during the holiday season, and that block is gone (the
-            // Present Hunt is opened through the Mr. Grinch NPC now, see NPCManager). This one is still off, and its
-            // old spot (classesLoc) is the SOCIALS & STORE block now, so it needs a spot of its own if it comes back.
-            // Left in place (not deleted) so it's easy to bring back.
-            /*
-            this.core.floatingBlocks.add(
-                    classesLoc,
-                    new ItemStack(Material.ENCHANTMENT_TABLE, 1, (short) 0),
-                    "&6&lSCB CLASSES",
-                    "&aRight Click",
-                    (player) -> {
-                        player.performCommand("classes");
-                    }
-            );
-            */
 
             this.core.floatingBlocks.spawnAll();
         }, 40L);
