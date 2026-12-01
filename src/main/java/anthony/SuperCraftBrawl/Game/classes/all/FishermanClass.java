@@ -49,6 +49,7 @@ public class FishermanClass extends BaseClass {
 
     private int hits;
     private final ArrayList<Item> activeExplodingFish = new ArrayList<>();
+    private BukkitRunnable tacticalFishTask;
     private final Random random = new Random();
 
     private final ItemStack flyingFish = ItemHelper.setDetails(new ItemStack(Material.RAW_FISH),
@@ -118,10 +119,6 @@ public class FishermanClass extends BaseClass {
     public void tick(int gameTicks) {
         if (!isPlayerAlive()) return;
         grappleAbility.updateActionBar(player, this);
-
-        if (gameTicks % 2 == 0) {
-            detonateTacticalFish();
-        }
     }
 
     @Override
@@ -347,6 +344,7 @@ public class FishermanClass extends BaseClass {
                             return;
                         }
                         activeExplodingFish.add(fish);
+                        startTacticalFishTask();
                         player.getWorld().playEffect(fish.getLocation().add(0, 0.5, 0), Effect.VILLAGER_THUNDERCLOUD, 1);
                         player.getWorld().playSound(fish.getLocation(), Sound.FIRE_IGNITE, 1, 1);
                     }
@@ -357,6 +355,24 @@ public class FishermanClass extends BaseClass {
         }, explodingFish);
         instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
                 player.getLocation().getDirection().multiply(2.0D));
+    }
+
+    // The fish run on their own timer, so they still go off after a class swap (Tag Team, Class Switch)
+    private void startTacticalFishTask() {
+        if (tacticalFishTask != null) return;
+
+        tacticalFishTask = new BukkitRunnable() {
+            @Override
+            public void run() {
+                detonateTacticalFish();
+
+                if (activeExplodingFish.isEmpty()) {
+                    cancel();
+                    tacticalFishTask = null;
+                }
+            }
+        };
+        tacticalFishTask.runTaskTimer(instance.getGameManager().getMain(), 2, 2);
     }
 
     private void detonateTacticalFish() {
