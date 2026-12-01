@@ -97,7 +97,7 @@ public class ScoreboardManager {
                         "" + ChatColor.RESET + ChatColor.BOLD + "Level: " + ChatColor.WHITE + data.level,
                         expBar,
                         "" + ChatColor.DARK_GRAY + ChatColor.STRIKETHROUGH + "-----------------",
-                        "" + ChatColor.AQUA + "www.minezone.club"
+                        "" + ChatColor.YELLOW + "www.minezone.club"
                 );
             }
             return;
@@ -139,7 +139,7 @@ public class ScoreboardManager {
                         "",
                         "" + ChatColor.WHITE + ChatColor.BOLD + "Points: " + ChatColor.GRAY + fmt(data.points),   // ← commas
                         "",
-                        "" + ChatColor.AQUA + "www.minezone.club"
+                        "" + ChatColor.YELLOW + "www.minezone.club"
                 );
             }
         }
