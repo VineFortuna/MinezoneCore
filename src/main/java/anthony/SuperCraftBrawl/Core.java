@@ -195,7 +195,6 @@ public class Core extends JavaPlugin implements Listener {
     //FLOATING BLOCK:
     public FloatingBlockManager floating;
     public FloatingBlocks floatingBlocks;
-    public FloatingBlocks.Entry dailyRewardEntry; // the REWARDS block, kept so claimDailyReward can push instant subtitle updates
     public final Set<UUID> dailyRewardClaimsInProgress = new HashSet<>();// stops a double click from claiming the daily reward twice
 
     //ARMOR STANDS

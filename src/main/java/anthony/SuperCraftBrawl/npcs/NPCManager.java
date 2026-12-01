@@ -48,7 +48,7 @@ public class NPCManager implements Listener {
 	private List<String> santaFrameRed, santaFrameWhite;
 	/** When each player last clicked Santa, so a click the client sends twice runs /store once. Cleared on quit. */
 	private final Map<UUID, Long> santaClicks = new HashMap<UUID, Long>();
-	/** Same for the Daily Reward NPC, so a double click doesn't tell the player twice that it was claimed. Cleared on quit. */
+	/** Same for the REWARDS NPC, so a double click doesn't open the menu twice. Cleared on quit. */
 	private final Map<UUID, Long> dailyRewardClicks = new HashMap<UUID, Long>();
 
 	private static final String STORE_URL = "https://minezone.tebex.io";
@@ -115,9 +115,9 @@ public class NPCManager implements Listener {
 		fishing.setItem(NPCSlot.MAINHAND, ItemHelper.create(Material.FISHING_ROD));
 		fishing.create();
 
-		// The Daily Reward NPC, where the Server Survey NPC stood. It does what the Daily Reward floating block did: the
-		// click claims the reward, and the second line is different for every player (Click to Claim! or the time left),
-		// see DailyRewardHologram. The skin is the villager in a Santa suit, NameMC skin 574957b8a6ddb373 (classic arms),
+		// The REWARDS NPC, where the Server Survey NPC stood. It does what the REWARDS floating block did: the click opens
+		// the Rewards menu (daily reward and the monthly supporter reward), and the second line is different for every
+		// player (how many rewards they can claim, "2 to claim!"), see DailyRewardHologram. The skin is the villager in a Santa suit, NameMC skin 574957b8a6ddb373 (classic arms),
 		// signed by Mojang through MineSkin.
 		Skin librarianSkin = new Skin(
 				"ewogICJ0aW1lc3RhbXAiIDogMTc5NDE0OTg4MjQ2NSwKICAicHJvZmlsZUlkIiA6ICJlYzdkYzZmZTVkM2M0ZWNiYjJiYzEwM2E3NmQ4NmE5NCIsCiAgInByb2ZpbGVOYW1lIiA6ICJQYXBlck1hY2hpbmU5MSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8xNWYxNzI3MjE3OWE2ZWFjYmVhNjRiZmI0MWQ0NmRjNzIxY2RiN2I0ZTNiM2U4MDYwNjFiNDhkNTNhZmM4MTUzIgogICAgfQogIH0KfQ==",
@@ -279,7 +279,8 @@ public class NPCManager implements Listener {
 			Long last = dailyRewardClicks.get(player.getUniqueId());
 			if (last != null && now - last < 600L) return;
 			dailyRewardClicks.put(player.getUniqueId(), now);
-			main.getDailyRewards().claimDailyReward(player, true);
+			SoundManager.playClickSound(player);
+			new anthony.SuperCraftBrawl.gui.RewardsGUI(main).inv.open(player);
 		} else if (e.getNPC() == grinch) {
 			anthony.SuperCraftBrawl.christmas.ChristmasHuntManager hunt = main.getChristmasManager();
 			if (hunt != null) hunt.talkToGrinch(player, grinch.getLocation());

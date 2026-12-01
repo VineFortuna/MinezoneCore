@@ -4,7 +4,6 @@ import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.mysterychest.ChestRarity;
 import anthony.SuperCraftBrawl.mysterychest.ChestStorage;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import java.util.UUID;
@@ -48,27 +47,36 @@ public class DailyRewards {
     }
 
     /**
-     * The second line of the Daily Reward NPC for this player: Click to Claim! or how long until the next reward.
+     * The second line of the REWARDS NPC for this player. The daily reward always comes first: while it can be
+     * claimed the line is "Daily Reward Available!", flipping between white and red ({@code flip} says which one it is
+     * now, the NPC flips it every 0.4 seconds). Once it is claimed and they have a supporter reward waiting, it is
+     * "Supporter Reward Available" the same way. When there is nothing to claim it is "Come back in:" and the time
+     * until whichever of the two rewards is back first.
      */
-    public String getSubtitle(Player player) {
+    public String getSubtitle(Player player, boolean flip) {
         PlayerData data = this.core.getDataManager().getPlayerData(player);
-        if (data == null || isDailyClaimable(data)) return "&aClick to Claim!";
+        if (data == null) return null; // not loaded yet, nothing to say
 
-        return "&rNext Reward: &a" + this.core.formatCooldown(dailyCooldownLeft(data));
-    }
+        String color = flip ? "&c" : "&f";
+        if (isDailyClaimable(data)) return color + "Daily Reward Available!";
 
-    /** Claims the daily reward for a click in the Rewards menu (the effect plays at the REWARDS block). */
-    public void claimDailyReward(Player player) {
-        claimDailyReward(player, false);
+        long next = dailyCooldownLeft(data);
+        SupporterRewards supporter = this.core.getSupporterRewards();
+        if (supporter != null) {
+            SupporterRewards.Status status = supporter.status(player);
+            if (status == SupporterRewards.Status.READY) return color + "Supporter Reward Available";
+            if (status == SupporterRewards.Status.CLAIMED) next = Math.min(next, supporter.millisUntilReset());
+        }
+
+        return "&fCome back in: " + this.core.formatCooldown(next);
     }
 
     /**
-     * Called when a player clicks the Daily Reward NPC (fromNpc, the villager answers and the effect plays at the NPC)
-     * or in the Rewards menu.
+     * Called when a player clicks the Daily Reward in the Rewards menu (the one the REWARDS NPC opens).
      * Checks the 24-hour cooldown and either gives the reward or tells
      * the player how long they have to wait.
      */
-    public void claimDailyReward(Player player, boolean fromNpc) {
+    public void claimDailyReward(Player player) {
         PlayerData data = this.core.getDataManager().getPlayerData(player);
         if (data == null) return;
 
@@ -87,7 +95,7 @@ public class DailyRewards {
                 player.sendMessage(this.core.color("&c&l(!) &rYou already claimed your daily reward!"));
                 player.sendMessage(this.core.color("&rNext reward available in: &a" + this.core.formatCooldown(remaining)));
                 // The villager says no: a haggle sound from the NPC
-                if (fromNpc && this.core.getNPCManager() != null) this.core.getNPCManager().playDailyRewardSound(player, false);
+                if (this.core.getNPCManager() != null) this.core.getNPCManager().playDailyRewardSound(player, false);
                 return;
             }
 
@@ -99,14 +107,9 @@ public class DailyRewards {
             // Lock the cooldown immediately so spam-clicking cannot claim again
             data.lastDailyReward = now;
 
-            // Update the Rewards block and the Daily Reward NPC immediately for this player, and play the animation
-            // (at the NPC if they clicked it, at the block if they used the Rewards menu). Only when the reward is
-            // actually claimed
-            refreshRewardsBlock(player, !fromNpc);
-            if (this.core.getNPCManager() != null) {
-                this.core.getNPCManager().refreshDailyReward(player);
-                if (fromNpc) this.core.getNPCManager().playDailyRewardEffect();
-            }
+            // Update the REWARDS NPC's text immediately for this player and play the animation at it. Only when the
+            // reward is actually claimed
+            refreshRewards(player, true);
 
             // Give the reward here
             player.sendMessage(this.core.color("&8&m------------------------------"));
@@ -122,7 +125,7 @@ public class DailyRewards {
             player.sendMessage(this.core.color("&8&m------------------------------"));
             player.playSound(player.getLocation(), org.bukkit.Sound.LEVEL_UP, 1f, 1f);
             // And the villager says yes: from the NPC
-            if (fromNpc && this.core.getNPCManager() != null) this.core.getNPCManager().playDailyRewardSound(player, true);
+            if (this.core.getNPCManager() != null) this.core.getNPCManager().playDailyRewardSound(player, true);
             this.core.battlePassQuest(player, anthony.SuperCraftBrawl.battlepass.BattlePassQuest.DAILY_REWARD, 1);
 
             data.tokens += tokens;
@@ -139,26 +142,13 @@ public class DailyRewards {
     }
 
     /**
-     * Redraws the "N to claim!" text of the Rewards floating block for this player, and optionally plays
-     * the claim animation on it. Does nothing if the block isn't there.
+     * Redraws the "N to claim!" text of the REWARDS NPC for this player, and optionally plays the claim animation
+     * at it. Does nothing if the NPC isn't there.
      */
-    public void refreshRewardsBlock(final Player player, boolean animate) {
-        if (this.core.dailyRewardEntry == null || this.core.floatingBlocks == null) return;
+    public void refreshRewards(Player player, boolean animate) {
+        if (this.core.getNPCManager() == null) return;
 
-        this.core.floatingBlocks.sendSubtitlePacket(player, this.core.dailyRewardEntry);
-
-        // Send it again 1 tick later just in case Minecraft overwrites the name packet this tick
-        Bukkit.getScheduler().runTaskLater(core, new Runnable() {
-            @Override
-            public void run() {
-                if (player.isOnline() && core.dailyRewardEntry != null) {
-                    core.floatingBlocks.sendSubtitlePacket(player, core.dailyRewardEntry);
-                }
-            }
-        }, 1L);
-
-        if (animate) {
-            this.core.floatingBlocks.playDailyRewardClaimAnimation(this.core.dailyRewardEntry);
-        }
+        this.core.getNPCManager().refreshDailyReward(player);
+        if (animate) this.core.getNPCManager().playDailyRewardEffect();
     }
 }

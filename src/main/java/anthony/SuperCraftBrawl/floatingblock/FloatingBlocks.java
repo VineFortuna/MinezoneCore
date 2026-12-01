@@ -211,13 +211,6 @@ public final class FloatingBlocks implements Listener {
 
     private boolean claimAnimationRunning = false;
 
-    /** The claim effect on a floating block (the REWARDS block). */
-    public void playDailyRewardClaimAnimation(final Entry e) {
-        if (e == null) return;
-        if (e.blockStand == null || e.blockStand.isDead() || !e.blockStand.isValid()) return;
-        playDailyRewardClaimAnimation(e.baseLoc.clone().add(0, 1.75, 0));
-    }
-
     /** The effect of claiming the daily reward (fire ring, then a burst of emeralds), played around this spot. */
     public void playDailyRewardClaimAnimation(final Location center) {
         if (center == null) return;

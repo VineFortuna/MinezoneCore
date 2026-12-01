@@ -23,10 +23,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The two lines of text above the Daily Reward NPC. They are made here, with packets, and not with the NPC library's
- * own text, because the second line is different for every player: "Click to Claim!" for someone who can claim, and
- * "Next Reward: 23h 59m" for someone who has claimed already. Each player has their own two invisible armor stands
- * (nobody else sees them, the server does not know them), and the second line is checked every half second and sent
+ * The two lines of text above the REWARDS NPC. They are made here, with packets, and not with the NPC library's
+ * own text, because the second line is different for every player: how many rewards they can claim right now
+ * ("2 to claim!"), the same text the REWARDS floating block had. Each player has their own two invisible armor stands
+ * (nobody else sees them, the server does not know them), and the second line is checked every 0.4 seconds and sent
  * again as soon as it is different. So it also changes the moment the reward is claimed, and a player never gets a
  * stale line back from a re-show of the NPC.
  *
@@ -36,7 +36,7 @@ import java.util.UUID;
  */
 final class DailyRewardHologram implements Listener {
 
-    private static final String TITLE = "&e&lDAILY REWARD";
+    private static final String TITLE = "&e&lMAX THE MAILMAN";
     /** Same spacing the NPC library uses for its lines, so it looks like the other NPCs. */
     private static final double LINE_GAP = 0.3;
     /** Height of the first line's stand above the NPC's feet: the library puts a 2 line text there too. */
@@ -60,6 +60,8 @@ final class DailyRewardHologram implements Listener {
     private final Location base;
     private final Map<UUID, View> views = new HashMap<UUID, View>();
     private BukkitTask task;
+    /** Flips every 0.4 seconds: the colors of "Daily Reward Available!" swap with it. */
+    private boolean flip = false;
 
     DailyRewardHologram(Core main, Location npcLocation) {
         this.main = main;
@@ -70,7 +72,7 @@ final class DailyRewardHologram implements Listener {
             public void run() {
                 tick();
             }
-        }, 10L, 10L);
+        }, 8L, 8L);
     }
 
     void shutdown() {
@@ -92,6 +94,7 @@ final class DailyRewardHologram implements Listener {
     }
 
     private void tick() {
+        flip = !flip;
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();
             View view = views.get(id);
@@ -112,7 +115,8 @@ final class DailyRewardHologram implements Listener {
     private String subtitleFor(Player player) {
         // Not there yet in the first moments of a start
         if (main.getDailyRewards() == null || main.getDataManager() == null) return null;
-        return main.color(main.getDailyRewards().getSubtitle(player));
+        String text = main.getDailyRewards().getSubtitle(player, flip);
+        return text == null ? null : main.color(text);
     }
 
     private EntityArmorStand stand(WorldServer world, double y, String text) {

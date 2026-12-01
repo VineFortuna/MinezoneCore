@@ -118,13 +118,13 @@ public class SupporterRewards implements Listener {
 
     /**
      * Ranks that get the LEGENDARY reward without buying it: the staff team from TRAINEE upwards (the
-     * moderation ladder, leadership, QA, builders) and MEDIA. PARTNER ("not staff") and TW (tournament
-     * winners) are left out on purpose.
+     * moderation ladder, leadership, QA, builders), MEDIA and TW (tournament winners). PARTNER ("not staff") is
+     * left out on purpose.
      */
     private static final Set<Rank> LEGENDARY_PERK_RANKS = EnumSet.of(
             Rank.TRAINEE, Rank.MODERATOR, Rank.SR_MODERATOR, Rank.ADMIN, Rank.DEVELOPER, Rank.SUPERVISOR,
             Rank.OWNER, Rank.STAFF_MANAGER, Rank.DIRECTOR, Rank.HR, Rank.SUPREME,
-            Rank.QA, Rank.BUILDER, Rank.MEDIA);
+            Rank.QA, Rank.BUILDER, Rank.MEDIA, Rank.TW);
 
     /** The reward for this rank, or null if it doesn't get one. */
     public static Tier tierOf(Rank rank) {
@@ -226,7 +226,7 @@ public class SupporterRewards implements Listener {
         core.getMysteryChestManager().removeAndAddMysteryStand(player); // Update mystery chest hologram
         core.getDataManager().saveData(data); // Save player data
 
-        core.getDailyRewards().refreshRewardsBlock(player, true);
+        core.getDailyRewards().refreshRewards(player, true);
     }
 
     // ---------------------------------------------------------------- storage

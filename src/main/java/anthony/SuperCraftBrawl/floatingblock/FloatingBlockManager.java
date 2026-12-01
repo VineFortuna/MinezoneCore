@@ -2,7 +2,6 @@ package anthony.SuperCraftBrawl.floatingblock;
 
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.gui.ClassesGUI;
-import anthony.SuperCraftBrawl.gui.RewardsGUI;
 import anthony.util.ItemHelper;
 import org.bukkit.*;
 import org.bukkit.entity.ArmorStand;
@@ -84,12 +83,10 @@ public final class FloatingBlockManager {
                 return;
             }
 
-            // The daily reward is an NPC now (see NPCManager), but the Rewards menu also holds the monthly supporter
-            // reward, so the REWARDS block stays where the Daily Reward block was. SCB CLASSES stands at the old Store
-            // spot (that block is part of SOCIALS & STORE now, so the spot was empty).
-            Location rewardsLoc     = new Location(w, 192.5, 108.2, 632.5);
-            Location scbClassesLoc  = new Location(w, 192.5, 108.2, 626.5);
+            // The REWARDS block stood here until it became the REWARDS NPC (see NPCManager), now it is SCB CLASSES
+            Location scbClassesLoc  = new Location(w, 192.5, 108.2, 632.5);
             Location socialsLoc     = new Location(w, 186.5, 108.2, 626.5);
+            Location storeLoc       = new Location(w, 192.5, 108.2, 626.5);
             Location classesLoc     = new Location(w, 186.5, 108.2, 632.5);
 
             /*
@@ -102,19 +99,7 @@ public final class FloatingBlockManager {
              * This removes old saved floating-block armor stands around these locations
              * before spawning the fresh plugin-controlled ones.
              */
-            cleanupSavedFloatingBlockStands(w, rewardsLoc, scbClassesLoc, socialsLoc, classesLoc);
-
-            // 1) REWARDS — opens the Rewards menu (daily reward + the monthly supporter reward).
-            // The subtitle is per-player via NMS metadata packets: how many rewards they can claim right now.
-            this.core.dailyRewardEntry = this.core.floatingBlocks.add(
-                    rewardsLoc,
-                    new ItemStack(Material.CHEST, 1, (short) 0),
-                    "&e&lREWARDS",
-                    (player) -> "&a" + this.core.getDailyRewards().claimableCount(player) + " &rto claim!",
-                    (player) -> {
-                        new RewardsGUI(this.core).inv.open(player);
-                    }
-            );
+            cleanupSavedFloatingBlockStands(w, scbClassesLoc, socialsLoc, storeLoc, classesLoc);
 
             // 1) SCB CLASSES, opens the Class Selector (the same menu as the Classes item and /classes). The Daily
             // Reward is an NPC now (see NPCManager), this block took its spot.

@@ -97,9 +97,9 @@ public class RewardsGUI implements InventoryProvider {
         lore.add("");
 
         if (tier != null) {
-            // Titled with their own rank, not the reward's: staff and media get the LEGENDARY reward under their own tag
-            PlayerData data = main.getDataManager().getPlayerData(player);
-            lore.add((data == null ? tier.rank : data.getRank()).getTag() + " &7Rewards:");
+            // Titled with the rank whose reward it is, not their own: staff, Media and TW get the LEGENDARY reward,
+            // so it says LEGENDARY
+            lore.add(tier.rank.getTag() + " &7Rewards:");
             lore.add("&a" + tier.tokens + " Tokens");
             lore.add("&a" + tier.exp + " EXP");
             lore.add("&a" + tier.rareChests + " " + ChestRarity.RARE.boldLabel() + " &aMysteryChest"
