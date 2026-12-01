@@ -3446,6 +3446,13 @@ public class GameManager implements Listener, PluginMessageListener {
 						this.cancel();
 					}
 
+					// This isn't great, but it's fine.
+					for (PotionEffect effect : player.getActivePotionEffects()) {
+						if (effect.getDuration() != Integer.MAX_VALUE) {
+							player.removePotionEffect(effect.getType());
+						}
+					}
+
 					ticks--;
 				}
 			};
