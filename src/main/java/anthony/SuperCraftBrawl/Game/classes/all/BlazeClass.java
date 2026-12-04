@@ -44,11 +44,15 @@ public class BlazeClass extends BaseClass {
 	private static final long RISE_POWDER_DELAY_TICKS = 6;
 	/** The gap between neighbouring blaze powders of the H, in blocks. */
 	private static final double H_SPACING = 0.7;
-	private static final double RISE_POWDER_SPEED = 1.6;
+	private static final double RISE_POWDER_SPEED = 0.9;
 	/** A blaze powder that hasn't hit anything is gone after this many ticks. */
 	private static final int RISE_POWDER_LIFETIME_TICKS = 60;
 	private static final double RISE_POWDER_DAMAGE = 5.0;
 	private static final int RISE_POWDER_FIRE_TICKS = 100;
+	/** A powder that went less than this part of its speed in a tick has hit a block. */
+	private static final double RISE_POWDER_BLOCK_HIT_FRACTION = 0.5;
+	/** A flame is drawn behind each powder this often (every 3rd tick), more would be too many with seven of them. */
+	private static final int RISE_POWDER_TRAIL_INTERVAL_TICKS = 3;
 	/** The H as (column, row) cells: two bars with the crossbar's middle between them. Row 1 is the top. */
 	private static final int[][] H_CELLS = {
 			{-1, 1}, {1, 1},
@@ -88,6 +92,11 @@ public class BlazeClass extends BaseClass {
 				fireballAbility.getAbilityName() + " Shooter &7(Right Click)",
 				"&7Shoot up to &e" + FIREBALL_AMOUNT + " &7fireballs before recharging",
 				"&7Fireballs do damage and set fire",
+				"",
+				"&7Left Click or drop the bow to reload,",
+				"&7all &e" + FIREBALL_AMOUNT + " &7fireballs come back after &e"
+						+ ItemHelper.formatDouble(fireballAbility.getCooldownDurationSeconds()) + "s",
+				"&7You can't shoot while reloading",
 				"",
 				"&7You can spam this ability"
 		);
@@ -175,6 +184,12 @@ public class BlazeClass extends BaseClass {
 		if (item == null) return;
 		if (player.getGameMode() == GameMode.SPECTATOR) return;
 
+		// Punching with the bow reloads the fireballs, see reload
+		if ((action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK) && item.isSimilar(fireballItem)) {
+			reload();
+			return;
+		}
+
 		if (action == Action.RIGHT_CLICK_BLOCK || action == Action.RIGHT_CLICK_AIR) {
 			// Fireball Ability
 			if (item.equals(weapon)) {
@@ -186,6 +201,38 @@ public class BlazeClass extends BaseClass {
 
 			if (item.equals(armyItem)) useArmyAbility();
 		}
+	}
+
+	/**
+	 * Dropping the bow reloads too. The drop itself is cancelled by the game, but while this runs the dropped item is
+	 * already out of the inventory, so a bow that isn't in it anymore is the one being dropped.
+	 */
+	@Override
+	public void onItemDropped() {
+		super.onItemDropped();
+		if (!isPlayerAlive()) return;
+		if (!player.getInventory().contains(Material.BOW)) reload();
+	}
+
+	/**
+	 * All the fireballs come back, but only after the same wait as when they run out, and the bow can't shoot until then.
+	 * With all of them left there is nothing to reload.
+	 */
+	private void reload() {
+		if (!isPlayerAlive()) return;
+		if (instance.getGameManager().spawnProt.containsKey(player)) return;
+
+		if (!fireballAbility.isReady()) {
+			player.sendMessage(ChatColorHelper.color("&c&l(!) &fYour fireballs are already reloading!"));
+			return;
+		}
+		if (fireballCounter >= FIREBALL_AMOUNT) {
+			player.sendMessage(ChatColorHelper.color("&c&l(!) &fYour fireballs are already fully charged!"));
+			return;
+		}
+
+		fireballAbility.use();
+		fireballCounter = FIREBALL_AMOUNT;
 	}
 
 	/** The player is launched first, and the H of blaze powders flies a moment later, from up in the air. */
@@ -253,6 +300,7 @@ public class BlazeClass extends BaseClass {
 	private void keepFlyingStraight(final ItemProjectile projectile, final Vector velocity) {
 		instance.trackClassTask(new BukkitRunnable() {
 			private int ticks = 0;
+			private Location previous;
 
 			@Override
 			public void run() {
@@ -267,15 +315,31 @@ public class BlazeClass extends BaseClass {
 					return;
 				}
 
+				// It has hit a block when it is on the ground or went a lot less far than it should have this tick. The
+				// projectiles notice a block by the velocity dropping to nothing, which setting it again every tick
+				// would hide: the powder would slide along the floor, into a player, and hit them from there. So the
+				// velocity is taken away instead, and the projectile ends where it hit
+				Location now = projectile.getEntity().getLocation();
+				if (previous != null && previous.getWorld() == now.getWorld()
+						&& (projectile.getEntity().isOnGround()
+						|| previous.distance(now) < velocity.length() * RISE_POWDER_BLOCK_HIT_FRACTION)) {
+					projectile.getEntity().setVelocity(new Vector(0, 0, 0));
+					cancel();
+					return;
+				}
+				previous = now;
+
 				projectile.getEntity().setVelocity(velocity.clone());
 
-				// A trail of flames behind it
-				ParticleBuilder flame = new ParticleBuilder(ParticleEffect.FLAME);
-				flame.setLocation(projectile.getEntity().getLocation());
-				flame.setOffset(0.05f, 0.05f, 0.05f);
-				flame.setSpeed(0.01f);
-				flame.setAmount(2);
-				flame.display(instance.players);
+				// A light trail of flames behind it: a single one every few ticks, there are seven powders at once
+				if (ticks % RISE_POWDER_TRAIL_INTERVAL_TICKS == 0) {
+					ParticleBuilder flame = new ParticleBuilder(ParticleEffect.FLAME);
+					flame.setLocation(projectile.getEntity().getLocation());
+					flame.setOffset(0.05f, 0.05f, 0.05f);
+					flame.setSpeed(0.01f);
+					flame.setAmount(1);
+					flame.display(instance.players);
+				}
 			}
 		}.runTaskTimer(instance.getGameManager().getMain(), 1L, 1L));
 	}

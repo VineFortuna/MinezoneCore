@@ -33,18 +33,24 @@ public class BedrockClass extends BaseClass {
 
 	// Invincibility
 	private static final double INVINCIBILITY_DURATION = 3;
-	private static final double INVINCIBILITY_COOLDOWN = 15;
+	private static final double INVINCIBILITY_COOLDOWN = 20;
 
 	// Lava
+	/** Seconds until one more lava is back. */
 	private static final double LAVA_COOLDOWN = 15;
+	private static final int MAX_LAVA_STACKS = 2;
 	/** Short on purpose: a lava source first updates after 30 ticks, so it is gone before it can turn into anything else. */
 	private static final long LAVA_DURATION_TICKS = 20;
 
 	private final ItemStack weapon;
 	private final ItemStack lavaItem;
+	/** Takes the place of the lava while there is none left. */
+	private final ItemStack outOfLavaItem;
 	private final Ability invincibilityAbility = new Ability("&8&lInvincibility", INVINCIBILITY_COOLDOWN, player);
 	private final Ability lavaAbility = new Ability("&6&lLava", LAVA_COOLDOWN, player);
 
+	/** The lava that can be placed, and the amount of the lava item. */
+	private int lavaStacks = MAX_LAVA_STACKS;
 	private ItemStack[] originalArmor;
 	private BukkitRunnable invincibility;
 	/** The air blocks that have lava in them until it is taken away again. */
@@ -81,7 +87,17 @@ public class BedrockClass extends BaseClass {
 				"&7Place lava on the face of",
 				"&7the block you click",
 				"",
-				"&7Duration: &a" + ItemHelper.formatDouble(LAVA_DURATION_TICKS / 20.0) + "&as"
+				"&7Duration: &a" + ItemHelper.formatDouble(LAVA_DURATION_TICKS / 20.0) + "&as",
+				"",
+				"&7Stacks up to &a" + MAX_LAVA_STACKS + "&7, one comes back",
+				"&7every &a" + ItemHelper.formatDouble(LAVA_COOLDOWN) + "&as"
+		);
+
+		outOfLavaItem = ItemHelper.setDetails(
+				new ItemStack(Material.BUCKET),
+				"&c&lOut of Lava!",
+				"",
+				"&7Lava comes back every &a" + ItemHelper.formatDouble(LAVA_COOLDOWN) + "&as"
 		);
 	}
 
@@ -90,14 +106,34 @@ public class BedrockClass extends BaseClass {
 		bedrockInvincibility = false; // To reset each life
 		invincibilityAbility.getCooldownInstance().reset();
 		lavaAbility.getCooldownInstance().reset();
+		lavaStacks = MAX_LAVA_STACKS; // Every life starts with all the lava
 
 		playerInv.setItem(0, weapon);
-		playerInv.setItem(1, lavaItem);
+		showLava(playerInv);
+	}
+
+	/** Puts the lava in the second slot with the stacks left as its amount, or the one for no lava. */
+	private void showLava(Inventory inventory) {
+		ItemStack shown = lavaStacks > 0 ? lavaItem.clone() : outOfLavaItem;
+		if (lavaStacks > 0) shown.setAmount(lavaStacks);
+		inventory.setItem(1, shown);
+	}
+
+	/** One more lava every LAVA_COOLDOWN seconds, until it is all there. */
+	private void regenerateLava() {
+		if (lavaStacks >= MAX_LAVA_STACKS || !lavaAbility.isReady()) return;
+
+		lavaStacks++;
+		if (lavaStacks < MAX_LAVA_STACKS) lavaAbility.use(); // The next one starts coming back
+		showLava(player.getInventory());
+		player.playSound(player.getLocation(), Sound.ITEM_PICKUP, 0.5f, 1.5f);
 	}
 
 	@Override
 	public void tick(int gameTicks) {
 		if (!isPlayerAlive()) return;
+
+		regenerateLava();
 
 		// Both cooldowns in one action bar
 		ActionBarManager.AbilityActionBar abilityActionBar = new ActionBarManager.AbilityActionBar(this, getActionBarManager());
@@ -114,7 +150,7 @@ public class BedrockClass extends BaseClass {
 
 		if (item.isSimilar(weapon)) {
 			useInvincibilityAbility();
-		} else if (item.isSimilar(lavaItem)) {
+		} else if (item.isSimilar(lavaItem) || item.isSimilar(outOfLavaItem)) {
 			event.setCancelled(true); // The bucket places nothing of its own
 			useLavaAbility(event);
 		}
@@ -177,7 +213,7 @@ public class BedrockClass extends BaseClass {
 	// -----------------------------------------------------------------------
 
 	private void useLavaAbility(PlayerInteractEvent event) {
-		if (!lavaAbility.isReady()) return;
+		if (lavaStacks <= 0) return;
 		if (instance.getGameManager().spawnProt.containsKey(player)) return;
 
 		if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
@@ -200,7 +236,10 @@ public class BedrockClass extends BaseClass {
 		instance.trackClassTask(removeLater);
 
 		target.setType(Material.LAVA);
-		lavaAbility.use();
+		// The first one placed after a full load starts the lava coming back
+		if (lavaStacks == MAX_LAVA_STACKS) lavaAbility.use();
+		lavaStacks--;
+		showLava(player.getInventory());
 		SoundManager.playSoundToAll(player, target.getLocation(), Sound.LAVA_POP, 1, 1);
 	}
 

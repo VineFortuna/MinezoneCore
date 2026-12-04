@@ -319,20 +319,6 @@ public class GameManager implements Listener, PluginMessageListener {
 		}
 	}
 
-	/**
-	 * A player frozen by a Creeper's Self Explode is not pushed by anything: whatever pushed them (a hit's knockback, an
-	 * explosion) is replaced by the velocity that holds them at their spot, so they don't move.
-	 */
-	@EventHandler(priority = EventPriority.HIGHEST)
-	public void onFrozenVelocity(org.bukkit.event.player.PlayerVelocityEvent event) {
-		Player frozenPlayer = event.getPlayer();
-		GameInstance instance = this.GetInstanceOfPlayer(frozenPlayer);
-		if (instance == null) return;
-		Location anchor = instance.frozen.get(frozenPlayer.getUniqueId());
-		if (anchor != null)
-			event.setVelocity(anthony.SuperCraftBrawl.Game.classes.all.CreeperClass.holdVelocity(anchor, frozenPlayer.getLocation()));
-	}
-
 	@EventHandler(ignoreCancelled = true)
 	public void onEntityDamage(EntityDamageEvent event) {
 		if (!(event.getEntity() instanceof Player))

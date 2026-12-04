@@ -28,8 +28,6 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.Potion;
 import org.bukkit.potion.PotionType;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
@@ -38,11 +36,6 @@ public class CreeperClass extends BaseClass {
 
 	/** Self Explode: the Creeper swells for this long (1.5 seconds), then blows up. */
 	private static final int CHARGE_TICKS = 30;
-	/** Slowness this strong means they can't walk, and this much Jump Boost (a huge one turns into none at all) can't jump. */
-	private static final int CHARGE_SLOWNESS = 6;
-	private static final int CHARGE_NO_JUMP = 128;
-	/** Back toward where they stood, as a part of the way each tick (the Shulker's levitation does the same). */
-	private static final double CHARGE_HOLD_STRENGTH = 0.5;
 	/** The blast reaches this far in every direction (a ball, so up and down count the same as sideways). */
 	private static final double BLAST_RADIUS = 7.0;
 	/** What someone standing right in the Creeper takes: 10 hearts. */
@@ -122,8 +115,8 @@ public class CreeperClass extends BaseClass {
 				new ItemStack(Material.STONE_BUTTON),
 				suicideAbility.getAbilityNameRightClickMessage(),
 				"",
-				"&7Charge up like a real Creeper, unable",
-				"&7to move, then explode and die, hurting",
+				"&7Charge up like a real Creeper, then",
+				"&7explode and die, hurting",
 				"&7&oeveryone &7within &a7 &7blocks, more the closer",
 				"",
 				"&7Right Click again while charging to cancel"
@@ -226,19 +219,10 @@ public class CreeperClass extends BaseClass {
 	/**
 	 * Like a real Creeper: it stops, hisses and swells, flashing white faster and faster, and then blows up.
 	 * <p>
-	 * It freezes them the way the Shulker's levitation does: they can't walk (Slowness) or jump (Jump Boost), and every
-	 * tick they are only pushed back toward the spot they stood at, so whatever their keys try to do is taken back at
-	 * once, in the air as well as on the ground. They are never teleported, which would snap their view when they turn
-	 * their head. A hit's knockback is turned into the same pull-back (GameManager#onFrozenVelocity), and the double jump
-	 * is off (DoubleJumpManager#OnToggleJump).
+	 * They can keep moving while it charges.
 	 */
 	private void useSuicideAbility() {
 		charging = true;
-		final Location anchor = player.getLocation();
-		instance.frozen.put(player.getUniqueId(), anchor);
-		player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, CHARGE_TICKS + 10, CHARGE_SLOWNESS, true));
-		player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, CHARGE_TICKS + 10, CHARGE_NO_JUMP, true));
-		player.setVelocity(new Vector(0, 0, 0));
 
 		chargeTask = instance.trackClassTask(new BukkitRunnable() {
 			private int ticks = 0;
@@ -262,9 +246,6 @@ public class CreeperClass extends BaseClass {
 					return;
 				}
 
-				// Stopped right where they were, on the ground or in the air: set again every tick
-				player.setVelocity(holdVelocity(anchor, player.getLocation()));
-
 				// The flash: white and back, quicker and quicker, like the Creeper's body swelling
 				int period = ticks < 12 ? 5 : ticks < 22 ? 3 : 2;
 				if (ticks == 0 || ++sinceFlash >= period) {
@@ -280,24 +261,12 @@ public class CreeperClass extends BaseClass {
 		}.runTaskTimer(instance.getGameManager().getMain(), 0L, 1L));
 	}
 
-	/** The velocity that takes someone back toward the spot they are held at: nothing when they are on it. */
-	public static Vector holdVelocity(Location anchor, Location now) {
-		return new Vector(
-				(anchor.getX() - now.getX()) * CHARGE_HOLD_STRENGTH,
-				(anchor.getY() - now.getY()) * CHARGE_HOLD_STRENGTH,
-				(anchor.getZ() - now.getZ()) * CHARGE_HOLD_STRENGTH);
-	}
-
 	/** Ends the charge: they can move again, and the class armor is back on unless they are dead. */
 	private void stopCharging(boolean restoreArmor) {
 		if (!charging) return;
 		charging = false;
 		chargeTask = null;
-		instance.frozen.remove(player.getUniqueId());
-
 		if (!player.isOnline()) return;
-		player.removePotionEffect(PotionEffectType.SLOW);
-		player.removePotionEffect(PotionEffectType.JUMP);
 		// Not onto a new class they switched to, or a dead player: they get their armor when they respawn
 		if (restoreArmor && instance.classes.get(player) == this) loadArmor(player);
 	}

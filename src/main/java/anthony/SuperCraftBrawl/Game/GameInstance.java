@@ -126,10 +126,6 @@ public class GameInstance implements WinEffects.Host {
     private final Map<UUID, List<BukkitTask>> perPlayerTasks = new HashMap<>();
     // Repeating tasks started by class abilities (see trackClassTask)
     private final List<BukkitTask> classTasks = new ArrayList<>();
-    /** The players a Shulker is levitating right now (see ShulkerClass), so one is not levitated twice. */
-    public final Set<UUID> levitating = new HashSet<>();
-    /** The players frozen in place by a Creeper's Self Explode, and the spot each is held at (see CreeperClass). */
-    public final java.util.Map<UUID, org.bukkit.Location> frozen = new java.util.HashMap<>();
     // What /gamestats shows for this game - outlives the game without keeping it in memory
     private final MatchStats matchStats = new MatchStats(this);
 

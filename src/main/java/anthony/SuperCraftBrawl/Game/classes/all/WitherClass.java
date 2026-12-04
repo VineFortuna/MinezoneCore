@@ -11,9 +11,11 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.WitherSkull;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
@@ -55,6 +57,11 @@ public class WitherClass extends BaseClass {
 				skullAbility.getAbilityName() + " Shooter &7(Right Click)",
 				"&7Shoot up to &e" + SKULL_AMOUNT + " &7skulls before recharging",
 				"&7Skulls explode and apply &8&oWither &e" + (wither.getAmplifier() + 1) + " &7for &e" + wither.getDuration() / 20 + "s",
+				"",
+				"&7Left Click or drop the bow to reload,",
+				"&7all &e" + SKULL_AMOUNT + " &7skulls come back after &e"
+						+ ItemHelper.formatDouble(skullAbility.getCooldownDurationSeconds()) + "s",
+				"&7You can't shoot while reloading",
 				"",
 				"&7You can spam this ability",
 				"&7Shoot down to boost yourself up"
@@ -117,6 +124,47 @@ public class WitherClass extends BaseClass {
 				damagedPlayer.addPotionEffect(wither);
 			}
 		}
+	}
+
+	/** Punching with the bow reloads the skulls, see reload. */
+	@Override
+	public void useItem(PlayerInteractEvent event) {
+		if (event.getAction() != Action.LEFT_CLICK_AIR && event.getAction() != Action.LEFT_CLICK_BLOCK) return;
+		ItemStack item = event.getItem();
+		if (item == null || !item.isSimilar(bow)) return;
+		reload();
+	}
+
+	/**
+	 * Dropping the bow reloads too. The drop itself is cancelled by the game, but while this runs the dropped item is
+	 * already out of the inventory, so a bow that isn't in it anymore is the one being dropped.
+	 */
+	@Override
+	public void onItemDropped() {
+		super.onItemDropped();
+		if (!isPlayerAlive()) return;
+		if (!player.getInventory().contains(Material.BOW)) reload();
+	}
+
+	/**
+	 * All the skulls come back, but only after the same wait as when they run out, and the bow can't shoot until then.
+	 * With all of them left there is nothing to reload.
+	 */
+	private void reload() {
+		if (!isPlayerAlive()) return;
+		if (instance.getGameManager().spawnProt.containsKey(player)) return;
+
+		if (!skullAbility.isReady()) {
+			player.sendMessage(ChatColorHelper.color("&c&l(!) &fYour skulls are already reloading!"));
+			return;
+		}
+		if (skullCounter >= SKULL_AMOUNT) {
+			player.sendMessage(ChatColorHelper.color("&c&l(!) &fYour skulls are already fully charged!"));
+			return;
+		}
+
+		skullAbility.use();
+		skullCounter = SKULL_AMOUNT;
 	}
 
 	@Override

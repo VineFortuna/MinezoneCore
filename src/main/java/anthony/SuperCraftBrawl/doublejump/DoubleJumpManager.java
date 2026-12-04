@@ -85,13 +85,6 @@ public class DoubleJumpManager implements Listener {
             return;
         }
 
-        // Frozen by a Creeper's Self Explode: not a single move, so no double jump either
-        GameInstance frozenIn = main.getGameManager().GetInstanceOfPlayer(player);
-        if (frozenIn != null && frozenIn.frozen.containsKey(player.getUniqueId())) {
-            event.setCancelled(true);
-            return;
-        }
-
         // Flag Wars spectators are GameMode.ADVENTURE (mirroring SCB's own spectator mechanism,
         // not vanilla GameMode.SPECTATOR), so they fall through the check above - same exemption
         // SCB's own spectators get further down, just for FWGameManager's spectator list instead.
