@@ -1,0 +1,297 @@
+package anthony.bots;
+
+import org.bukkit.Location;
+import org.bukkit.World;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.function.Predicate;
+
+/**
+ * Finds the way for a bot, over what it can really walk: along the ground, up one block (a jump) and down a few (a drop),
+ * never across a gap or onto anything dangerous. A bot that follows such a way can't walk off an edge by mistake.
+ */
+final class BotPathfinder {
+
+	/** The most a bot drops down on purpose: a fall of this many blocks does no damage. */
+	private static final int MAX_DROP = 3;
+	private static final int[][] DIRECTIONS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+	private static final double STEP_COST = 1.0;
+	private static final double JUMP_EXTRA_COST = 0.4;
+	private static final double DROP_EXTRA_COST = 0.3;
+	/** The corners of the body, so a way close to a wall is not taken diagonally through its corner. */
+	private static final double BODY_RADIUS = 0.3;
+	private static final double CLEAR_STEP = 0.4;
+
+	private BotPathfinder() {}
+
+	/** What a search found. */
+	static final class Search {
+		private final Map<BotCell, BotCell> parents = new HashMap<>();
+		private final Map<BotCell, Double> costs = new HashMap<>();
+		private BotCell closest;
+		private boolean reached;
+		private boolean exhausted;
+
+		/** Whether it got to the goal. */
+		boolean reached() {
+			return reached;
+		}
+
+		/** Whether it looked at everything it could get to without finding the goal: the goal can not be reached. */
+		boolean exhausted() {
+			return exhausted;
+		}
+
+		/** Every spot it got to, with what getting there costs. */
+		Map<BotCell, Double> costs() {
+			return costs;
+		}
+
+		/** The spot it got to that is closest to the goal. */
+		BotCell closest() {
+			return closest;
+		}
+
+		List<BotCell> pathTo(BotCell cell) {
+			List<BotCell> path = new ArrayList<>();
+			for (BotCell step = cell; step != null; step = parents.get(step)) path.add(step);
+			Collections.reverse(path);
+			return path;
+		}
+	}
+
+	/** Remembers what each spot is, since a search asks about the same ones again and again. */
+	private static final class Grid {
+		private final World world;
+		private final Map<Long, Boolean> walkable = new HashMap<>();
+
+		Grid(World world) {
+			this.world = world;
+		}
+
+		boolean isWalkable(int x, int y, int z) {
+			long key = ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (y & 0xFFF);
+			Boolean known = walkable.get(key);
+			if (known == null) {
+				known = BotPathfinder.isWalkable(world, x, y, z);
+				walkable.put(key, known);
+			}
+			return known;
+		}
+
+		boolean isFree(int x, int y, int z) {
+			return BotTerrain.isFree(BotTerrain.typeAt(world, x, y, z));
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	//  Spots
+	// -----------------------------------------------------------------------
+
+	/** A spot a bot can stand in: something to stand on, and room for its body. */
+	static boolean isWalkable(World world, int x, int y, int z) {
+		if (y < 1 || !world.isChunkLoaded(x >> 4, z >> 4)) return false;
+		return BotTerrain.isFloor(BotTerrain.typeAt(world, x, y - 1, z))
+				&& BotTerrain.isFree(BotTerrain.typeAt(world, x, y, z))
+				&& BotTerrain.isFree(BotTerrain.typeAt(world, x, y + 1, z));
+	}
+
+	/** The spot this location is in, or the closest one around it if it is in the air or inside a block. Null if there is none. */
+	static BotCell cellAt(Location at) {
+		return nearestWalkable(at.getWorld(), at.getBlockX(), (int) Math.floor(at.getY() + 0.05), at.getBlockZ(), 1, 1, 3);
+	}
+
+	/**
+	 * The walkable spot closest to this one: looking at columns further and further out, within the given distance sideways,
+	 * up and down. Null if there is none.
+	 */
+	static BotCell nearestWalkable(World world, int x, int y, int z, int radius, int up, int down) {
+		BotCell best = null;
+		double bestDistance = Double.MAX_VALUE;
+
+		for (int dx = -radius; dx <= radius; dx++) {
+			for (int dz = -radius; dz <= radius; dz++) {
+				for (int dy = up; dy >= -down; dy--) {
+					if (!isWalkable(world, x + dx, y + dy, z + dz)) continue;
+					double distance = dx * dx + dz * dz + dy * dy * 1.5;
+					if (distance < bestDistance) {
+						bestDistance = distance;
+						best = new BotCell(x + dx, y + dy, z + dz);
+					}
+				}
+			}
+		}
+		return best;
+	}
+
+	// -----------------------------------------------------------------------
+	//  Searching
+	// -----------------------------------------------------------------------
+
+	/**
+	 * The way from one spot to another. With no goal it finds every spot it can get to instead (for a bot that just wants
+	 * somewhere to go). It looks at no more than that many spots, and only at the ones the zone allows.
+	 */
+	static Search search(World world, BotCell start, BotCell goal, int maxSpots, Predicate<BotCell> zone) {
+		Search search = new Search();
+		Grid grid = new Grid(world);
+
+		PriorityQueue<Node> queue = new PriorityQueue<>();
+		queue.add(new Node(start, 0, 0));
+		search.costs.put(start, 0.0);
+		search.closest = start;
+		double closestDistance = goal == null ? 0 : distance(start, goal);
+
+		int looked = 0;
+		List<BotCell> neighbors = new ArrayList<>(8);
+		while (!queue.isEmpty() && looked < maxSpots) {
+			Node node = queue.poll();
+			if (node.cost > search.costs.get(node.cell)) continue; // a cheaper way here was found since
+
+			looked++;
+			if (goal != null && node.cell.equals(goal)) {
+				search.reached = true;
+				search.closest = node.cell;
+				return search;
+			}
+
+			if (goal != null) {
+				double distance = distance(node.cell, goal);
+				if (distance < closestDistance) {
+					closestDistance = distance;
+					search.closest = node.cell;
+				}
+			}
+
+			neighbors.clear();
+			neighbors(grid, node.cell, neighbors);
+			for (BotCell next : neighbors) {
+				if (zone != null && !zone.test(next)) continue;
+
+				double cost = node.cost + stepCost(node.cell, next);
+				Double known = search.costs.get(next);
+				if (known != null && known <= cost) continue;
+
+				search.costs.put(next, cost);
+				search.parents.put(next, node.cell);
+				queue.add(new Node(next, cost, goal == null ? 0 : distance(next, goal)));
+			}
+		}
+
+		search.exhausted = queue.isEmpty();
+		return search;
+	}
+
+	private static final class Node implements Comparable<Node> {
+		final BotCell cell;
+		final double cost;
+		final double priority;
+
+		Node(BotCell cell, double cost, double distanceToGoal) {
+			this.cell = cell;
+			this.cost = cost;
+			this.priority = cost + distanceToGoal;
+		}
+
+		@Override
+		public int compareTo(Node other) {
+			return Double.compare(priority, other.priority);
+		}
+	}
+
+	private static double distance(BotCell from, BotCell to) {
+		return Math.abs(from.x - to.x) + Math.abs(from.z - to.z) + Math.abs(from.y - to.y);
+	}
+
+	private static double stepCost(BotCell from, BotCell to) {
+		double cost = STEP_COST;
+		if (to.y > from.y) cost += JUMP_EXTRA_COST;
+		if (to.y < from.y) cost += DROP_EXTRA_COST * (from.y - to.y);
+		return cost;
+	}
+
+	/** The spots one step from this one: level, up one (a jump), or down a few (a drop). */
+	private static void neighbors(Grid grid, BotCell from, List<BotCell> out) {
+		for (int[] direction : DIRECTIONS) {
+			int x = from.x + direction[0];
+			int z = from.z + direction[1];
+
+			if (grid.isWalkable(x, from.y, z)) {
+				out.add(new BotCell(x, from.y, z));
+			} else if (grid.isWalkable(x, from.y + 1, z) && grid.isFree(from.x, from.y + 2, from.z)) {
+				out.add(new BotCell(x, from.y + 1, z));
+			} else if (grid.isFree(x, from.y, z) && grid.isFree(x, from.y + 1, z)) {
+				addDrop(grid, x, from.y, z, out);
+			}
+		}
+	}
+
+	/** Walking off a ledge: the first place down that can be stood on, if it is not too far. */
+	private static void addDrop(Grid grid, int x, int fromY, int z, List<BotCell> out) {
+		for (int drop = 1; drop <= MAX_DROP; drop++) {
+			if (grid.isWalkable(x, fromY - drop, z)) {
+				out.add(new BotCell(x, fromY - drop, z));
+				return;
+			}
+			if (!grid.isFree(x, fromY - drop, z)) return;
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	//  Making a way look walked by a person
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Takes out the corners a person would cut: wherever a stretch of the way is level and clear in a straight line, the
+	 * steps in between are left out, so the bot walks the line.
+	 */
+	static List<BotCell> smooth(World world, List<BotCell> path) {
+		List<BotCell> smooth = new ArrayList<>();
+		int index = 0;
+		smooth.add(path.get(0));
+
+		while (index < path.size() - 1) {
+			int next = index + 1;
+			for (int candidate = path.size() - 1; candidate > index + 1; candidate--) {
+				if (isClearLine(world, path, index, candidate)) {
+					next = candidate;
+					break;
+				}
+			}
+			smooth.add(path.get(next));
+			index = next;
+		}
+		return smooth;
+	}
+
+	/** Level all the way, and room for the whole body along the straight line between the two. */
+	private static boolean isClearLine(World world, List<BotCell> path, int from, int to) {
+		BotCell start = path.get(from);
+		BotCell end = path.get(to);
+		for (int i = from; i <= to; i++) {
+			if (path.get(i).y != start.y) return false;
+		}
+
+		double length = start.flatDistanceTo(end);
+		int samples = (int) Math.ceil(length / CLEAR_STEP);
+		for (int i = 1; i < samples; i++) {
+			double progress = (double) i / samples;
+			double x = start.centerX() + (end.centerX() - start.centerX()) * progress;
+			double z = start.centerZ() + (end.centerZ() - start.centerZ()) * progress;
+
+			for (int cornerX = -1; cornerX <= 1; cornerX += 2) {
+				for (int cornerZ = -1; cornerZ <= 1; cornerZ += 2) {
+					int blockX = (int) Math.floor(x + cornerX * BODY_RADIUS);
+					int blockZ = (int) Math.floor(z + cornerZ * BODY_RADIUS);
+					if (!isWalkable(world, blockX, start.y, blockZ)) return false;
+				}
+			}
+		}
+		return true;
+	}
+}

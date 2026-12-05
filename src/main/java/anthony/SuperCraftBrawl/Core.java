@@ -109,6 +109,7 @@ public class Core extends JavaPlugin implements Listener {
     public FreeClassesGUI inventoryGUI;
     public anthony.CrystalWars.game.GameManager gm;
     public anthony.flagwars.FWGameManager fwGameManager;
+    private anthony.bots.BotManager botManager;
     public DonorClassesGUI donorGUI;
     public GameSelectorGUI hubGUI;
     public Commands commands;
@@ -382,6 +383,15 @@ public class Core extends JavaPlugin implements Listener {
 
     public anthony.flagwars.FWGameManager getFwGameManager() {
         return fwGameManager;
+    }
+
+    public anthony.bots.BotManager getBotManager() {
+        return botManager;
+    }
+
+    /** Null if the game tab list could not be started. */
+    public anthony.SuperCraftBrawl.tablist.GameTablistManager getGameTablistManager() {
+        return gameTablistManager;
     }
 
     public boolean isPlayerInAnyGame(Player player) {
@@ -994,6 +1004,13 @@ public class Core extends JavaPlugin implements Listener {
             presentResetCommand.setExecutor(new anthony.SuperCraftBrawl.christmas.PresentResetCommand(this));
         else
             System.out.print("presentreset was null!");
+
+        PluginCommand botsCommand = getCommand("bots");
+        if (botsCommand != null) {
+            botManager = new anthony.bots.BotManager(this);
+            botsCommand.setExecutor(new anthony.bots.BotCommand(this, botManager));
+        } else
+            System.out.print("bots was null!");
 
         anthony.SuperCraftBrawl.battlepass.BattlePassTierCommand tierCommand =
                 new anthony.SuperCraftBrawl.battlepass.BattlePassTierCommand(this);
@@ -2647,6 +2664,8 @@ public class Core extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (botManager != null)
+            botManager.shutdown(); // takes the bots out of their games before those are ended
         if (lobbyMusic != null)
             lobbyMusic.shutdown();
         if (sleighManager != null)
