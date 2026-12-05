@@ -75,6 +75,7 @@ public class FWGameInstance {
 	private final FWTeamUpgradeManager teamUpgradeManager;
 	private final FWGameSettings gameSettings;
 	private final FWChestHologramManager chestHologramManager;
+	private final FWHealthTracker healthTracker;
 	private final FWTrapManager trapManager;
 
 	private FWGameState state = FWGameState.WAITING;
@@ -100,6 +101,7 @@ public class FWGameInstance {
 		this.teamUpgradeManager = new FWTeamUpgradeManager(this);
 		this.gameSettings = new FWGameSettings(this);
 		this.chestHologramManager = new FWChestHologramManager(this);
+		this.healthTracker = new FWHealthTracker(this);
 		this.trapManager = new FWTrapManager(this);
 
 		// Peaceful removes hostile mobs the moment they spawn (the Pokeball Zombies and Skeletons)
@@ -480,6 +482,7 @@ public class FWGameInstance {
 	 */
 	public void addSpectator(Player player) {
 		spectators.add(player);
+		FWExplosionVisuals.install(manager, player);
 
 		for (FWTeam team : teams.values()) {
 			for (UUID uuid : team.getMembers()) {
@@ -736,6 +739,7 @@ public class FWGameInstance {
 				Player p = Bukkit.getPlayer(uuid);
 				if (p == null) continue;
 
+				FWExplosionVisuals.install(manager, p);
 				p.teleport(site.getSpawn());
 				p.setGameMode(GameMode.SURVIVAL);
 				p.setHealth(20.0);
@@ -747,6 +751,7 @@ public class FWGameInstance {
 
 		flagManager.spawnAll();
 		chestHologramManager.start();
+		healthTracker.start();
 		trapManager.start();
 		resourceGenerator.start();
 		teamUpgradeManager.start();
@@ -1388,6 +1393,7 @@ public class FWGameInstance {
 	private void resetAndClear() {
 		resourceGenerator.stop();
 		chestHologramManager.stop();
+		healthTracker.stop();
 		trapManager.stop();
 		flagManager.despawnAll();
 		teamUpgradeManager.stop();
