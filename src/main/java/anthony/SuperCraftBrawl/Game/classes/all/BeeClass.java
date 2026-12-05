@@ -34,7 +34,7 @@ public class BeeClass extends BaseClass {
 		baseVerticalJump = 1.2;
 		createArmor(
 				null,
-				"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvODU1NGIyMTdmMjBmNWNmZjE0YWI0NGRkMjhhMWU5M2VmM2EyYTJiZGQzMjU2ZTlmOWYzMzk0NmU3MDEwYTc3OCJ9fX0=",
+				"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOWM3MmMxMzIwNzNlYzVhMDU4MjE4ZDZmYmZiNGE5OTcwNjUyY2VkOTIxNGQ1M2Y0ZjYxNGIzOTAyZmQ5OWE3YSJ9fX0=",
 				"FFB526",
 				"451309",
 				"FFB526",
