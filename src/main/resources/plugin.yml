@@ -225,6 +225,10 @@ commands:
    fwsetup:
       description: Staff tool to configure a Flag Wars map
       permission: fw.admin
+   bots:
+      description: Staff tool to turn the bots on and off
+      usage: /bots <on|off|status>
+      permission: scb.bots
    partychatmute:
      description: Disable party messages
      aliases: [ pcm ]
@@ -243,6 +247,7 @@ permissions:
          scb.ignite: true
          scb.give: true
          fw.admin: true
+         scb.bots: true
          scb.purchases: true
          punish.networkban: true
    scb.developer:

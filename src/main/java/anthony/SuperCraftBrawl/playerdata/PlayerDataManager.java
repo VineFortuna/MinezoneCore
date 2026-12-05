@@ -46,6 +46,11 @@ public class PlayerDataManager implements Listener {
 		return playerData.get(player);
 	}
 
+	/** Gives a player that is not a real connection (a bot) its data, without loading anything: it is never saved either (see saveData). */
+	public void registerMemoryOnly(Player player, PlayerData data) {
+		playerData.put(player, data);
+	}
+
 	public PlayerData getOffPlayerData(OfflinePlayer player) {
 		return playerData.get(player);
 	}
@@ -525,6 +530,8 @@ public class PlayerDataManager implements Listener {
 	}
 
 	public void saveData(PlayerData data) {
+		if (data.memoryOnly) return;
+
 		System.out.print("Saving data for " + data.playerName);
 		// Saved apart from the rest so a missing column can never stop the main data from saving
 		manager.executeUpdateCommand("UPDATE PlayerData SET GameStartSound = " + data.gameStartSound

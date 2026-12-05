@@ -172,8 +172,16 @@ public class GameTablistManager implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        Player quitter = event.getPlayer();
+        unregister(event.getPlayer());
+    }
 
+    /** For a player who joined without a join event (a bot): its filter is put on, so it is kept in sync like anyone else. */
+    public void register(Player player) {
+        attach(player);
+    }
+
+    /** What happens when a player leaves, for somebody who leaves without a quit event too. */
+    public void unregister(Player quitter) {
         // The filter goes with their connection. Done first, so the removals below pass through the other viewers' filters
         views.remove(quitter.getUniqueId());
 

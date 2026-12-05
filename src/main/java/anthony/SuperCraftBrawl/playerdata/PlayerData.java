@@ -55,6 +55,9 @@ public class PlayerData {
 	/** 1 once a LEGENDARY (or higher) player has logged in with Building Mode on for the first time. */
 	public int legendaryBuildGiven = 0;
 
+	/** The data of a bot: it only lives in memory and is never written to the database. */
+	public boolean memoryOnly = false;
+
 	public HashMap<Integer, ClassDetails> playerClasses = new HashMap<>();
 	public HashMap<Integer, FishingDetails> playerFishing = new HashMap<>();
 	public HashMap<Integer, ParkourDetails> playerParkour = new HashMap<>();
