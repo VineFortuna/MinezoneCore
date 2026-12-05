@@ -19,6 +19,7 @@ import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.classes.all.LargeFernClass;
 import anthony.SuperCraftBrawl.Game.classes.all.ParrotClass;
+import anthony.SuperCraftBrawl.Game.classes.all.SilverfishClass;
 import anthony.SuperCraftBrawl.Game.events.SantaFlyoverEvent;
 import anthony.SuperCraftBrawl.Game.map.DuosMaps;
 import anthony.SuperCraftBrawl.Game.map.MapInstance;
@@ -3717,6 +3718,8 @@ public class GameInstance implements WinEffects.Host {
                 } else if (baseClass != null && baseClass.getType() == ClassType.Parrot) {
                     ParrotClass parrotClass = (ParrotClass) baseClass;
                     if (parrotClass.isDanceAbilityActive()) parrotClass.cleanupDanceAbility();
+                } else if (baseClass != null && baseClass.getType() == ClassType.Silverfish) {
+                    ((SilverfishClass) baseClass).cleanupWalls();
                 } else if (baseClass != null && baseClass.getType() == ClassType.Pig) {
                     player.removePotionEffect(PotionEffectType.SPEED);
                 }

@@ -15,6 +15,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Creature;
 import org.bukkit.entity.Entity;
@@ -22,6 +23,7 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Silverfish;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -29,6 +31,7 @@ import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
@@ -51,7 +54,7 @@ public class SilverfishClass extends BaseClass {
 	private static final long WALL_BREAKING_DELAY_TICKS = 4;
 	private static final long SILVERFISH_DESPAWN_TICKS = 10 * 20;
 	private static final Material[] REPLACEABLE_BLOCKS = {
-			Material.AIR, Material.GRASS, Material.LONG_GRASS, Material.VINE,
+			Material.AIR, Material.LONG_GRASS, Material.VINE, Material.SNOW,
 			Material.WATER, Material.STATIONARY_WATER, Material.LAVA, Material.STATIONARY_LAVA
 	};
 
@@ -64,6 +67,8 @@ public class SilverfishClass extends BaseClass {
 	private final Random random = new Random();
 	/** Gives every wall its own metadata key on its blocks, so walls placed on top of each other never break each other's blocks. */
 	private int wallCounter = 0;
+	/** The walls that are still breaking, so they can be removed when the player leaves or loses. */
+	private final List<SilverfishWall> activeWalls = new ArrayList<>();
 
 	public SilverfishClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -198,6 +203,19 @@ public class SilverfishClass extends BaseClass {
 	}
 
 	@Override
+	public void onDeath(PlayerDeathEvent e) {
+		super.onDeath(e);
+		if (lives <= 0) cleanupWalls();
+	}
+
+	/** Removes every wall that is still standing. */
+	public void cleanupWalls() {
+		for (SilverfishWall wall : activeWalls)
+			wall.remove();
+		activeWalls.clear();
+	}
+
+	@Override
 	public ClassType getType() {
 		return ClassType.Silverfish;
 	}
@@ -211,10 +229,11 @@ public class SilverfishClass extends BaseClass {
 	private class SilverfishWall {
 		/** Only the blocks this wall placed carry this key, so breaking one wall never touches another. */
 		private final String metadataKey;
-		/** The blocks of the wall, in the order they will break. */
-		private final List<Location> wallBlocks = new ArrayList<>();
+		/** What was there before each block of the wall, in the order they will break, so it can be put back. */
+		private final List<BlockState> wallBlocks = new ArrayList<>();
 		/** The silverfish this wall spawned, the only ones it removes when it is over. */
 		private final List<Silverfish> spawnedSilverfish = new ArrayList<>();
+		private BukkitTask breakingTask;
 
 		private SilverfishWall(int wallId) {
 			this.metadataKey = player.getDisplayName() + "Silverfish Block " + wallId;
@@ -225,8 +244,11 @@ public class SilverfishClass extends BaseClass {
 
 			for (int y = 1; y <= WALL_HEIGHT; y++) {
 				for (int i = -(WALL_WIDTH / 2); i <= WALL_WIDTH / 2; i++) {
-					Location blockLocation = base.clone().add(i * step[0], y, i * step[1]);
-					if (setRandomSilverfishBlock(blockLocation)) wallBlocks.add(blockLocation);
+					Block block = base.clone().add(i * step[0], y, i * step[1]).getBlock();
+					if (!Arrays.asList(REPLACEABLE_BLOCKS).contains(block.getType())) continue;
+
+					wallBlocks.add(block.getState());
+					setRandomSilverfishBlock(block);
 				}
 			}
 
@@ -251,16 +273,9 @@ public class SilverfishClass extends BaseClass {
 
 		/**
 		 * Turns the block into one a silverfish can spawn from: stone, cobblestone, or a stone brick
-		 * (normal, mossy, cracked or chiseled). Only blocks that can be replaced are, and they get this
-		 * wall's metadata so it knows which ones are its own.
-		 *
-		 * @return whether the block was replaced
+		 * (normal, mossy, cracked or chiseled). It gets this wall's metadata so it knows which ones are its own.
 		 */
-		@SuppressWarnings("deprecation")
-		private boolean setRandomSilverfishBlock(Location location) {
-			Block block = location.getBlock();
-			if (!Arrays.asList(REPLACEABLE_BLOCKS).contains(block.getType())) return false;
-
+		private void setRandomSilverfishBlock(Block block) {
 			switch (random.nextInt(8)) {
 				case 0: block.setType(Material.STONE); break;
 				case 1: block.setType(Material.COBBLESTONE); break;
@@ -271,7 +286,6 @@ public class SilverfishClass extends BaseClass {
 			}
 
 			block.setMetadata(metadataKey, new FixedMetadataValue(instance.getGameManager().getMain(), true));
-			return true;
 		}
 
 		@SuppressWarnings("deprecation")
@@ -282,13 +296,17 @@ public class SilverfishClass extends BaseClass {
 
 		/** Breaks the blocks one at a time in random order after a moment, then removes the silverfish. */
 		private void startBreaking() {
-			instance.trackClassTask(new BukkitRunnable() {
+			activeWalls.add(this);
+			breakingTask = instance.trackClassTask(new BukkitRunnable() {
 				private int broken = 0;
 
 				@Override
 				public void run() {
 					breakWallBlock(wallBlocks.get(broken));
-					if (++broken >= wallBlocks.size()) cancel();
+					if (++broken >= wallBlocks.size()) {
+						cancel();
+						activeWalls.remove(SilverfishWall.this);
+					}
 				}
 			}.runTaskTimer(instance.getGameManager().getMain(), WALL_START_BREAKING_TICKS, WALL_BREAKING_DELAY_TICKS));
 
@@ -299,14 +317,33 @@ public class SilverfishClass extends BaseClass {
 			}, SILVERFISH_DESPAWN_TICKS));
 		}
 
-		@SuppressWarnings("deprecation")
-		private void breakWallBlock(Location location) {
-			Block block = location.getBlock();
-			if (!block.hasMetadata(metadataKey)) return;
+		/** Stops the breaking and puts back the original blocks that are left, without spawning silverfish. */
+		private void remove() {
+			if (breakingTask != null) breakingTask.cancel();
+
+			for (BlockState original : wallBlocks)
+				restoreBlock(original);
+		}
+
+		/**
+		 * Puts the original block back, if this wall's block is still there.
+		 *
+		 * @return whether the block was restored
+		 */
+		private boolean restoreBlock(BlockState original) {
+			Block block = original.getBlock();
+			if (!block.hasMetadata(metadataKey)) return false;
 
 			block.removeMetadata(metadataKey, instance.getGameManager().getMain());
-			block.setType(Material.AIR);
+			original.update(true, false);
+			return true;
+		}
 
+		@SuppressWarnings("deprecation")
+		private void breakWallBlock(BlockState original) {
+			if (!restoreBlock(original)) return;
+
+			Location location = original.getLocation();
 			SoundManager.playSoundToAll(player, location, Sound.DIG_STONE, 1, 1);
 			for (int i = 0; i < 8; i++) {
 				location.getWorld().playEffect(location, Effect.TILE_BREAK, Material.STONE.getId());
