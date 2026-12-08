@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.Function;
 
 /**
  * A bot with nothing to do but be around (or, when restless, a bot that is looking for someone and keeps on the move): it stands for a while, looking about, then walks to some other spot far enough
@@ -49,7 +50,7 @@ final class WanderBrain implements BotBrain {
 	private final BotNavigator navigator = new BotNavigator();
 	private final double radius;
 	private final boolean avoidParkour;
-	private final BotPathfinder.Rules rules;
+	private final Function<Bot, BotPathfinder.Rules> rules;
 	private final boolean restless;
 
 	/** Where it lives; null until it is first seen, and then it is where it was. */
@@ -60,7 +61,7 @@ final class WanderBrain implements BotBrain {
 	private boolean airJumpDone;
 
 	/** A bot that wanders within that many blocks of this place (or of where it first is, if there is none). */
-	private WanderBrain(Location home, double radius, boolean avoidParkour, BotPathfinder.Rules rules, boolean restless) {
+	private WanderBrain(Location home, double radius, boolean avoidParkour, Function<Bot, BotPathfinder.Rules> rules, boolean restless) {
 		this.home = home == null ? null : home.clone();
 		this.radius = radius;
 		this.avoidParkour = avoidParkour;
@@ -70,11 +71,11 @@ final class WanderBrain implements BotBrain {
 
 	/** Wanders on foot, standing around for a good while between trips: the lobby, or waiting for a game to start. */
 	static WanderBrain calm(Location home, double radius, boolean avoidParkour) {
-		return new WanderBrain(home, radius, avoidParkour, BotPathfinder.Rules.ON_FOOT, false);
+		return new WanderBrain(home, radius, avoidParkour, bot -> BotPathfinder.Rules.ON_FOOT, false);
 	}
 
-	/** Always on the move, over every island it can climb or leap to: looking for someone to fight. */
-	static WanderBrain restless(double radius, BotPathfinder.Rules rules) {
+	/** Always on the move, over every island it can climb or jump to (by the rules it is given, which can change): looking for someone to fight. */
+	static WanderBrain restless(double radius, Function<Bot, BotPathfinder.Rules> rules) {
 		return new WanderBrain(null, radius, false, rules, true);
 	}
 
@@ -120,7 +121,7 @@ final class WanderBrain implements BotBrain {
 		if (start == null) return;
 
 		World world = here.getWorld();
-		BotPathfinder.Search reachable = BotPathfinder.search(world, start, null, SPOTS_LOOKED_AT, this::isInsideArea, rules);
+		BotPathfinder.Search reachable = BotPathfinder.search(world, start, null, SPOTS_LOOKED_AT, this::isInsideArea, rules.apply(bot));
 		BotCell destination = pickDestination(reachable);
 		if (destination == null) return;
 

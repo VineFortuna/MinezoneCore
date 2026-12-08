@@ -16,7 +16,7 @@ import java.util.Random;
  *
  * Before the game starts it waits around like anyone. Once it is on, it picks someone to
  * fight, runs to them the way a person would (over the ground, up steps, never off an edge, and with its double jump up
- * high walls and across gaps), fights them close up with strafing, hops and clicks that sometimes miss, and when it is
+ * high walls and across gaps, as far as its class's jumps reach), fights them close up with strafing, hops and clicks that sometimes miss, and when it is
  * knocked off the island it double jumps back. It never waits for someone to come (a player or another bot): it looks
  * around the map until it sees them and then goes their way, and with nobody it can get to, it keeps walking all over
  * the map looking for them.
@@ -62,8 +62,6 @@ final class FighterBrain implements BotBrain {
 	private static final int RECOVERY_AIM_GRACE_TICKS = 6;
 	private static final float RECOVERY_AIM_DEGREES = 40f;
 
-	/** What the bots can do in Super Craft Bros: no fall damage, and they double jump over walls and gaps. */
-	private static final BotPathfinder.Rules RULES = BotPathfinder.Rules.SCB;
 	/** A leap is risky when someone is this close to where it would land. */
 	private static final double LEAP_DANGER_RADIUS = 7;
 	private static final double LEAP_DANGER_HEIGHT = 4;
@@ -144,7 +142,7 @@ final class FighterBrain implements BotBrain {
 		if (body.isOnGround()) {
 			recoveryCell = null;
 			recoveryTicks = 0;
-		} else if (body.isFalling() && !navigator.isLeaping(body) && !BotTerrain.hasGroundBelow(me, VOID_DEPTH)) {
+		} else if (body.isFalling() && !navigator.isJumpingAcross(body) && !BotTerrain.hasGroundBelow(me, VOID_DEPTH)) {
 			recoverFromFall(bot, me);
 			return;
 		}
@@ -172,7 +170,7 @@ final class FighterBrain implements BotBrain {
 	private void startGame(GameInstance game) {
 		lastGame = game;
 		waiting = WanderBrain.calm(null, WAITING_ROOM_RADIUS, false);
-		roaming = WanderBrain.restless(ROAMING_RADIUS, RULES);
+		roaming = WanderBrain.restless(ROAMING_RADIUS, this::rulesFor);
 		navigator.clear();
 		aim.reset();
 		target = null;
@@ -190,7 +188,7 @@ final class FighterBrain implements BotBrain {
 		boolean goalMoved = navigator.isActive() && flatDistance(them, navigator.destination()) > GOAL_MOVED_BLOCKS;
 		if (--ticksUntilReplan <= 0 || goalMoved) {
 			ticksUntilReplan = REPLAN_TICKS + random.nextInt(REPLAN_SPREAD_TICKS);
-			planWayTo(me, them);
+			planWayTo(bot, me, them);
 		}
 
 		if (navigator.isActive()) {
@@ -234,7 +232,7 @@ final class FighterBrain implements BotBrain {
 	 */
 	private boolean isHoldingBackFromLeap(Bot bot, Location me, Location them) {
 		BotCell next = navigator.upcoming();
-		boolean aboutToLeap = next != null && next.move == BotCell.Move.LEAP && bot.body().isOnGround();
+		boolean aboutToLeap = next != null && next.isGapJump() && bot.body().isOnGround();
 		if (!aboutToLeap) {
 			leapApproved = false;
 			return false;
@@ -287,7 +285,7 @@ final class FighterBrain implements BotBrain {
 		return gapToTarget;
 	}
 
-	private void planWayTo(Location me, Location them) {
+	private void planWayTo(Bot bot, Location me, Location them) {
 		BotCell start = BotPathfinder.cellAt(me);
 		BotCell goal = BotPathfinder.nearestWalkable(me.getWorld(), them.getBlockX(), them.getBlockY(), them.getBlockZ(), 2, 3, 6);
 		if (start == null || goal == null) {
@@ -295,10 +293,15 @@ final class FighterBrain implements BotBrain {
 			return;
 		}
 
-		BotPathfinder.Search search = BotPathfinder.search(me.getWorld(), start, goal, PATH_SPOTS_LOOKED_AT, null, RULES);
+		BotPathfinder.Search search = BotPathfinder.search(me.getWorld(), start, goal, PATH_SPOTS_LOOKED_AT, null, rulesFor(bot));
 		List<BotCell> way = search.pathTo(search.closest());
 		if (way.size() > 1) navigator.start(BotPathfinder.smooth(me.getWorld(), way)); // all the way, or as near as it got
 		else navigator.clear();
+	}
+
+	/** What this bot can do right now: how far its jumps carry depends on its class's double jump and any Jump Boost it has. */
+	private BotPathfinder.Rules rulesFor(Bot bot) {
+		return BotPathfinder.Rules.superCraftBros(bot.jumpReach());
 	}
 
 	// -----------------------------------------------------------------------
