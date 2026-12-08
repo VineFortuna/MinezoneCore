@@ -417,7 +417,7 @@ public class FWTrapManager {
 				buildCage(defender, target);
 				break;
 			case MINING_FATIGUE:
-				target.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_DIGGING, 10 * 20, 2), true);
+				target.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_DIGGING, 8 * 20, 0), true);
 				break;
 			case MLG:
 				target.setVelocity(new Vector(0, 2.5, 0));

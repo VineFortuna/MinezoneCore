@@ -999,6 +999,20 @@ public class Core extends JavaPlugin implements Listener {
         else
             System.out.print("minecadelobby was null!");
 
+        PluginCommand tpCommand = getCommand("tp");
+        if (tpCommand != null) {
+            anthony.SuperCraftBrawl.commands.TpCommand tp = new anthony.SuperCraftBrawl.commands.TpCommand(this);
+            tpCommand.setExecutor(tp);
+            tpCommand.setTabCompleter(tp);
+        } else
+            System.out.print("tp was null!");
+
+        PluginCommand sethBlingCommand = getCommand("sethbling");
+        if (sethBlingCommand != null)
+            sethBlingCommand.setExecutor(new anthony.SuperCraftBrawl.commands.SethBlingCommand(this));
+        else
+            System.out.print("sethbling was null!");
+
         PluginCommand presentResetCommand = getCommand("presentreset");
         if (presentResetCommand != null)
             presentResetCommand.setExecutor(new anthony.SuperCraftBrawl.christmas.PresentResetCommand(this));
@@ -1876,40 +1890,6 @@ public class Core extends JavaPlugin implements Listener {
             if (cmd.getName().equalsIgnoreCase("store")) {
                 player.sendMessage(color("&d&l(!) &rWant to help support the server? Purchase a rank" +
                         " at &ahttps://minezone.club/store"));
-            }
-
-            if (cmd.getName().equalsIgnoreCase("tp")) {
-                if (player.hasPermission("scb.tp")) {
-                    if (args.length == 0) {
-                        player.sendMessage(color("&r&l(!) &rList of Teleport Commands:"));
-                        player.sendMessage(color("&r- &e/tp <player>"));
-                        player.sendMessage(color("&r- &e/tp <X> <Y> <Z>"));
-                    } else if (args.length == 1) {
-                        Player target = Bukkit.getServer().getPlayerExact(args[0]);
-
-                        if (target != null) {
-                            player.teleport(target.getLocation());
-                            player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Teleporting to "
-                                    + ChatColor.YELLOW + target.getName());
-                        } else {
-                            player.sendMessage(
-                                    "" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Please enter a player!");
-                        }
-                    } else if (args.length == 2) {
-                        player.sendMessage(color("&r&l(!) &rList of Teleport Commands:"));
-                        player.sendMessage(color("&r- &e/tp <player>"));
-                        player.sendMessage(color("&r- &e/tp <X> <Y> <Z>"));
-                    } else if (args.length == 3) {
-                        double x = Double.parseDouble(args[0]);
-                        double y = Double.parseDouble(args[1]);
-                        double z = Double.parseDouble(args[2]);
-
-                        player.teleport(new Location(player.getWorld(), x, y, z));
-                        player.sendMessage(color("&r&l(!) &rTeleporting to &e" + x + "&r, &e" + y + "&r, &e" + z));
-                    }
-                } else
-                    player.sendMessage(color("&c&l(!) &rYou need the rank " + ChatColor.GOLD + ChatColor.BOLD
-                            + "TRAINEE &rto use this command!"));
             }
 
             if (cmd.getName().equalsIgnoreCase("nick")) {

@@ -31,7 +31,7 @@ public enum FWTrap {
 	/** Plain text for the shop to color gray. Use \n to start a new line. */
 	public String getDescription() {
 		switch (this) {
-			case MINING_FATIGUE:      return "Gives enemies Mining Fatigue III\nfor 10 seconds.";
+			case MINING_FATIGUE:      return "Gives enemies Mining Fatigue I\nfor 8 seconds.";
 			case MLG:                 return "Launches enemies into the air with\na water bucket to land with.";
 			case SLOWNESS_BLINDNESS:  return "Slows and blinds enemies\nfor 6 seconds.";
 			case CAGE:                return "Traps the enemy in iron bars for\n4 seconds. Breaking out takes time.";

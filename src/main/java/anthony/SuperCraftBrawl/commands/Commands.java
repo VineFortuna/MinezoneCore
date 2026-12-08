@@ -11,6 +11,7 @@ import anthony.SuperCraftBrawl.Game.GameType;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.map.Maps;
+import anthony.SuperCraftBrawl.Game.map.OGMaps;
 import anthony.SuperCraftBrawl.friends.FriendProfile;
 import anthony.SuperCraftBrawl.party.Party;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
@@ -1898,6 +1899,11 @@ public class Commands implements CommandExecutor, TabCompleter {
 	/** second: /class <name> 2 picks the 2nd class of a Tag Team game (the menus use right click for it). */
 	private void handleClassSelection(Player player, GameInstance game, PlayerData playerData, ClassType type,
 			boolean second) {
+		if (game != null && game.isOGMap() && !OGMaps.isOGClass(type)) {
+			player.sendMessage(main.color("&c&l(!) &rYou can only play OG characters on this map, look at your Classes item for details"));
+			return;
+		}
+
 		ClassDetails classDetails = playerData.playerClasses.get(type.getID());
 		boolean ignoreRequirements = game != null && game.ignoresClassRequirements(type);
 

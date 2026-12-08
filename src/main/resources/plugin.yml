@@ -113,7 +113,8 @@ commands:
    color:
       description: Color command
    tp:
-      description: Teleport command
+      description: Teleport yourself or others to players, entities or coordinates (Staff only)
+      usage: /tp [target] <destination|x y z [yaw pitch]>
    world:
       description: World command
    exp:
@@ -180,6 +181,9 @@ commands:
       description: Go to the MinecadeLobby world (Staff only)
       usage: /minecadelobby
       aliases: [mcl]
+   sethbling:
+      description: Go to the SuperCraftBros world (Staff only)
+      usage: /sethbling
    presentreset:
       description: Reset Present Hunt progress (Staff only, for testing)
       usage: /presentreset [player]

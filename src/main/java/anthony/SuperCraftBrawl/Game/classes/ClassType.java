@@ -850,6 +850,14 @@ public enum ClassType {
 		return lines;
 	}
 
+	/** The class with this name, ignoring case (EnderDragon, enderdragon), or null. */
+	public static ClassType fromName(String name) {
+		for (ClassType type : values()) {
+			if (type.name().equalsIgnoreCase(name)) return type;
+		}
+		return null;
+	}
+
 	public static ClassType getById(int id) {
 		for (ClassType type : values()) {
 			if (type.id == id) return type;

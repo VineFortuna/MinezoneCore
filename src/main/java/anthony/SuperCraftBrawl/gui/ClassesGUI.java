@@ -4,6 +4,7 @@ import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.map.OGMaps;
 import anthony.SuperCraftBrawl.ranks.Rank;
 import anthony.util.ItemHelper;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
@@ -20,6 +21,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public class ClassesGUI implements InventoryProvider {
@@ -47,6 +50,10 @@ public class ClassesGUI implements InventoryProvider {
 		}
 		if (updated)
 			main.getDataManager().saveData(data);
+
+		GameInstance current = main.getGameManager().GetInstanceOfPlayer(player);
+		if (current != null && current.isOGMap())
+			contents.set(0, 8, ClickableItem.empty(ogMapItem()));
 
 		contents.set(1, 2,
 				ClickableItem.of(ItemHelper.setDetails(new ItemStack(Material.DIAMOND),
@@ -124,6 +131,17 @@ public class ClassesGUI implements InventoryProvider {
 								}
 							}
 						}));
+	}
+
+	/** Explains why the menus are short on an OG map, and which classes can be played. */
+	private ItemStack ogMapItem() {
+		List<String> lore = new ArrayList<String>();
+		lore.add(main.color("&7This is an OG map, so only the"));
+		lore.add(main.color("&7original characters can be played."));
+		lore.add("");
+		for (ClassType type : OGMaps.getClasses())
+			lore.add(type.getTag());
+		return ItemHelper.setDetails(new ItemStack(Material.PAPER), main.color("&6&lOG Map"), lore.toArray(new String[0]));
 	}
 
     private String fmt(long n) {

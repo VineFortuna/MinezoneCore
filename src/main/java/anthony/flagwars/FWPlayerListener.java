@@ -1404,11 +1404,45 @@ public class FWPlayerListener implements Listener {
 			Material.GLASS, Material.THIN_GLASS, Material.STAINED_GLASS, Material.STAINED_GLASS_PANE,
 			Material.ENDER_STONE, Material.OBSIDIAN);
 
+	/** A fireball that has flown this far from the hand is a long throw, not a jump at the feet. */
+	private static final double FIRE_CHARGE_FAR_DISTANCE = 4.0;
+	/** Blocks each tick a long throw is brought up to, if it isn't that fast by itself yet. */
+	private static final double FIRE_CHARGE_FAR_SPEED = 0.9;
+	private static final int FIRE_CHARGE_FAR_CHECK_TICKS = 100;
+
+	/**
+	 * Nothing about the throw or the first blocks of the flight is touched, so a fireball thrown at the feet for a jump
+	 * behaves exactly as it always did. Only once a fireball has flown FIRE_CHARGE_FAR_DISTANCE blocks (a long throw) is
+	 * it brought up to FIRE_CHARGE_FAR_SPEED once, if it is slower than that, to cut the long wait for it to arrive.
+	 * It speeds up on its own from there, as before.
+	 */
+	private void speedUpFarFireCharge(final Fireball fireball, final Vector aim) {
+		final Location origin = fireball.getLocation();
+		new org.bukkit.scheduler.BukkitRunnable() {
+			private int ticks = 0;
+
+			@Override
+			public void run() {
+				if (!fireball.isValid() || fireball.isDead() || ++ticks > FIRE_CHARGE_FAR_CHECK_TICKS) {
+					cancel();
+					return;
+				}
+				if (fireball.getWorld() != origin.getWorld()
+						|| fireball.getLocation().distanceSquared(origin) < FIRE_CHARGE_FAR_DISTANCE * FIRE_CHARGE_FAR_DISTANCE) return;
+
+				cancel();
+				if (fireball.getVelocity().length() < FIRE_CHARGE_FAR_SPEED)
+					fireball.setVelocity(aim.clone().multiply(FIRE_CHARGE_FAR_SPEED));
+			}
+		}.runTaskTimer(fwGameManager.getMain(), 1L, 1L);
+	}
+
 	private void throwFireCharge(Player player, ItemStack item) {
 		Fireball fireball = player.launchProjectile(org.bukkit.entity.LargeFireball.class);
 		fireball.setVelocity(fireball.getVelocity().multiply(1.4));
 		fireball.setMetadata(FIRE_CHARGE_METADATA, new FixedMetadataValue(fwGameManager.getMain(), true));
 		fireball.setYield((float) FIRE_CHARGE_PROXIMITY_RADIUS);
+		speedUpFarFireCharge(fireball, player.getEyeLocation().getDirection().normalize());
 
 		if (item.getAmount() <= 1) {
 			player.setItemInHand(null);
@@ -1576,6 +1610,10 @@ public class FWPlayerListener implements Listener {
 		y = y <= 0.5 ? FIRE_CHARGE_KNOCKBACK_VERTICAL * 1.5 : y * FIRE_CHARGE_KNOCKBACK_VERTICAL * 1.5;
 
 		player.setVelocity(horizontal.setY(y));
+		// A fireball jump always costs the fall. No-fall-damage left over from a TNT jump or a grappling hook that
+		// hasn't been used up yet must not carry over into it.
+		tntNoFallDamage.remove(player.getUniqueId());
+		grapplingNoFallDamage.remove(player.getUniqueId());
 	}
 
 	/**
