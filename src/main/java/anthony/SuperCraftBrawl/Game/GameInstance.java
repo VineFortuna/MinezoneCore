@@ -153,6 +153,9 @@ public class GameInstance implements WinEffects.Host {
     private final Map<UUID, Long> readyCooldownEnds = new HashMap<>();
     /** How long after using the Frenzy vote a player has to wait to use it again. */
     private static final long FRENZY_VOTE_COOLDOWN_MILLIS = 3000L;
+    /** A robot's head, for the Bots item. */
+    private static final String BOTS_HEAD_TEXTURE =
+            "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZGZjNGFjYmVkYmI1ZWI5NGQ2ZTlhNmZjNDAzMGNlNmVmOGI4YjJiZGRjOWUyY2IyMjQyNDA5ZjZhMWE2NGRiMiJ9fX0=";
     /** Who voted to make this game Frenzy, and when each may vote again (UUIDs only, so nothing holds on to a player). */
     private final Set<UUID> frenzyVotes = new HashSet<>();
     private boolean frenzyFromVote = false; // the vote made this Frenzy, so it goes back to Classic if the countdown stops
@@ -673,6 +676,12 @@ public class GameInstance implements WinEffects.Host {
         );
     }
 
+    /** The Bots item (a robot head) of the host's and co-host's lobby items: opens the menu to add bots to the game. */
+    public static ItemStack getBotsItem() {
+        return ItemHelper.createSkullTexture(BOTS_HEAD_TEXTURE, "&eBots &7(Right Click)",
+                "", "&7Click to add bots to this custom game.");
+    }
+
     /** Red Dye: the host of a custom game that kept running without them ends it for everyone with this. */
     public static ItemStack getEndGameItem() {
         return ItemHelper.setDetails(new ItemStack(Material.INK_SACK, 1, (short) 1),
@@ -740,6 +749,7 @@ public class GameInstance implements WinEffects.Host {
         leader.getInventory().setItem(1, startGame);
         leader.getInventory().setItem(2, changeMap);
         leader.getInventory().setItem(4, LobbyItems.getProfileItem(leader));
+        leader.getInventory().setItem(7, getBotsItem());
         leader.getInventory().setItem(8, LobbyItems.getLeaveGameItem());
     }
 

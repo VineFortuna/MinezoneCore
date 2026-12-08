@@ -18,6 +18,9 @@ final class BotSettings {
 	static final int MIN_STAY_MINUTES = 25;
 	static final int MAX_STAY_MINUTES = 70;
 
+	/** How well the bots that join by themselves play. */
+	static final BotDifficulty AUTO_DIFFICULTY = BotDifficulty.MEDIUM;
+
 	// Super Craft Bros
 
 	static final int MIN_BOTS_PER_GAME = 2;

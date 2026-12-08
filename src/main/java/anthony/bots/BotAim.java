@@ -9,24 +9,14 @@ import java.util.Random;
 /**
  * How a bot aims at someone, the way a hand on a mouse does: it sees where they were a moment ago, not where they are,
  * it aims a little off and the little changes, the head eases toward it instead of locking on, and now and then it looks
- * away. So it misses someone who moves sideways close to it, and hits someone who runs straight at it.
+ * away. So it misses someone who moves sideways close to it, and hits someone who runs straight at it. How much of
+ * all that happens comes from the bot's {@link BotDifficulty}.
  */
 final class BotAim {
 
-	/** How many ticks old what it sees can be. */
-	private static final int MIN_REACTION_TICKS = 2;
-	private static final int MAX_REACTION_TICKS = 4;
-	private static final int HISTORY_TICKS = MAX_REACTION_TICKS + 1;
-	/** How far off the middle of the body it aims, in blocks, sideways and up or down. */
-	private static final double SIDEWAYS_ERROR = 0.28;
-	private static final double VERTICAL_ERROR = 0.3;
 	private static final int MIN_WOBBLE_TICKS = 5;
 	private static final int WOBBLE_SPREAD_TICKS = 8;
-	private static final float MIN_TURN_SPEED = 12f;
-	private static final float TURN_SPEED_SPREAD = 10f;
 	private static final float TURN_SMOOTHING = 0.38f;
-	/** Looks away this often (a chance each tick, in thousandths) and for this many ticks. */
-	private static final int LOOK_AWAY_PER_MILLE = 12;
 	private static final int MIN_LOOK_AWAY_TICKS = 5;
 	private static final int LOOK_AWAY_SPREAD_TICKS = 9;
 	private static final double CHEST_HEIGHT = 1.0;
@@ -35,9 +25,12 @@ final class BotAim {
 	private static final double HIT_RADIUS = 0.42;
 
 	private final Random random;
+	private final BotDifficulty difficulty;
+	/** How many ticks old what it sees can be, at most. */
+	private final int historyTicks;
 	private final Deque<double[]> seen = new ArrayDeque<>();
 
-	private int reactionTicks = MIN_REACTION_TICKS;
+	private int reactionTicks;
 	private double errorX;
 	private double errorY;
 	private double errorZ;
@@ -46,8 +39,11 @@ final class BotAim {
 	private float lookAwayYaw;
 	private float lookAwayPitch;
 
-	BotAim(Random random) {
+	BotAim(Random random, BotDifficulty difficulty) {
 		this.random = random;
+		this.difficulty = difficulty;
+		this.historyTicks = difficulty.maxReactionTicks() + 1;
+		this.reactionTicks = difficulty.minReactionTicks();
 	}
 
 	/** Forgets who it was aiming at. */
@@ -64,13 +60,13 @@ final class BotAim {
 			lookAwayTicks--;
 			body.lookInDirection(lookAwayYaw, lookAwayPitch);
 		} else {
-			if (random.nextInt(1000) < LOOK_AWAY_PER_MILLE) startLookingAway(body);
+			if (random.nextInt(1000) < difficulty.lookAwayPerMille()) startLookingAway(body);
 			double[] where = seenAt(reactionTicks);
 			updateError();
 			body.lookAt(where[0] + errorX, where[1] + CHEST_HEIGHT + errorY, where[2] + errorZ);
 		}
 
-		body.setTurnSpeed(MIN_TURN_SPEED + random.nextFloat() * TURN_SPEED_SPREAD);
+		body.setTurnSpeed(difficulty.minTurnSpeed() + random.nextFloat() * difficulty.turnSpeedSpread());
 		body.setTurnSmoothing(TURN_SMOOTHING);
 	}
 
@@ -100,7 +96,7 @@ final class BotAim {
 
 	private void remember(Location target) {
 		seen.addLast(new double[] {target.getX(), target.getY(), target.getZ()});
-		if (seen.size() > HISTORY_TICKS) seen.removeFirst();
+		if (seen.size() > historyTicks) seen.removeFirst();
 	}
 
 	/** Where the target was that many ticks ago (or the oldest it knows of). */
@@ -119,10 +115,11 @@ final class BotAim {
 		if (--ticksUntilWobble > 0) return;
 
 		ticksUntilWobble = MIN_WOBBLE_TICKS + random.nextInt(WOBBLE_SPREAD_TICKS);
-		errorX = (random.nextDouble() - 0.5) * 2 * SIDEWAYS_ERROR;
-		errorZ = (random.nextDouble() - 0.5) * 2 * SIDEWAYS_ERROR;
-		errorY = (random.nextDouble() - 0.5) * 2 * VERTICAL_ERROR;
-		reactionTicks = MIN_REACTION_TICKS + random.nextInt(MAX_REACTION_TICKS - MIN_REACTION_TICKS + 1);
+		errorX = (random.nextDouble() - 0.5) * 2 * difficulty.sidewaysError();
+		errorZ = (random.nextDouble() - 0.5) * 2 * difficulty.sidewaysError();
+		errorY = (random.nextDouble() - 0.5) * 2 * difficulty.verticalError();
+		reactionTicks = difficulty.minReactionTicks()
+				+ random.nextInt(difficulty.maxReactionTicks() - difficulty.minReactionTicks() + 1);
 	}
 
 	/** A glance at something else, a bit to the side and lower: the hand drifts. */

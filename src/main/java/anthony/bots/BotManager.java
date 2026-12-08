@@ -2,6 +2,7 @@ package anthony.bots;
 
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.SuperCraftBrawl.ranks.Rank;
 import com.mojang.authlib.GameProfile;
@@ -15,6 +16,7 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -23,11 +25,13 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 
 /**
  * Bots: players that are run by the server, so there is always someone around in the lobby and in the games.
  * They have names, skins and a place in the tab list, walk around the lobby, and join Super Craft Bros games with real
- * players (see {@link BotMatchmaker}). Turned on and off with /bots.
+ * players (see {@link BotMatchmaker}). Turned on and off with /bots, which is only about those: the bots the host of a
+ * custom game adds to it (see {@link #addToCustomGame}) don't need it, and stay as long as that game does.
  * <p>
  * A bot is registered like a player who joined, but nothing is loaded for it and nothing it does is saved. All of this
  * runs on the main thread, except {@link #isBot(UUID)}, which any thread may ask.
@@ -44,6 +48,8 @@ public final class BotManager {
 	/** Bit 0 to 6 of the skin parts that are shown: all of them, like a player who has not turned any off. */
 	private static final byte ALL_SKIN_PARTS = 0x7F;
 	private static final int SKIN_PARTS_DATA_ID = 10;
+	/** A custom game's bot that has been in no game for this long is on its own: its game was closed, so it goes. */
+	private static final int ORPHAN_TICKS = 40;
 
 	/** Every id a bot ever had, since code that runs off the main thread asks whether an id is one. */
 	private static final Set<UUID> BOT_IDS = ConcurrentHashMap.newKeySet();
@@ -58,7 +64,15 @@ public final class BotManager {
 	/** Names of the list that a real player has had: never used. */
 	private final Set<String> namesOfRealPlayers = new HashSet<>();
 
+	/** Bots that were asked for by a custom game's host and are being given a name and skin, by game. */
+	private final Map<GameInstance, Integer> pendingForGame = new HashMap<>();
+	/** How long each custom game bot has been without a game. */
+	private final Map<UUID, Integer> ticksWithoutGame = new HashMap<>();
+
 	private BukkitTask task;
+	/** /bots on: bots join the lobby and the games by themselves. */
+	private boolean autoJoin;
+	private boolean stopped;
 	private int pendingJoins;
 	private long ticks;
 
@@ -72,32 +86,54 @@ public final class BotManager {
 	//  On and off
 	// -----------------------------------------------------------------------
 
+	/** Whether the bots join the lobby and the games by themselves (/bots on). */
 	public boolean isEnabled() {
-		return task != null;
+		return autoJoin;
 	}
 
-	/** Starts the bots. Returns why not if it can't be done, otherwise null. */
+	/** Starts the bots joining by themselves. Returns why not if it can't be done, otherwise null. */
 	public String enable() {
 		if (isEnabled()) return "The bots are already on.";
 		if (!FakePlayers.isSupported()) return "This server's version can't run bots.";
 
-		task = Bukkit.getScheduler().runTaskTimer(main, this::tick, 1L, 1L);
+		autoJoin = true;
+		startTicking();
 		return null;
 	}
 
-	/** Takes all the bots out. */
+	/** Takes the bots that joined by themselves out. The ones in custom games stay with their games. */
 	public void disable() {
+		autoJoin = false;
+		for (Bot bot : new ArrayList<>(bots.values())) {
+			if (!bot.isCustomGameBot()) remove(bot);
+		}
+		matchmaker.clear();
+		stopTickingIfIdle();
+	}
+
+	/** Takes every bot out: for when the plugin stops. */
+	public void shutdown() {
+		stopped = true;
+		autoJoin = false;
 		if (task != null) {
 			task.cancel();
 			task = null;
 		}
 		for (Bot bot : new ArrayList<>(bots.values())) remove(bot);
 		matchmaker.clear();
+		pendingForGame.clear();
 	}
 
-	/** Same as {@link #disable()}: for when the plugin stops. */
-	public void shutdown() {
-		disable();
+	/** The bots are driven by one task, which only runs while there is something for it to do. */
+	private void startTicking() {
+		if (task == null) task = Bukkit.getScheduler().runTaskTimer(main, this::tick, 1L, 1L);
+	}
+
+	private void stopTickingIfIdle() {
+		if (task != null && !autoJoin && bots.isEmpty() && pendingForGame.isEmpty()) {
+			task.cancel();
+			task = null;
+		}
 	}
 
 	public int getBotCount() {
@@ -147,21 +183,55 @@ public final class BotManager {
 				remove(bot);
 				continue;
 			}
-			if (bot.isDue(now) && bot.game() == null) remove(bot); // its time is up, and another joins instead
+			if (bot.isCustomGameBot()) {
+				if (isOrphan(bot)) remove(bot); // its custom game was closed
+			} else if (bot.isDue(now) && bot.game() == null) {
+				remove(bot); // its time is up, and another joins instead
+			}
 		}
 
-		if (ticks % POPULATION_INTERVAL_TICKS == 0) fillLobby();
-		if (ticks % MATCHMAKING_INTERVAL_TICKS == 0) matchmaker.tick(bots.values());
+		if (autoJoin && ticks % POPULATION_INTERVAL_TICKS == 0) fillLobby();
+		if (ticks % MATCHMAKING_INTERVAL_TICKS == 0) {
+			if (autoJoin) matchmaker.tick(bots.values());
+			matchmaker.chooseCustomGameClasses(bots.values());
+		}
+		stopTickingIfIdle();
+	}
+
+	/** A custom game's bot that has been out of every game for a moment: not just between two games of the same custom game. */
+	private boolean isOrphan(Bot bot) {
+		Player player = bot.player();
+		boolean inAGame = bot.game() != null || main.getGameManager().GetInstanceOfSpectator(player) != null;
+		if (inAGame) {
+			ticksWithoutGame.remove(player.getUniqueId());
+			return false;
+		}
+		return ticksWithoutGame.merge(player.getUniqueId(), 1, Integer::sum) > ORPHAN_TICKS;
 	}
 
 	private void fillLobby() {
-		if (bots.size() + pendingJoins >= BotSettings.BOT_COUNT || random.nextInt(100) >= JOIN_CHANCE_PERCENT) return;
+		if (autoBotCount() + pendingJoins >= BotSettings.BOT_COUNT || random.nextInt(100) >= JOIN_CHANCE_PERCENT) return;
 
-		String name = pickName();
-		if (name == null) return;
-
-		namesInUse.add(name.toLowerCase(Locale.ROOT));
 		pendingJoins++;
+		prepareBot((name, textures) -> {
+			pendingJoins--;
+			if (autoJoin) join(name, textures, randomStay(), BotSettings.AUTO_DIFFICULTY, false);
+			else forgetName(name);
+		}, () -> pendingJoins--);
+	}
+
+	/**
+	 * Picks a name that nobody has and a skin for a bot that is about to join, then hands them to {@code ready} (on the main
+	 * thread, a moment later: the database and Mojang are asked off it). Whoever gets them either makes a bot with them or
+	 * gives the name back with {@link #forgetName}. If there is no name or skin to be had, {@code failed} is called.
+	 */
+	private void prepareBot(BiConsumer<String, Property> ready, Runnable failed) {
+		String name = pickName();
+		if (name == null) {
+			failed.run();
+			return;
+		}
+		namesInUse.add(name.toLowerCase(Locale.ROOT));
 
 		// The database is asked off the main thread whether a real player has this name
 		Bukkit.getScheduler().runTaskAsynchronously(main, () -> {
@@ -169,30 +239,123 @@ public final class BotManager {
 			Bukkit.getScheduler().runTask(main, () -> {
 				if (taken) {
 					namesOfRealPlayers.add(name.toLowerCase(Locale.ROOT));
-					giveUp(name);
-				} else {
-					wearSkinAndJoin(name);
+					forgetName(name);
+					failed.run();
+					return;
 				}
+				String donor = BotSettings.SKIN_DONORS.get(random.nextInt(BotSettings.SKIN_DONORS.size()));
+				skins.resolve(donor, textures -> {
+					if (!stopped && Bukkit.getPlayerExact(name) == null) {
+						ready.accept(name, textures);
+					} else {
+						forgetName(name);
+						failed.run();
+					}
+				});
 			});
 		});
 	}
 
-	private void wearSkinAndJoin(String name) {
-		String donor = BotSettings.SKIN_DONORS.get(random.nextInt(BotSettings.SKIN_DONORS.size()));
-		skins.resolve(donor, textures -> {
-			if (isEnabled() && Bukkit.getPlayerExact(name) == null) {
-				pendingJoins--;
-				join(name, textures);
-			} else {
-				giveUp(name);
-			}
-		});
+	private void forgetName(String name) {
+		namesInUse.remove(name.toLowerCase(Locale.ROOT));
 	}
 
-	/** A bot that was about to join is not going to. */
-	private void giveUp(String name) {
-		pendingJoins--;
-		namesInUse.remove(name.toLowerCase(Locale.ROOT));
+	private long randomStay() {
+		return (BotSettings.MIN_STAY_MINUTES
+				+ random.nextInt(BotSettings.MAX_STAY_MINUTES - BotSettings.MIN_STAY_MINUTES + 1)) * 60_000L;
+	}
+
+	private int autoBotCount() {
+		int count = 0;
+		for (Bot bot : bots.values()) {
+			if (!bot.isCustomGameBot()) count++;
+		}
+		return count;
+	}
+
+	// -----------------------------------------------------------------------
+	//  Bots in custom games
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Adds a bot of that difficulty to a custom game that is waiting for its host to start it. It does not need /bots on.
+	 * Returns why it can't be done, or null if the bot is on its way (it takes a moment to get a name and skin).
+	 */
+	public String addToCustomGame(GameInstance game, BotDifficulty difficulty) {
+		if (stopped || !FakePlayers.isSupported()) return "This server's version can't run bots.";
+		String problem = customGameProblem(game);
+		if (problem != null) return problem;
+		if (game.players.size() + pendingForGame.getOrDefault(game, 0) >= game.getMaxPlayerCount()) return "The game is full.";
+
+		pendingForGame.merge(game, 1, Integer::sum);
+		startTicking();
+		prepareBot((name, textures) -> {
+			finishPending(game);
+			// The game may have started, filled up or closed while the name and skin were looked up
+			if (customGameProblem(game) != null || game.players.size() >= game.getMaxPlayerCount()) {
+				forgetName(name);
+				return;
+			}
+			Bot bot = join(name, textures, Long.MAX_VALUE, difficulty, true);
+			enterCustomGame(bot, game);
+		}, () -> finishPending(game));
+		return null;
+	}
+
+	/** Why a bot can't be added to this game right now, or null. */
+	private String customGameProblem(GameInstance game) {
+		if (!game.isCustomGame()) return "Bots can only be added to custom games.";
+		if (!main.getGameManager().games.contains(game)) return "That game is closed.";
+		if (game.state != GameState.WAITING) return "The game has already started.";
+		if (game.isCustomGameCountdownStarted()) return "Stop the countdown first.";
+		return null;
+	}
+
+	private void finishPending(GameInstance game) {
+		if (pendingForGame.merge(game, -1, Integer::sum) <= 0) pendingForGame.remove(game);
+	}
+
+	/** Puts the bot in the game's lobby. The game's visibility doesn't keep it out: its host asked for it. */
+	private void enterCustomGame(Bot bot, GameInstance game) {
+		game.keepPlayers(Collections.singletonList(bot.player()));
+		try {
+			main.getGameManager().JoinGame(bot.player(), game);
+		} finally {
+			game.clearKeptPlayers();
+		}
+		if (!game.players.contains(bot.player())) remove(bot);
+	}
+
+	/** How many bots of this difficulty are in the custom game. */
+	public int countInCustomGame(GameInstance game, BotDifficulty difficulty) {
+		int count = 0;
+		for (Bot bot : bots.values()) {
+			if (bot.isCustomGameBot() && bot.difficulty() == difficulty && bot.game() == game) count++;
+		}
+		return count;
+	}
+
+	/** Takes one bot of this difficulty out of the custom game. Returns whether there was one. */
+	public boolean removeFromCustomGame(GameInstance game, BotDifficulty difficulty) {
+		for (Bot bot : bots.values()) {
+			if (bot.isCustomGameBot() && bot.difficulty() == difficulty && bot.game() == game) {
+				remove(bot);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Takes every bot out of the custom game. Returns how many there were. */
+	public int removeAllFromCustomGame(GameInstance game) {
+		int removed = 0;
+		for (Bot bot : new ArrayList<>(bots.values())) {
+			if (bot.isCustomGameBot() && bot.game() == game) {
+				remove(bot);
+				removed++;
+			}
+		}
+		return removed;
 	}
 
 	/** A name nobody is using, and that is not known to belong to a real player. */
@@ -219,7 +382,7 @@ public final class BotManager {
 	//  Coming and going
 	// -----------------------------------------------------------------------
 
-	private void join(String name, Property textures) {
+	private Bot join(String name, Property textures, long stayMillis, BotDifficulty difficulty, boolean customGameBot) {
 		UUID id = UUID.nameUUIDFromBytes(("MinezoneBot:" + name).getBytes(StandardCharsets.UTF_8));
 		GameProfile profile = new GameProfile(id, name);
 		if (textures != null) profile.getProperties().put("textures", textures);
@@ -240,12 +403,13 @@ public final class BotManager {
 		main.getDataManager().registerMemoryOnly(player, data);
 		BOT_IDS.add(id);
 
-		long stay = (BotSettings.MIN_STAY_MINUTES
-				+ random.nextInt(BotSettings.MAX_STAY_MINUTES - BotSettings.MIN_STAY_MINUTES + 1)) * 60_000L;
-		bots.put(id, new Bot(this, handle, System.currentTimeMillis() + stay));
+		long leavesAt = stayMillis == Long.MAX_VALUE ? Long.MAX_VALUE : System.currentTimeMillis() + stayMillis;
+		Bot bot = new Bot(this, handle, leavesAt, difficulty, customGameBot);
+		bots.put(id, bot);
 
 		setUpInLobby(player, data);
-		announce(player, "&c jingled into the server!");
+		if (!customGameBot) announce(player, "&c jingled into the server!"); // the custom game says it joined instead
+		return bot;
 	}
 
 	/** Part of what a player gets when they join: how they are listed and what they can do in the lobby. */
@@ -259,7 +423,7 @@ public final class BotManager {
 
 	private void remove(Bot bot) {
 		Player player = bot.player();
-		announce(player, "&c jingled away!");
+		if (!bot.isCustomGameBot()) announce(player, "&c jingled away!");
 
 		// What the server does when a player leaves, so the games and the lobby let go of it
 		try {
@@ -272,6 +436,7 @@ public final class BotManager {
 		FakePlayers.unregister(bot.handle());
 
 		bots.remove(player.getUniqueId());
+		ticksWithoutGame.remove(player.getUniqueId());
 		namesInUse.remove(player.getName().toLowerCase(Locale.ROOT));
 	}
 

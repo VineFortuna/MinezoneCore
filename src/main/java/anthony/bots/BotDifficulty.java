@@ -1,0 +1,153 @@
+package anthony.bots;
+
+import java.util.Random;
+
+/**
+ * How well a bot plays. Every number that makes a bot better or worse is here: how often a click misses, how far away it
+ * lands hits (never further than a player's reach), how quickly it sees what the target does, how steady its aim is, how
+ * fast it clicks, and how long it takes to double jump after being knocked over the void. MEDIUM is how the bots played
+ * before there were difficulties.
+ */
+public enum BotDifficulty {
+
+	//     name         color  miss  reach spread  swing   react   aim error     turn         look   void jump
+	//                         %     blocks        delay   ticks   side  up      speed        away   ticks
+	EASY("Easy",        "&a", 35, 1.90, 0.15, 5, 6, 4, 7, 0.40, 0.40, 8, 8,   20, 10, 20),
+	MEDIUM("Medium",    "&e", 12, 2.20, 0.12, 3, 4, 2, 4, 0.28, 0.30, 12, 10, 12, 6, 12),
+	HARD("Hard",        "&c", 5,  2.50, 0.10, 3, 3, 2, 3, 0.18, 0.20, 16, 12, 6,  4, 8),
+	IMPOSSIBLE("Impossible", "&4", 1, 2.75, 0.08, 2, 2, 1, 2, 0.06, 0.08, 24, 14, 0, 2, 4);
+
+	/** The furthest a player can hit from in survival. No bot ever hits from further than this. */
+	static final double MAX_REACH = 3.0;
+
+	private final String displayName;
+	private final String color;
+	private final int missPercent;
+	private final double averageReach;
+	private final double reachSpread;
+	private final int minSwingDelay;
+	private final int swingDelaySpread;
+	private final int minReactionTicks;
+	private final int maxReactionTicks;
+	private final double sidewaysError;
+	private final double verticalError;
+	private final float minTurnSpeed;
+	private final float turnSpeedSpread;
+	private final int lookAwayPerMille;
+	private final int minVoidJumpTicks;
+	private final int maxVoidJumpTicks;
+
+	BotDifficulty(String displayName, String color, int missPercent, double averageReach, double reachSpread,
+				  int minSwingDelay, int swingDelaySpread, int minReactionTicks, int maxReactionTicks,
+				  double sidewaysError, double verticalError, float minTurnSpeed, float turnSpeedSpread,
+				  int lookAwayPerMille, int minVoidJumpTicks, int maxVoidJumpTicks) {
+		this.displayName = displayName;
+		this.color = color;
+		this.missPercent = missPercent;
+		this.averageReach = averageReach;
+		this.reachSpread = reachSpread;
+		this.minSwingDelay = minSwingDelay;
+		this.swingDelaySpread = swingDelaySpread;
+		this.minReactionTicks = minReactionTicks;
+		this.maxReactionTicks = maxReactionTicks;
+		this.sidewaysError = sidewaysError;
+		this.verticalError = verticalError;
+		this.minTurnSpeed = minTurnSpeed;
+		this.turnSpeedSpread = turnSpeedSpread;
+		this.lookAwayPerMille = lookAwayPerMille;
+		this.minVoidJumpTicks = minVoidJumpTicks;
+		this.maxVoidJumpTicks = maxVoidJumpTicks;
+	}
+
+	public String getDisplayName() {
+		return displayName;
+	}
+
+	/** The name with its color code, like "&aEasy". */
+	public String getTag() {
+		return color + displayName;
+	}
+
+	public String getColor() {
+		return color;
+	}
+
+	public int getMissPercent() {
+		return missPercent;
+	}
+
+	public double getAverageReach() {
+		return averageReach;
+	}
+
+	/** About how long it takes, in seconds, to double jump after being knocked over the void. */
+	public double getVoidReactionSeconds() {
+		return (minVoidJumpTicks + maxVoidJumpTicks) / 2.0 / 20;
+	}
+
+	/** One line for a menu. */
+	public String getDescription() {
+		switch (this) {
+			case EASY:
+				return "Misses a lot and is slow to react";
+			case MEDIUM:
+				return "A fair fight";
+			case HARD:
+				return "Rarely misses and reacts fast";
+			default:
+				return "Hardly ever misses and reacts at once";
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	//  What the brains use
+	// -----------------------------------------------------------------------
+
+	/** How far away this click can land a hit: around the average, and never further than a player's reach. */
+	double reach(Random random) {
+		return Math.min(MAX_REACH, averageReach + (random.nextDouble() * 2 - 1) * reachSpread);
+	}
+
+	/** Ticks until the next click. */
+	int swingDelay(Random random) {
+		return minSwingDelay + random.nextInt(swingDelaySpread);
+	}
+
+	/** Whether this click misses, whatever the aim. */
+	boolean misses(Random random) {
+		return random.nextInt(100) < missPercent;
+	}
+
+	/** Ticks between being knocked over the void and pressing the second jump: different every time. */
+	int voidJumpDelay(Random random) {
+		return minVoidJumpTicks + random.nextInt(maxVoidJumpTicks - minVoidJumpTicks + 1);
+	}
+
+	int minReactionTicks() {
+		return minReactionTicks;
+	}
+
+	int maxReactionTicks() {
+		return maxReactionTicks;
+	}
+
+	double sidewaysError() {
+		return sidewaysError;
+	}
+
+	double verticalError() {
+		return verticalError;
+	}
+
+	float minTurnSpeed() {
+		return minTurnSpeed;
+	}
+
+	float turnSpeedSpread() {
+		return turnSpeedSpread;
+	}
+
+	int lookAwayPerMille() {
+		return lookAwayPerMille;
+	}
+}
