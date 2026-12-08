@@ -115,7 +115,7 @@ public class GhastClass extends BaseClass {
 		handleAddingArrow(1);
 	}
 
-	private void handleAddingArrow(int amountToAdd) {
+	protected void handleAddingArrow(int amountToAdd) {
 		Inventory inventory = player.getInventory();
 		int arrowSlot = inventory.first(Material.ARROW);
 
@@ -137,7 +137,7 @@ public class GhastClass extends BaseClass {
 		}
 	}
 
-	private void lowerArrowDamage(EntityDamageByEntityEvent event) {
+	public static void lowerArrowDamage(EntityDamageByEntityEvent event) {
 		Arrow arrow = (Arrow) event.getDamager();
 		double arrowVelocity = arrow.getVelocity().length();
 		double modifiedDamage = event.getDamage() * arrowVelocity;

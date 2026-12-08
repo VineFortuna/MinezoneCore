@@ -153,7 +153,7 @@ public class SkeletonClass extends BaseClass {
 		handleAddingArrow(1);
 	}
 
-	private void handleAddingArrow(int amountToAdd) {
+	protected void handleAddingArrow(int amountToAdd) {
 		Inventory inventory = player.getInventory();
 		int arrowSlot = inventory.first(Material.ARROW);
 

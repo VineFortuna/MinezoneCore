@@ -44,7 +44,7 @@ public class SpiderClass extends BaseClass {
 	private final PotionEffect speed = new PotionEffect(PotionEffectType.SPEED, 6 * 20, 1, false, true);
 	private final PotionEffect strength = new PotionEffect(PotionEffectType.INCREASE_DAMAGE, 6 * 20, 0, false, true);
 	private final PotionEffect regen = new PotionEffect(PotionEffectType.REGENERATION, 5 * 20, 1, false, true);
-	private final PotionEffect poison = new PotionEffect(PotionEffectType.POISON, 4 * 20, 0, false, true);
+	protected final PotionEffect poison = new PotionEffect(PotionEffectType.POISON, 4 * 20, 0, false, true);
 	private static final int VENOM_ABILITY_DURATION = 6;
 	public int invisTaskId = -1;
 	private int venomTaskId = -1;
