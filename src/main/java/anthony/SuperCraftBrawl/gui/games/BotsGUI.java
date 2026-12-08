@@ -108,6 +108,7 @@ public class BotsGUI implements InventoryProvider {
                 "&fMisses: &e" + difficulty.getMissPercent() + "% of swings",
                 "&fHit Reach: &e" + String.format(Locale.US, "%.1f", difficulty.getAverageReach()) + " blocks",
                 "&fVoid Reaction: &e" + String.format(Locale.US, "%.2f", difficulty.getVoidReactionSeconds()) + "s &7(average)",
+                "&fGap Jumping: &e" + difficulty.getGapJumping(),
                 "",
                 "&fBots: &e" + count,
                 "",

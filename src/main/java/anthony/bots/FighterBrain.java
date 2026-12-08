@@ -62,9 +62,6 @@ final class FighterBrain implements BotBrain {
 	private static final int RECOVERY_AIM_GRACE_TICKS = 6;
 	private static final float RECOVERY_AIM_DEGREES = 40f;
 
-	/** A leap is risky when someone is this close to where it would land. */
-	private static final double LEAP_DANGER_RADIUS = 7;
-	private static final double LEAP_DANGER_HEIGHT = 4;
 	/** Looking around for the target: the head sweeps this many degrees each tick, and tips a little up and down. */
 	private static final float SCAN_DEGREES_PER_TICK = 5f;
 	private static final float SCAN_TURN_SPEED = 12f;
@@ -98,8 +95,6 @@ final class FighterBrain implements BotBrain {
 	private Player target;
 	private int ticksUntilRetarget;
 	private int ticksUntilReplan;
-	/** It decided to jump over to where someone is (see {@link BotDifficulty#riskyLeapPerMille}). */
-	private boolean leapApproved;
 	/** Whether it has found the one it fights yet: before that it looks around the map for them. */
 	private boolean spotted;
 	private float scanYaw;
@@ -174,7 +169,6 @@ final class FighterBrain implements BotBrain {
 		navigator.clear();
 		aim.reset();
 		target = null;
-		leapApproved = false;
 		spotted = false;
 		recoveryCell = null;
 		recoveryTicks = 0;
@@ -192,7 +186,6 @@ final class FighterBrain implements BotBrain {
 		}
 
 		if (navigator.isActive()) {
-			if (isHoldingBackFromLeap(bot, me, them)) return;
 			if (navigator.follow(bot, true) != BotNavigator.Status.FOLLOWING) navigator.clear();
 			return;
 		}
@@ -223,44 +216,6 @@ final class FighterBrain implements BotBrain {
 		body.setTurnSpeed(SCAN_TURN_SPEED);
 		body.setTurnSmoothing(SCAN_TURN_SMOOTHING);
 		body.lookInDirection(scanYaw, (float) (Math.sin(scanTicks * SCAN_PITCH_SPEED) * SCAN_PITCH_DEGREES));
-		return false;
-	}
-
-	/**
-	 * At the edge of a gap with someone on the island across, a double jump over is risky (landing next to them is an easy
-	 * way to get knocked off), so how often it goes for it depends on the difficulty. Once it decided to, it goes.
-	 */
-	private boolean isHoldingBackFromLeap(Bot bot, Location me, Location them) {
-		BotCell next = navigator.upcoming();
-		boolean aboutToLeap = next != null && next.isGapJump() && bot.body().isOnGround();
-		if (!aboutToLeap) {
-			leapApproved = false;
-			return false;
-		}
-		if (leapApproved) return false;
-
-		if (!isSomeoneNear(bot, next) || random.nextInt(1000) < difficulty.riskyLeapPerMille()) {
-			leapApproved = true;
-			return false;
-		}
-		bot.body().stopWalking();
-		bot.body().lookAt(them.getX(), me.getY() + 1.4, them.getZ());
-		return true;
-	}
-
-	/** Whether an enemy is around this spot, which is where a leap would land. */
-	private boolean isSomeoneNear(Bot bot, BotCell landing) {
-		GameInstance game = bot.game();
-		if (game == null) return false;
-		for (Player candidate : game.players) {
-			if (!isValidTarget(game, bot.player(), candidate)) continue;
-			Location at = candidate.getLocation();
-			double dx = at.getX() - landing.centerX();
-			double dz = at.getZ() - landing.centerZ();
-			if (dx * dx + dz * dz <= LEAP_DANGER_RADIUS * LEAP_DANGER_RADIUS && Math.abs(at.getY() - landing.y) <= LEAP_DANGER_HEIGHT) {
-				return true;
-			}
-		}
 		return false;
 	}
 
@@ -301,7 +256,7 @@ final class FighterBrain implements BotBrain {
 
 	/** What this bot can do right now: how far its jumps carry depends on its class's double jump and any Jump Boost it has. */
 	private BotPathfinder.Rules rulesFor(Bot bot) {
-		return BotPathfinder.Rules.superCraftBros(bot.jumpReach());
+		return BotPathfinder.Rules.superCraftBros(bot.jumpReach(), difficulty.gapJumpCost());
 	}
 
 	// -----------------------------------------------------------------------

@@ -21,15 +21,18 @@ final class BotPathfinder {
 	/** What a bot can do, and so where a way can go. */
 	static final class Rules {
 		/** Fall damage matters (the lobby, and Flag Wars if bots ever play it): ledges only as high as a fall that does no damage, and no jumping over gaps. */
-		static final Rules ON_FOOT = new Rules(3, null);
+		static final Rules ON_FOOT = new Rules(3, null, 0);
 
 		final int maxDrop;
 		/** How far and how high this bot's jumps get (its class's double jump, and any Jump Boost); null = it only walks. */
 		final BotJumpReach reach;
+		/** How many blocks of walking a jump over a gap is counted as costing extra: the more, the less it jumps unless it has to. */
+		final double gapJumpCost;
 
-		private Rules(int maxDrop, BotJumpReach reach) {
+		private Rules(int maxDrop, BotJumpReach reach, double gapJumpCost) {
 			this.maxDrop = maxDrop;
 			this.reach = reach;
+			this.gapJumpCost = gapJumpCost;
 		}
 
 		/**
@@ -37,8 +40,8 @@ final class BotPathfinder {
 		 * end on ground well before FighterBrain thinks it is the void). Bots jump and double jump over walls and gaps as far
 		 * as their reach goes; a way that needs more than one jump just goes by the places they can land on.
 		 */
-		static Rules superCraftBros(BotJumpReach reach) {
-			return new Rules(10, reach);
+		static Rules superCraftBros(BotJumpReach reach, double gapJumpCost) {
+			return new Rules(10, reach, gapJumpCost);
 		}
 	}
 
@@ -53,7 +56,7 @@ final class BotPathfinder {
 	/** Climbing and crossing take a bot's double jump, so they are only taken when the walk is much longer. */
 	private static final double CLIMB_COST = 2.5;
 	private static final double CLIMB_COST_PER_BLOCK = 0.5;
-	private static final double LEAP_COST = 5.0;
+	private static final double LEAP_COST = 3.0;
 	private static final double DOUBLE_JUMP_GAP_EXTRA_COST = 1.5;
 	/** The corners of the body, so a way close to a wall is not taken diagonally through its corner. */
 	private static final double BODY_RADIUS = 0.3;
@@ -209,7 +212,7 @@ final class BotPathfinder {
 			for (BotCell next : neighbors) {
 				if (zone != null && !zone.test(next)) continue;
 
-				double cost = node.cost + stepCost(node.cell, next);
+				double cost = node.cost + stepCost(node.cell, next, rules);
 				Double known = search.costs.get(next);
 				if (known != null && known <= cost) continue;
 
@@ -244,9 +247,9 @@ final class BotPathfinder {
 		return Math.abs(from.x - to.x) + Math.abs(from.z - to.z) + Math.abs(from.y - to.y);
 	}
 
-	private static double stepCost(BotCell from, BotCell to) {
+	private static double stepCost(BotCell from, BotCell to, Rules rules) {
 		if (to.move == BotCell.Move.DOUBLE_JUMP_UP) return CLIMB_COST + CLIMB_COST_PER_BLOCK * (to.y - from.y);
-		if (to.isGapJump()) return LEAP_COST + from.flatDistanceTo(to) + (to.move == BotCell.Move.DOUBLE_JUMP_ACROSS ? DOUBLE_JUMP_GAP_EXTRA_COST : 0);
+		if (to.isGapJump()) return LEAP_COST + rules.gapJumpCost + from.flatDistanceTo(to) + (to.move == BotCell.Move.DOUBLE_JUMP_ACROSS ? DOUBLE_JUMP_GAP_EXTRA_COST : 0);
 		double cost = STEP_COST;
 		if (to.y > from.y) cost += JUMP_EXTRA_COST;
 		if (to.y < from.y) cost += DROP_EXTRA_COST * (from.y - to.y);

@@ -5,17 +5,17 @@ import java.util.Random;
 /**
  * How well a bot plays. Every number that makes a bot better or worse is here: how often a click misses, how far away it
  * lands hits (never further than a player's reach), how quickly it sees what the target does, how steady its aim is, how
- * fast it clicks, how long it takes to double jump after being knocked over the void, and how readily it double jumps
- * over to an island with someone on it. MEDIUM is how the bots played before there were difficulties.
+ * fast it clicks, how long it takes to double jump after being knocked over the void, and how readily it jumps
+ * over gaps. MEDIUM is how the bots played before there were difficulties.
  */
 public enum BotDifficulty {
 
-	//     name         color  miss  reach spread  swing   react   aim error     turn         look   void jump       risky
-	//                         %     blocks        delay   ticks   side  up      speed        away   avg  spread     leap
-	EASY("Easy",        "&a", 35, 1.90, 0.15, 5, 6, 4, 7, 0.40, 0.40, 8, 8,   20, 12, 3,    25),
-	MEDIUM("Medium",    "&e", 12, 2.20, 0.12, 3, 4, 2, 4, 0.28, 0.30, 12, 10, 12, 7.5, 2,  12),
-	HARD("Hard",        "&c", 5,  2.50, 0.10, 3, 3, 2, 3, 0.18, 0.20, 16, 12, 6,  4.5, 1.2, 5),
-	IMPOSSIBLE("Impossible", "&4", 1, 2.75, 0.08, 2, 2, 1, 2, 0.06, 0.08, 24, 14, 0, 2, 0.8,  2);
+	//     name         color  miss  reach spread  swing   react   aim error     turn         look   void jump       gap jump
+	//                         %     blocks        delay   ticks   side  up      speed        away   avg  spread     cost
+	EASY("Easy",        "&a", 35, 1.90, 0.15, 5, 6, 4, 7, 0.40, 0.40, 8, 8,   20, 12, 3,    0),
+	MEDIUM("Medium",    "&e", 12, 2.20, 0.12, 3, 4, 2, 4, 0.28, 0.30, 12, 10, 12, 7.5, 2,  3),
+	HARD("Hard",        "&c", 5,  2.50, 0.10, 3, 3, 2, 3, 0.18, 0.20, 16, 12, 6,  4.5, 1.2, 6),
+	IMPOSSIBLE("Impossible", "&4", 1, 2.75, 0.08, 2, 2, 1, 2, 0.06, 0.08, 24, 14, 0, 2, 0.8,  10);
 
 	/** The furthest a player can hit from in survival. No bot ever hits from further than this. */
 	static final double MAX_REACH = 3.0;
@@ -36,12 +36,12 @@ public enum BotDifficulty {
 	private final int lookAwayPerMille;
 	private final double averageVoidJumpTicks;
 	private final double voidJumpSpreadTicks;
-	private final int riskyLeapPerMille;
+	private final int gapJumpCost;
 
 	BotDifficulty(String displayName, String color, int missPercent, double averageReach, double reachSpread,
 				  int minSwingDelay, int swingDelaySpread, int minReactionTicks, int maxReactionTicks,
 				  double sidewaysError, double verticalError, float minTurnSpeed, float turnSpeedSpread,
-				  int lookAwayPerMille, double averageVoidJumpTicks, double voidJumpSpreadTicks, int riskyLeapPerMille) {
+				  int lookAwayPerMille, double averageVoidJumpTicks, double voidJumpSpreadTicks, int gapJumpCost) {
 		this.displayName = displayName;
 		this.color = color;
 		this.missPercent = missPercent;
@@ -58,7 +58,7 @@ public enum BotDifficulty {
 		this.lookAwayPerMille = lookAwayPerMille;
 		this.averageVoidJumpTicks = averageVoidJumpTicks;
 		this.voidJumpSpreadTicks = voidJumpSpreadTicks;
-		this.riskyLeapPerMille = riskyLeapPerMille;
+		this.gapJumpCost = gapJumpCost;
 	}
 
 	public String getDisplayName() {
@@ -85,6 +85,20 @@ public enum BotDifficulty {
 	/** On average how long it takes, in seconds, to double jump after being knocked over the void (each jump is a bit faster or slower). */
 	public double getVoidReactionSeconds() {
 		return averageVoidJumpTicks / 20;
+	}
+
+	/** How often it jumps over gaps (air, water, lava), for a menu: easy bots do it whenever it saves them a walk. */
+	public String getGapJumping() {
+		switch (this) {
+			case EASY:
+				return "Very Often";
+			case MEDIUM:
+				return "Often";
+			case HARD:
+				return "Sometimes";
+			default:
+				return "Rarely";
+		}
 	}
 
 	/** One line for a menu. */
@@ -155,11 +169,11 @@ public enum BotDifficulty {
 	}
 
 	/**
-	 * Each tick a bot standing at the edge of a gap, about to double jump over to an island with a player on it, jumps with
-	 * this chance in a thousand (otherwise it waits). Landing next to a player is an easy way to get knocked off, so better
-	 * bots hold back, and easy bots rush over.
+	 * How many blocks longer than walking a jump over a gap counts as when it plans its way: easy bots jump across whenever
+	 * it is shorter, better bots only when the walk around is much longer (or there is none). Jumping across is an easy
+	 * way to get knocked off.
 	 */
-	int riskyLeapPerMille() {
-		return riskyLeapPerMille;
+	int gapJumpCost() {
+		return gapJumpCost;
 	}
 }
