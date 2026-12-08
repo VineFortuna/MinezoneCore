@@ -99,7 +99,7 @@ final class WanderBrain implements BotBrain {
 		if (start == null) return;
 
 		World world = here.getWorld();
-		BotPathfinder.Search reachable = BotPathfinder.search(world, start, null, SPOTS_LOOKED_AT, this::isInsideArea);
+		BotPathfinder.Search reachable = BotPathfinder.search(world, start, null, SPOTS_LOOKED_AT, this::isInsideArea, BotPathfinder.Rules.ON_FOOT);
 		BotCell destination = pickDestination(reachable);
 		if (destination == null) return;
 
