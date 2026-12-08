@@ -17,8 +17,9 @@ import java.util.Random;
  * Before the game starts it waits around like anyone. Once it is on, it picks someone to
  * fight, runs to them the way a person would (over the ground, up steps, never off an edge, and with its double jump up
  * high walls and across gaps), fights them close up with strafing, hops and clicks that sometimes miss, and when it is
- * knocked off the island it double jumps back. It never waits for someone to come: with nobody it can get to, it keeps
- * walking all over the map looking for them.
+ * knocked off the island it double jumps back. It never waits for someone to come (a player or another bot): it looks
+ * around the map until it sees them and then goes their way, and with nobody it can get to, it keeps walking all over
+ * the map looking for them.
  */
 final class FighterBrain implements BotBrain {
 
@@ -66,6 +67,17 @@ final class FighterBrain implements BotBrain {
 	/** A leap is risky when someone is this close to where it would land. */
 	private static final double LEAP_DANGER_RADIUS = 7;
 	private static final double LEAP_DANGER_HEIGHT = 4;
+	/** Looking around for the target: the head sweeps this many degrees each tick, and tips a little up and down. */
+	private static final float SCAN_DEGREES_PER_TICK = 5f;
+	private static final float SCAN_TURN_SPEED = 12f;
+	private static final float SCAN_TURN_SMOOTHING = 0.35f;
+	private static final double SCAN_PITCH_DEGREES = 10;
+	private static final double SCAN_PITCH_SPEED = 0.12;
+	/** It has found them once they are within this many degrees of where it looks, or this close (it can't miss them). */
+	private static final float SPOT_FIELD_OF_VIEW_DEGREES = 35f;
+	private static final double NOTICE_RANGE = 10;
+	/** A search never goes on longer than this: it goes the way they are anyway. */
+	private static final int SCAN_GIVE_UP_TICKS = 90;
 	/** Whether there is floor all the way to them is looked at this often, along the line to them. */
 	private static final int GAP_CHECK_TICKS = 5;
 	private static final double GAP_SAMPLE_STEP = 0.6;
@@ -90,6 +102,11 @@ final class FighterBrain implements BotBrain {
 	private int ticksUntilReplan;
 	/** It decided to jump over to where someone is (see {@link BotDifficulty#riskyLeapPerMille}). */
 	private boolean leapApproved;
+	/** Whether it has found the one it fights yet: before that it looks around the map for them. */
+	private boolean spotted;
+	private float scanYaw;
+	private int scanDirection = 1;
+	private int scanTicks;
 	private int ticksUntilGapCheck;
 	private boolean gapToTarget;
 	private int ticksUntilSwing;
@@ -148,7 +165,7 @@ final class FighterBrain implements BotBrain {
 			fight(bot, me, them, flat);
 		} else {
 			aim.reset();
-			approach(bot, me, them);
+			if (spotted || hasSpotted(bot, me, them)) approach(bot, me, them);
 		}
 	}
 
@@ -160,6 +177,7 @@ final class FighterBrain implements BotBrain {
 		aim.reset();
 		target = null;
 		leapApproved = false;
+		spotted = false;
 		recoveryCell = null;
 		recoveryTicks = 0;
 	}
@@ -183,6 +201,31 @@ final class FighterBrain implements BotBrain {
 
 		// No way to them from here, even with its double jump: it does not wait, it goes looking around the map
 		roaming.tick(bot);
+	}
+
+	/**
+	 * Looks for the one it is going to fight, the way a person who doesn't know where they are does: the head sweeps around
+	 * (tipping a little up and down), and only once they are in view does it go their way. Right next to them it doesn't
+	 * need to look. Returns whether it has found them.
+	 */
+	private boolean hasSpotted(Bot bot, Location me, Location them) {
+		BotBody body = bot.body();
+		double dx = them.getX() - me.getX();
+		double dz = them.getZ() - me.getZ();
+		float yawToThem = (float) Math.toDegrees(Math.atan2(-dx, dz));
+		boolean inView = Math.abs(BotBody.wrapDegrees(yawToThem - body.yaw())) < SPOT_FIELD_OF_VIEW_DEGREES;
+
+		if (inView || flatDistance(me, them) <= NOTICE_RANGE || ++scanTicks > SCAN_GIVE_UP_TICKS) {
+			spotted = true;
+			return true;
+		}
+
+		scanYaw = BotBody.wrapDegrees(scanYaw + SCAN_DEGREES_PER_TICK * scanDirection);
+		body.stopWalking();
+		body.setTurnSpeed(SCAN_TURN_SPEED);
+		body.setTurnSmoothing(SCAN_TURN_SMOOTHING);
+		body.lookInDirection(scanYaw, (float) (Math.sin(scanTicks * SCAN_PITCH_SPEED) * SCAN_PITCH_DEGREES));
+		return false;
 	}
 
 	/**
@@ -366,11 +409,12 @@ final class FighterBrain implements BotBrain {
 		}
 
 		double goalX = recoveryCell != null ? recoveryCell.centerX() : target != null ? target.getLocation().getX() : me.getX();
+		double goalY = recoveryCell != null ? recoveryCell.y + 1.0 : me.getY() + 1.62; // the head tips up toward the ground it is going for
 		double goalZ = recoveryCell != null ? recoveryCell.centerZ() : target != null ? target.getLocation().getZ() : me.getZ();
 
 		body.setTurnSpeed(40f);
 		body.setTurnSmoothing(1f);
-		body.lookAt(goalX, me.getY() + 1.62, goalZ);
+		body.lookAt(goalX, goalY, goalZ);
 		body.walk(1, 0);
 		body.setSprinting(true);
 
@@ -409,6 +453,10 @@ final class FighterBrain implements BotBrain {
 				&& target.getLocation().distanceSquared(me) * SWITCH_FACTOR * SWITCH_FACTOR <= closestDistance;
 		if (!keep && closest != target) {
 			target = closest;
+			spotted = false;
+			scanTicks = 0;
+			scanYaw = bot.body().yaw();
+			scanDirection = random.nextBoolean() ? 1 : -1;
 			aim.reset();
 			navigator.clear();
 		}

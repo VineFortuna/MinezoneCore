@@ -27,6 +27,8 @@ final class BotNavigator {
 	private static final double STRAIGHT_TOLERANCE_DEGREES = 15;
 	/** A leap is jumped from the edge: that far on, there is nothing to stand on. */
 	private static final double EDGE_LOOKAHEAD = 0.45;
+	/** Looks at this far above the floor of a spot, which is about the middle of someone standing in it. */
+	private static final double LOOK_HEIGHT = 1.0;
 	/** A running jump alone gets this far across, so the double jump is only used when the other side is further. */
 	private static final double RUNNING_JUMP_REACH = 2.2;
 	/** A leap that has dropped this far below where it lands has failed: it is falling. */
@@ -93,11 +95,12 @@ final class BotNavigator {
 			return Status.ARRIVED;
 		}
 
-		// Looks past the spot it is walking to, except for a climb or a leap, which are aimed at the spot itself
+		// Looks past the spot it is walking to, except for a climb or a leap, which are aimed at the spot itself. The head
+		// tips up toward a spot that is higher and down toward one that is lower.
 		BotCell look = next.move == BotCell.Move.WALK && index + 1 < path.size() ? path.get(index + 1) : next;
 		body.setTurnSpeed(TURN_SPEED);
 		body.setTurnSmoothing(TURN_SMOOTHING);
-		body.lookAt(look.centerX(), me.getY() + 1.4, look.centerZ());
+		body.lookAt(look.centerX(), look.y + LOOK_HEIGHT, look.centerZ());
 
 		float yawToNext = (float) Math.toDegrees(Math.atan2(me.getX() - next.centerX(), next.centerZ() - me.getZ()));
 		boolean facing = Math.abs(BotBody.wrapDegrees(yawToNext - body.yaw())) < WALK_WHILE_TURNING_DEGREES;
