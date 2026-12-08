@@ -167,7 +167,7 @@ public class CreeperClass extends BaseClass {
 		}
 	}
 
-	private void spawnTnt() {
+	protected void spawnTnt() {
 		TNTPrimed tnt = player.getWorld().spawn(player.getLocation().add(0, 1, 0), TNTPrimed.class);
 		tnt.setFuseTicks(40);
 		SoundManager.playSoundToAll(player, Sound.FUSE, 1, 1);

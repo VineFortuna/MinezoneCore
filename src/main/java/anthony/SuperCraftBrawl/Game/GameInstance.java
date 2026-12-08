@@ -332,6 +332,11 @@ public class GameInstance implements WinEffects.Host {
         return !customGame && OGMaps.isOGMap(map);
     }
 
+    /** OG classes play like they originally did: on an OG map, or in a private game with the OG Class Abilities setting. */
+    public boolean isOGMode() {
+        return isOGMap() || (customGame && getGameSettings().ogClasses);
+    }
+
     /** Whether some classes can't be picked here: a private game's Class List, or an OG map. */
     public boolean isClassListRestricted() {
         return customGame || isOGMap();
@@ -2032,8 +2037,13 @@ public class GameInstance implements WinEffects.Host {
         alivePlayers = players.size();
     }
 
+    /** No lightning drops: the Lightning Drop Rate is Disabled, or the game is in OG mode (which never has them). */
+    private boolean lightningDropsDisabled() {
+        return gameSettings.dropTimer <= 0 || isOGMode();
+    }
+
     private void giveRandomItemDrop() {
-        if (gameSettings.dropTimer <= 0) return; // Lightning Drop Rate set to Disabled
+        if (lightningDropsDisabled()) return;
 
         for (Player player : this.players) {
             BaseClass bc = this.classes.get(player);
@@ -2295,6 +2305,9 @@ public class GameInstance implements WinEffects.Host {
             case EnderDragon:
                 return type == PotionEffectType.WEAKNESS;
 
+            case Spider: // the OG Spider's permanent Speed III
+                return type == PotionEffectType.SPEED;
+
             case Ice:
                 return type == PotionEffectType.WEAKNESS;
 
@@ -2384,9 +2397,11 @@ public class GameInstance implements WinEffects.Host {
             @Override
             public void run() {
                 if (gameTicks % (60 * 20) == 0) {
-                    time.getScoreboard().resetScores(time.getEntry());
-                    time = o.getScore(color("&fTime: &a" + gameTime + "m"));
-                    time.setScore(0);
+                    if (time != null) { // (OG mode's scoreboard has no time line)
+                        time.getScoreboard().resetScores(time.getEntry());
+                        time = o.getScore(color("&fTime: &a" + gameTime + "m"));
+                        time.setScore(0);
+                    }
                     gameTime++;
                 }
 
@@ -2535,7 +2550,7 @@ public class GameInstance implements WinEffects.Host {
 
     public void startLightningDropsTimer() {
         int seconds = getGameSettings().dropTimer;
-        if (seconds <= 0) return; // Lightning Drop Rate set to Disabled
+        if (lightningDropsDisabled()) return;
         lightningDropCountdown = seconds;
         nextItemToDrop = getItemToDrop();
         // The countdown runs down to 0 before a drop, which takes a second more than the setting - so 1s counts
@@ -2597,7 +2612,9 @@ public class GameInstance implements WinEffects.Host {
             // title, which is what shows above the sidebar, can be 32. Every game has its own scoreboard, so the
             // name can be the same for all of them.
             o = c.registerNewObjective("lives", "");
-            o.setDisplayName(truncateString("" + ChatColor.BOLD + (map != null ? map.toString() : duosMap.toString()), 32));
+            String mapName = map != null ? map.toString() : duosMap.toString();
+            // OG mode: a plain white title, then only the players (white) with their lives, no class names
+            o.setDisplayName(truncateString((isOGMode() ? "" + ChatColor.WHITE : "" + ChatColor.BOLD) + mapName, 32));
 
             livesObjective = o;
             o.setDisplaySlot(DisplaySlot.SIDEBAR);
@@ -2608,8 +2625,9 @@ public class GameInstance implements WinEffects.Host {
                 PlayerData data = gameManager.getMain().getDataManager().getPlayerData(player);
 
                 if (map != null) {
-                    Score livesScore = o.getScore(truncateString(
-                            playerClass.getType().getTag() + " " + ChatColor.RESET + player.getName(), 38));
+                    Score livesScore = o.getScore(truncateString(isOGMode()
+                            ? ChatColor.WHITE + player.getName()
+                            : playerClass.getType().getTag() + " " + ChatColor.RESET + player.getName(), 38));
                     livesScore.setScore(playerClass.lives);
                     playerClass.score = livesScore;
                 } else {
@@ -2620,12 +2638,14 @@ public class GameInstance implements WinEffects.Host {
                     else if (team.get(player).equals("Black"))
                         boardColor(o, player, ChatColor.BLACK);
                 }
-                Score line = o.getScore("" + ChatColor.DARK_GRAY + ChatColor.STRIKETHROUGH + "--------------------");
-                line.setScore(0);
-                Score game = o.getScore(color("&fMode: &a" + getModeName()));
-                game.setScore(0);
-                time = o.getScore(color("&fTime: &a" + gameTime + "m"));
-                time.setScore(0);
+                if (!isOGMode()) {
+                    Score line = o.getScore("" + ChatColor.DARK_GRAY + ChatColor.STRIKETHROUGH + "--------------------");
+                    line.setScore(0);
+                    Score game = o.getScore(color("&fMode: &a" + getModeName()));
+                    game.setScore(0);
+                    time = o.getScore(color("&fTime: &a" + gameTime + "m"));
+                    time.setScore(0);
+                }
                 player.setScoreboard(c);
             }
         } catch (Exception e) {
@@ -3465,7 +3485,7 @@ public class GameInstance implements WinEffects.Host {
         newBaseClass.totalDeaths = oldBaseClass.totalDeaths;
         newBaseClass.bountyTarget = oldBaseClass.bountyTarget;
 
-        String scoreEntry = truncateString("" + classType.getTag() + " " + ChatColor.WHITE + player.getName(), 40);
+        String scoreEntry = classBoardEntry(classType, player);
         Score newScore = livesObjective.getScore(scoreEntry);
         newBaseClass.score = newScore;
         newScore.setScore(newBaseClass.lives);
@@ -3480,6 +3500,12 @@ public class GameInstance implements WinEffects.Host {
             player.setDisplayName("" + player.getName() + " " + classType.getTag() + ChatColor.GRAY);
     }
 
+    /** A player's line on the game scoreboard after their class changed: the class and name, or only the name in OG mode. */
+    private String classBoardEntry(ClassType classType, Player player) {
+        return truncateString(isOGMode() ? "" + ChatColor.WHITE + player.getName()
+                : classType.getTag() + " " + ChatColor.WHITE + player.getName(), 40);
+    }
+
     private void nextClass(Player player) {
         BaseClass baseClass = classes.get(player);
 
@@ -3490,8 +3516,8 @@ public class GameInstance implements WinEffects.Host {
             BaseClass oldBaseClass = classes.get(player);
             oldClasses.put(player, oldBaseClass);
 
-            Score newScore = livesObjective.getScore(
-                    truncateString("" + classType.getTag() + " " + ChatColor.WHITE + player.getName() + "", 40));
+            oldBaseClass.score.getScoreboard().resetScores(oldBaseClass.score.getEntry()); // first: in OG mode the new line is the same one
+            Score newScore = livesObjective.getScore(classBoardEntry(classType, player));
             newBaseClass.lives = oldBaseClass.lives;
             newBaseClass.tokens = oldBaseClass.tokens;
             newBaseClass.score = newScore;
@@ -3500,8 +3526,6 @@ public class GameInstance implements WinEffects.Host {
             newBaseClass.totalKills = oldBaseClass.totalKills;
             newBaseClass.bountyTarget = oldBaseClass.bountyTarget;
             newBaseClass.gunGamePos = oldBaseClass.gunGamePos;
-
-            oldBaseClass.score.getScoreboard().resetScores(oldBaseClass.score.getEntry());
 
             classes.put(player, newBaseClass);
             allClasses.put(player, newBaseClass);
@@ -3812,9 +3836,8 @@ public class GameInstance implements WinEffects.Host {
                         && (event.getAction() == Action.RIGHT_CLICK_AIR
                         || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
 
-                    // Enderman has no pearl cooldown.
-                    // Other classes, like EnderDragon, still use the normal pearlTimer cooldown.
-                    if (baseClass.getType() != ClassType.Enderman) {
+                    // Some classes (Enderman, the OG EnderDragon) have no pearl cooldown
+                    if (baseClass.hasPearlCooldown()) {
                         if (baseClass.pearlTimer.getTime() < 10000) {
                             int seconds = (10000 - baseClass.pearlTimer.getTime()) / 1000 + 1;
                             event.setCancelled(true);

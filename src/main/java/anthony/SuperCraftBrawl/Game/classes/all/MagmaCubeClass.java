@@ -23,6 +23,15 @@ public class MagmaCubeClass extends BaseClass {
 
 	private int cooldownSec = 0;
 
+	/** How long after throwing a Pokeball the next one can be thrown. */
+	protected int getCooldownMillis() {
+		return 5000;
+	}
+
+	/** A magma cube just spawned from a thrown Pokeball. */
+	protected void onCubeSpawned() {
+	}
+
 	public MagmaCubeClass(GameInstance instance, Player player) {
 		super(instance, player);
 		this.baseVerticalJump = 1.2;
@@ -46,9 +55,9 @@ public class MagmaCubeClass extends BaseClass {
 	public void tick(int gameTicks) {
 		if (instance.classes.containsKey(player) && instance.classes.get(player).getType() == ClassType.MagmaCube
 				&& instance.classes.get(player).getLives() > 0) {
-			this.cooldownSec = (5000 - magmaCube.getTime()) / 1000 + 1;
+			this.cooldownSec = (getCooldownMillis() - magmaCube.getTime()) / 1000 + 1;
 
-			if (magmaCube.getTime() < 5000) {
+			if (magmaCube.getTime() < getCooldownMillis()) {
 				String msg = instance.getGameManager().getMain()
 						.color("&e&lMagmaCube Pokeball &rregenerates in: &e" + this.cooldownSec + "s");
 				getActionBarManager().setActionBar(player, "magmacube.cooldown", msg, 2);
@@ -82,8 +91,8 @@ public class MagmaCubeClass extends BaseClass {
 				ItemMeta meta = item.getItemMeta();
 
 				if (meta != null && meta.getDisplayName().contains("MagmaCube")) {
-					if (magmaCube.getTime() < 5000) {
-						int seconds = (5000 - magmaCube.getTime()) / 1000 + 1;
+					if (magmaCube.getTime() < getCooldownMillis()) {
+						int seconds = (getCooldownMillis() - magmaCube.getTime()) / 1000 + 1;
 						event.setCancelled(true);
 						player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Brooo wait "
 								+ ChatColor.YELLOW + seconds + ChatColor.RESET + " more seconds dawg");
@@ -116,6 +125,7 @@ public class MagmaCubeClass extends BaseClass {
 									en.setCustomName(ChatColor.RED + player.getName() + "'s " + ChatColor.YELLOW
 											+ "MagmaCube");
 									en.setCustomNameVisible(true);
+									onCubeSpawned();
 								}
 
 							}, ItemHelper.createMonsterEgg(EntityType.MAGMA_CUBE, 1));

@@ -2,6 +2,7 @@ package anthony.SuperCraftBrawl.Game.classes;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.all.*;
+import anthony.SuperCraftBrawl.Game.classes.og.OGClasses;
 import anthony.SuperCraftBrawl.halloween.Halloween;
 import anthony.SuperCraftBrawl.ranks.Rank;
 import anthony.util.ItemHelper;
@@ -641,6 +642,10 @@ public enum ClassType {
 	}
 
 	public BaseClass GetClassInstance(GameInstance instance, Player player) {
+		if (instance.isOGMode()) {
+			BaseClass og = OGClasses.create(this, instance, player);
+			if (og != null) return og;
+		}
 		switch (this) {
 			case Cactus:
 				return new CactusClass(instance, player);
