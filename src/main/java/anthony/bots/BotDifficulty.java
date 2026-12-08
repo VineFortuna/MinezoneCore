@@ -12,10 +12,10 @@ public enum BotDifficulty {
 
 	//     name         color  miss  reach spread  swing   react   aim error     turn         look   void jump
 	//                         %     blocks        delay   ticks   side  up      speed        away   ticks
-	EASY("Easy",        "&a", 35, 1.90, 0.15, 5, 6, 4, 7, 0.40, 0.40, 8, 8,   20, 10, 20),
-	MEDIUM("Medium",    "&e", 12, 2.20, 0.12, 3, 4, 2, 4, 0.28, 0.30, 12, 10, 12, 6, 12),
-	HARD("Hard",        "&c", 5,  2.50, 0.10, 3, 3, 2, 3, 0.18, 0.20, 16, 12, 6,  4, 8),
-	IMPOSSIBLE("Impossible", "&4", 1, 2.75, 0.08, 2, 2, 1, 2, 0.06, 0.08, 24, 14, 0, 2, 4);
+	EASY("Easy",        "&a", 35, 1.90, 0.15, 5, 6, 4, 7, 0.40, 0.40, 8, 8,   20, 8, 16),
+	MEDIUM("Medium",    "&e", 12, 2.20, 0.12, 3, 4, 2, 4, 0.28, 0.30, 12, 10, 12, 5, 10),
+	HARD("Hard",        "&c", 5,  2.50, 0.10, 3, 3, 2, 3, 0.18, 0.20, 16, 12, 6,  3, 6),
+	IMPOSSIBLE("Impossible", "&4", 1, 2.75, 0.08, 2, 2, 1, 2, 0.06, 0.08, 24, 14, 0, 1, 3);
 
 	/** The furthest a player can hit from in survival. No bot ever hits from further than this. */
 	static final double MAX_REACH = 3.0;
