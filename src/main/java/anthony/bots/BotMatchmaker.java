@@ -22,6 +22,9 @@ import java.util.UUID;
  * A bot only joins a normal game that is waiting for players and has at least one real player in it, a few at a time
  * with a pause in between, and never takes the last seats. When the real players have gone from a game that has not
  * started, the bots go too. A bot that has lost all its lives goes back to the lobby after a few seconds.
+ * <p>
+ * The bots that the host of a custom game added are not part of any of that: they stay in their game, and are only
+ * given a class here.
  */
 final class BotMatchmaker {
 
@@ -102,7 +105,7 @@ final class BotMatchmaker {
 		List<Bot> free = new ArrayList<>();
 		for (Bot bot : bots) {
 			boolean inLobby = bot.player().getWorld() == main.getLobbyWorld();
-			if (inLobby && bot.game() == null && main.getGameManager().GetInstanceOfSpectator(bot.player()) == null) free.add(bot);
+			if (!bot.isCustomGameBot() && inLobby && bot.game() == null && main.getGameManager().GetInstanceOfSpectator(bot.player()) == null) free.add(bot);
 		}
 		return free.isEmpty() ? null : free.get(random.nextInt(free.size()));
 	}
@@ -111,19 +114,45 @@ final class BotMatchmaker {
 		return BotSettings.GAME_CLASSES.get(random.nextInt(BotSettings.GAME_CLASSES.size()));
 	}
 
+	/**
+	 * Gives the custom game bots that are in a lobby without a class one: they are new, or the game began a new round.
+	 * One that fights with its fists is picked from what the game allows, or any class it allows if there is none of those.
+	 */
+	void chooseCustomGameClasses(Collection<Bot> bots) {
+		for (Bot bot : bots) {
+			if (!bot.isCustomGameBot()) continue;
+
+			GameInstance game = bot.game();
+			if (game == null || game.state != GameState.WAITING || game.classSelection.containsKey(bot.player())) continue;
+			if (game.gameType == GameType.FRENZY || game.getGameSettings().randomClasses || game.isOneForAll()) continue; // not picked
+
+			game.setClass(bot.player(), classFor(game));
+		}
+	}
+
+	private ClassType classFor(GameInstance game) {
+		ClassType[] allowed = game.getSelectableClasses();
+		List<ClassType> melee = new ArrayList<>();
+		for (ClassType type : allowed) {
+			if (BotSettings.GAME_CLASSES.contains(type)) melee.add(type);
+		}
+		return melee.isEmpty() ? allowed[random.nextInt(allowed.length)] : melee.get(random.nextInt(melee.size()));
+	}
+
 	// -----------------------------------------------------------------------
 	//  Leaving
 	// -----------------------------------------------------------------------
 
 	private void removeBotsFrom(GameInstance game, Collection<Bot> bots) {
 		for (Bot bot : new ArrayList<>(bots)) {
-			if (bot.game() == game) main.getCommands().leaveGame(bot.player());
+			if (!bot.isCustomGameBot() && bot.game() == game) main.getCommands().leaveGame(bot.player());
 		}
 	}
 
 	private void sendHomeSpectators(GameManager games, Collection<Bot> bots) {
 		long now = System.currentTimeMillis();
 		for (Bot bot : bots) {
+			if (bot.isCustomGameBot()) continue; // its game decides
 			UUID id = bot.player().getUniqueId();
 			if (games.GetInstanceOfSpectator(bot.player()) == null) {
 				spectatingSince.remove(id);
