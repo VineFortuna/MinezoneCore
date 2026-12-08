@@ -7,10 +7,12 @@ final class BotCell {
 	enum Move {
 		/** Walking, up a block (a jump) or down off a ledge. */
 		WALK,
-		/** Up a wall higher than a block: a jump, and a double jump at the top of it. */
+		/** Up a wall higher than a jump gets to: a jump, and a double jump at the top of it. */
 		DOUBLE_JUMP_UP,
-		/** Across a gap of air, water or lava: a running jump, and a double jump over the middle if it is wide. */
-		LEAP
+		/** Across a gap of air, water or lava that a running jump crosses. */
+		JUMP_ACROSS,
+		/** Across a gap that takes a running jump and a double jump at the top of it. */
+		DOUBLE_JUMP_ACROSS
 	}
 
 	final int x;
@@ -28,6 +30,11 @@ final class BotCell {
 		this.y = y;
 		this.z = z;
 		this.move = move;
+	}
+
+	/** Whether getting here is a jump over a gap (so there is no floor to walk on until it is across). */
+	boolean isGapJump() {
+		return move == Move.JUMP_ACROSS || move == Move.DOUBLE_JUMP_ACROSS;
 	}
 
 	double centerX() {

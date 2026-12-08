@@ -1,12 +1,15 @@
 package anthony.bots;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import net.minecraft.server.v1_8_R3.EntityPlayer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 
 /** One bot: a player that is run by the server instead of by someone, with the brain that decides what it does. */
 final class Bot {
@@ -95,6 +98,23 @@ final class Bot {
 	private void applyPush() {
 		double[] push = FakePlayers.connectionOf(handle).takePush();
 		if (push != null) body.setMotion(push[0], push[1], push[2]);
+	}
+
+	/**
+	 * How far and how high this bot's jumps get: from its class's double jump velocity, and the Jump Boost it has now (from
+	 * its class, or a jump pad).
+	 */
+	BotJumpReach jumpReach() {
+		double doubleJumpVelocity = 1.0;
+		GameInstance game = game();
+		BaseClass playing = game == null ? null : game.classes.get(player);
+		if (playing != null) doubleJumpVelocity = playing.baseVerticalJump;
+
+		int jumpBoost = 0;
+		for (PotionEffect effect : player.getActivePotionEffects()) {
+			if (effect.getType().equals(PotionEffectType.JUMP)) jumpBoost = Math.max(jumpBoost, effect.getAmplifier() + 1);
+		}
+		return BotJumpReach.of(doubleJumpVelocity, jumpBoost);
 	}
 
 	/** Whether pressing jump now would double jump: in the air, and not done since it left the ground. */

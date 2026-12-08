@@ -20,30 +20,35 @@ final class BotPathfinder {
 
 	/** What a bot can do, and so where a way can go. */
 	static final class Rules {
-		/** Fall damage matters (the lobby, and Flag Wars if bots ever play it): ledges only as high as a fall that does no damage. */
-		static final Rules ON_FOOT = new Rules(3, 0, 0);
-		/**
-		 * Super Craft Bros has no fall damage, so a ledge is only as high as it is safe to be from the void (the fall must
-		 * end on ground well before FighterBrain thinks it is the void). Bots also double jump up walls and across gaps.
-		 */
-		static final Rules SCB = new Rules(10, 4, 5);
+		/** Fall damage matters (the lobby, and Flag Wars if bots ever play it): ledges only as high as a fall that does no damage, and no jumping over gaps. */
+		static final Rules ON_FOOT = new Rules(3, null, 0);
 
 		final int maxDrop;
-		/** Walls up to this many blocks high are climbed with a double jump (0 = none, 1 is just a jump). */
-		final int maxDoubleJumpUp;
-		/** Gaps up to this many blocks wide are crossed with a double jump (0 = none). */
-		final int maxLeapGap;
+		/** How far and how high this bot's jumps get (its class's double jump, and any Jump Boost); null = it only walks. */
+		final BotJumpReach reach;
+		/** How many blocks of walking a jump over a gap is counted as costing extra: the more, the less it jumps unless it has to. */
+		final double gapJumpCost;
 
-		private Rules(int maxDrop, int maxDoubleJumpUp, int maxLeapGap) {
+		private Rules(int maxDrop, BotJumpReach reach, double gapJumpCost) {
 			this.maxDrop = maxDrop;
-			this.maxDoubleJumpUp = maxDoubleJumpUp;
-			this.maxLeapGap = maxLeapGap;
+			this.reach = reach;
+			this.gapJumpCost = gapJumpCost;
+		}
+
+		/**
+		 * Super Craft Bros has no fall damage, so a ledge is only as high as it is safe to be from the void (the fall must
+		 * end on ground well before FighterBrain thinks it is the void). Bots jump and double jump over walls and gaps as far
+		 * as their reach goes; a way that needs more than one jump just goes by the places they can land on.
+		 */
+		static Rules superCraftBros(BotJumpReach reach, double gapJumpCost) {
+			return new Rules(10, reach, gapJumpCost);
 		}
 	}
 
-	/** A leap lands at most this far above or below where it began. */
-	private static final int LEAP_MAX_UP = 2;
-	private static final int LEAP_MAX_DOWN = 3;
+	/** A jump over a gap is only tried if it carries this much of the distance (jumps are never planned to the last inch). */
+	private static final double REACH_SAFETY = 0.85;
+	/** Where the bot leaves the ground and where it comes down, from the middles of the first and last spots: it leaves from the edge and lands inside. */
+	private static final double LEAP_LOSS = 0.7;
 	private static final int[][] DIRECTIONS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 	private static final double STEP_COST = 1.0;
 	private static final double JUMP_EXTRA_COST = 0.4;
@@ -51,7 +56,8 @@ final class BotPathfinder {
 	/** Climbing and crossing take a bot's double jump, so they are only taken when the walk is much longer. */
 	private static final double CLIMB_COST = 2.5;
 	private static final double CLIMB_COST_PER_BLOCK = 0.5;
-	private static final double LEAP_COST = 5.0;
+	private static final double LEAP_COST = 3.0;
+	private static final double DOUBLE_JUMP_GAP_EXTRA_COST = 1.5;
 	/** The corners of the body, so a way close to a wall is not taken diagonally through its corner. */
 	private static final double BODY_RADIUS = 0.3;
 	private static final double CLEAR_STEP = 0.4;
@@ -206,7 +212,7 @@ final class BotPathfinder {
 			for (BotCell next : neighbors) {
 				if (zone != null && !zone.test(next)) continue;
 
-				double cost = node.cost + stepCost(node.cell, next);
+				double cost = node.cost + stepCost(node.cell, next, rules);
 				Double known = search.costs.get(next);
 				if (known != null && known <= cost) continue;
 
@@ -241,9 +247,9 @@ final class BotPathfinder {
 		return Math.abs(from.x - to.x) + Math.abs(from.z - to.z) + Math.abs(from.y - to.y);
 	}
 
-	private static double stepCost(BotCell from, BotCell to) {
+	private static double stepCost(BotCell from, BotCell to, Rules rules) {
 		if (to.move == BotCell.Move.DOUBLE_JUMP_UP) return CLIMB_COST + CLIMB_COST_PER_BLOCK * (to.y - from.y);
-		if (to.move == BotCell.Move.LEAP) return LEAP_COST + from.flatDistanceTo(to);
+		if (to.isGapJump()) return LEAP_COST + rules.gapJumpCost + from.flatDistanceTo(to) + (to.move == BotCell.Move.DOUBLE_JUMP_ACROSS ? DOUBLE_JUMP_GAP_EXTRA_COST : 0);
 		double cost = STEP_COST;
 		if (to.y > from.y) cost += JUMP_EXTRA_COST;
 		if (to.y < from.y) cost += DROP_EXTRA_COST * (from.y - to.y);
@@ -265,47 +271,59 @@ final class BotPathfinder {
 				addDrop(grid, x, from.y, z, rules.maxDrop, out);
 			}
 
-			if (out.size() == before && rules.maxDoubleJumpUp >= 2) addClimb(grid, from, x, z, rules.maxDoubleJumpUp, out);
-			if (rules.maxLeapGap > 0) addLeaps(grid, from, direction, rules.maxLeapGap, out);
+			if (rules.reach != null) {
+				if (out.size() == before) addClimb(grid, from, x, z, rules.reach, out);
+				addLeaps(grid, from, direction, rules, out);
+			}
 		}
 	}
 
-	/** A wall higher than a block: up to the first top of it a double jump gets to, if there is room above to go up. */
-	private static void addClimb(Grid grid, BotCell from, int x, int z, int maxUp, List<BotCell> out) {
-		for (int up = 2; up <= maxUp; up++) {
+	/** A wall higher than a block: the first top of it that a jump (or a jump and a double jump) gets to, if there is room above. */
+	private static void addClimb(Grid grid, BotCell from, int x, int z, BotJumpReach reach, List<BotCell> out) {
+		for (int up = 2; up <= reach.maxUp(true); up++) {
 			if (!grid.isFree(from.x, from.y + up + 1, from.z)) return; // a ceiling over where it jumps from
 			if (grid.isWalkable(x, from.y + up, z)) {
-				out.add(new BotCell(x, from.y + up, z, BotCell.Move.DOUBLE_JUMP_UP));
+				boolean jumpIsEnough = up <= reach.maxUp(false); // (with a Jump Boost, a plain jump gets up higher)
+				out.add(new BotCell(x, from.y + up, z, jumpIsEnough ? BotCell.Move.WALK : BotCell.Move.DOUBLE_JUMP_UP));
 				return;
 			}
 		}
 	}
 
 	/**
-	 * Across a gap in this direction (where there is no floor to walk on, only air, water or lava): every place on the
-	 * other side that a running jump and a double jump reach.
+	 * Across a gap in this direction (where there is no floor to walk on, only air, water or lava): every place on the other
+	 * side that its jump reaches, as a plain jump when that carries far enough, and with a double jump when it takes one.
 	 */
-	private static void addLeaps(Grid grid, BotCell from, int[] direction, int maxGap, List<BotCell> out) {
+	private static void addLeaps(Grid grid, BotCell from, int[] direction, Rules rules, List<BotCell> out) {
 		int nextX = from.x + direction[0];
 		int nextZ = from.z + direction[1];
 		if (grid.isWalkable(nextX, from.y, nextZ) || grid.isWalkable(nextX, from.y + 1, nextZ)) return; // just walk
 
-		for (int distance = 1; distance <= maxGap + 1; distance++) {
+		BotJumpReach reach = rules.reach;
+		int furthest = (int) Math.ceil(reach.maxFlat() + LEAP_LOSS);
+		for (int distance = 1; distance <= furthest; distance++) {
 			int x = from.x + direction[0] * distance;
 			int z = from.z + direction[1] * distance;
 
-			if (distance >= 2) {
-				for (int up = LEAP_MAX_UP; up >= -LEAP_MAX_DOWN; up--) {
-					if (grid.isWalkable(x, from.y + up, z)) {
-						out.add(new BotCell(x, from.y + up, z, BotCell.Move.LEAP));
-						break;
-					}
-				}
-			}
+			if (distance >= 2) addLanding(grid, from, x, z, distance - LEAP_LOSS, rules, out);
 
 			// It flies at head height, so that has to be open to go on past here (the first column also at its feet, to step off)
 			if (!grid.isOpen(x, from.y + 1, z) || !grid.isOpen(x, from.y + 2, z)) return;
 			if (distance == 1 && !grid.isOpen(x, from.y, z)) return;
+		}
+	}
+
+	/** The floor in this column, if the jump gets there: how it gets there depends on how far it is and how much higher or lower. */
+	private static void addLanding(Grid grid, BotCell from, int x, int z, double needed, Rules rules, List<BotCell> out) {
+		for (int up = rules.reach.maxUp(true); up >= -rules.maxDrop; up--) {
+			if (!grid.isWalkable(x, from.y + up, z)) continue;
+
+			if (rules.reach.reach(up, false) * REACH_SAFETY >= needed) {
+				out.add(new BotCell(x, from.y + up, z, BotCell.Move.JUMP_ACROSS));
+			} else if (rules.reach.reach(up, true) * REACH_SAFETY >= needed) {
+				out.add(new BotCell(x, from.y + up, z, BotCell.Move.DOUBLE_JUMP_ACROSS));
+			}
+			return; // the floor of this column is the first one found, whether it can be reached or not
 		}
 	}
 
