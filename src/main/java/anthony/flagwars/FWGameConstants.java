@@ -18,6 +18,9 @@ public final class FWGameConstants {
 	/** A duel has a single flag to take, so that same flag has to be captured this many times to win. */
 	public static final int DUEL_REQUIRED_CAPTURES = 2;
 
+	/** Nothing can be built higher than this many blocks above the lowest flag block on the map. */
+	public static final int BUILD_HEIGHT_LIMIT = 32;
+
 	/** How close a carrier must be to their own base's flag spot to bank a capture. */
 	public static final double FLAG_CAPTURE_RADIUS = 3.0;
 

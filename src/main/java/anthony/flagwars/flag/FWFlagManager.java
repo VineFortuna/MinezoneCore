@@ -26,6 +26,9 @@ import org.bukkit.inventory.meta.BannerMeta;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -171,7 +174,10 @@ public class FWFlagManager {
 		// In case the match ended mid-carry, give back any real helmets still held hostage.
 		for (Map.Entry<UUID, ItemStack> entry : savedHelmets.entrySet()) {
 			Player player = Bukkit.getPlayer(entry.getKey());
-			if (player != null) player.getInventory().setHelmet(entry.getValue());
+			if (player != null) {
+				player.getInventory().setHelmet(entry.getValue());
+				removeCarrierSlowness(player);
+			}
 		}
 		carrying.clear();
 		savedHelmets.clear();
@@ -370,6 +376,12 @@ public class FWFlagManager {
 		return true;
 	}
 
+	/** The team whose flag this player is carrying, or null when they carry none. */
+	public FWTeam getCarriedFlagTeam(Player player) {
+		Integer siteId = carrying.get(player.getUniqueId());
+		return siteId == null ? null : instance.getTeams().get(siteId);
+	}
+
 	public boolean isCarrying(Player player) {
 		return carrying.containsKey(player.getUniqueId());
 	}
@@ -444,6 +456,7 @@ public class FWFlagManager {
 		carrying.put(attacker.getUniqueId(), ownerSiteId);
 		savedHelmets.put(attacker.getUniqueId(), attacker.getInventory().getHelmet());
 		attacker.getInventory().setHelmet(flagBannerItem(ownerTeam));
+		applyCarrierSlowness(attacker);
 
 		// Remove the flag block so only one carrier can go for it at a time
 		Location stolenLoc = flagLocs.remove(ownerSiteId);
@@ -563,6 +576,32 @@ public class FWFlagManager {
 	private void restoreHelmet(Player player) {
 		ItemStack saved = savedHelmets.remove(player.getUniqueId());
 		if (player.isOnline()) player.getInventory().setHelmet(saved);
+		removeCarrierSlowness(player);
+	}
+
+	/** Anything this long is ours (a trap's Slowness never lasts that long), so removing it can't take someone else's. */
+	private static final int CARRIER_SLOWNESS_TICKS = Integer.MAX_VALUE;
+
+	/**
+	 * Slowness I for as long as a flag is carried. It never runs out by itself, it is taken off when the flag is let go
+	 * (restoreHelmet) and put back by the match's tick (FWPlayerListener) if something like a potion or a trap cleared it.
+	 */
+	public void applyCarrierSlowness(Player player) {
+		for (PotionEffect effect : player.getActivePotionEffects()) {
+			if (effect.getType().equals(PotionEffectType.SLOW)
+					&& effect.getDuration() > 20 * 60 * 60) return;
+		}
+		player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, CARRIER_SLOWNESS_TICKS, 0, true), true);
+	}
+
+	private void removeCarrierSlowness(Player player) {
+		if (!player.isOnline()) return;
+		for (PotionEffect effect : player.getActivePotionEffects()) {
+			if (effect.getType().equals(PotionEffectType.SLOW) && effect.getDuration() > 20 * 60 * 60) {
+				player.removePotionEffect(PotionEffectType.SLOW);
+				return;
+			}
+		}
 	}
 
 	private ItemStack flagBannerItem(FWTeam ownerTeam) {

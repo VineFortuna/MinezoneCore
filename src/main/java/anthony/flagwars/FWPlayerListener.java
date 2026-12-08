@@ -2,10 +2,12 @@ package anthony.flagwars;
 
 import anthony.SuperCraftBrawl.Game.classes.CooldownNatowski;
 import anthony.SuperCraftBrawl.gui.StatsGUI;
+import anthony.util.ItemHelper;
 import anthony.util.SoundManager;
 import anthony.flagwars.items.BridgeEggItem;
 import anthony.flagwars.items.FreezeRayItem;
 import anthony.flagwars.items.GrapplingHookItem;
+import anthony.flagwars.items.TeleportArrowItem;
 import anthony.flagwars.items.TeleportBowItem;
 import anthony.flagwars.items.PokeballItem;
 import anthony.flagwars.items.ThrowableTntItem;
@@ -24,6 +26,7 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftArrow;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Egg;
 import org.bukkit.entity.Entity;
@@ -159,6 +162,15 @@ public class FWPlayerListener implements Listener {
 				FWGameInstance instance = fwGameManager.getInstanceOfPlayer(player);
 				if (instance == null || instance.getState() != FWGameState.IN_PROGRESS) continue;
 
+				// Carrying a flag: "Carrying Yellow" in the color of the team it belongs to
+				FWTeam carried = instance.getFlagManager().getCarriedFlagTeam(player);
+				if (carried != null) {
+					instance.getFlagManager().applyCarrierSlowness(player);
+					fwGameManager.getMain().getActionBarManager().setActionBar(player, "fw.carrying",
+							fwGameManager.getMain().color(FWGameConstants.chatColorCodeFor(carried.getColor())
+									+ "&lCarrying " + carried.getName()), 2);
+				}
+
 				List<String> segments = new ArrayList<>();
 				for (CooldownItem item : cooldownItems) {
 					if (!hasItem(player, item.matcher)) continue;
@@ -187,6 +199,13 @@ public class FWPlayerListener implements Listener {
 	public void onBlockPlace(BlockPlaceEvent event) {
 		FWGameInstance instance = fwGameManager.getInstanceOfPlayer(event.getPlayer());
 		if (instance == null) return;
+
+		if (instance.getMapConfig().isAboveHeightLimit(event.getBlock().getLocation())) {
+			event.setCancelled(true);
+			event.getPlayer().sendMessage(fwGameManager.getMain().color(
+					"&c&l(!) &rYou can't build any higher!"));
+			return;
+		}
 
 		if (instance.getMapConfig().isProtectedFromBuilding(event.getBlock().getLocation())) {
 			event.setCancelled(true);
@@ -238,6 +257,12 @@ public class FWPlayerListener implements Listener {
 		if (instance == null) return;
 
 		Block target = event.getBlockClicked().getRelative(event.getBlockFace());
+		if (instance.getMapConfig().isAboveHeightLimit(target.getLocation())) {
+			event.setCancelled(true);
+			event.getPlayer().sendMessage(fwGameManager.getMain().color(
+					"&c&l(!) &rYou can't build any higher!"));
+			return;
+		}
 		if (instance.getMapConfig().isProtectedFromBuilding(target.getLocation())) {
 			event.setCancelled(true);
 			event.getPlayer().sendMessage(fwGameManager.getMain().color(
@@ -588,7 +613,15 @@ public class FWPlayerListener implements Listener {
 		FWGameInstance instance = fwGameManager.getInstanceOfPlayer(shooter);
 		if (instance == null || instance.getState() != FWGameState.IN_PROGRESS) return;
 
-		if (!TeleportBowItem.matches(event.getBow())) return;
+		boolean teleportBow = TeleportBowItem.matches(event.getBow());
+		if (!useMatchingArrow(shooter, teleportBow)) {
+			event.setCancelled(true);
+			shooter.sendMessage(fwGameManager.getMain().color(teleportBow
+					? "&c&l(!) &rYou need a Teleport Arrow to shoot this bow!"
+					: "&c&l(!) &rTeleport Arrows only work with the Teleport Bow!"));
+			return;
+		}
+		if (!teleportBow) return;
 
 		CooldownNatowski cooldown = teleportBowCooldowns.computeIfAbsent(shooter.getUniqueId(),
 				id -> new CooldownNatowski(TELEPORT_BOW_COOLDOWN_SECONDS));
@@ -602,6 +635,11 @@ public class FWPlayerListener implements Listener {
 
 		cooldown.use();
 
+		// The Teleport Arrow can't be picked back up (that would hand out a regular arrow).
+		if (event.getProjectile() instanceof Arrow) {
+			((CraftArrow) event.getProjectile()).getHandle().fromPlayer = 0;
+		}
+
 		event.getProjectile().setMetadata(TELEPORT_BOW_METADATA,
 				new FixedMetadataValue(fwGameManager.getMain(), shooter.getUniqueId()));
 		event.getProjectile().setMetadata(TELEPORT_BOW_DIRECTION_METADATA,
@@ -610,6 +648,41 @@ public class FWPlayerListener implements Listener {
 		// Single use: the bow is spent as soon as the arrow is loosed (a miss still costs it).
 		// Taken a tick later so it isn't pulled out of the inventory in the middle of the shot.
 		Bukkit.getScheduler().runTask(fwGameManager.getMain(), () -> consumeTeleportBow(shooter));
+	}
+
+	/**
+	 * A bow always spends the FIRST arrow stack in the inventory (slot order), whatever its name. The Teleport Bow must
+	 * spend a Teleport Arrow and every other bow a regular one, so when the wrong kind is first the two stacks swap places
+	 * for this shot (vanilla then spends the right one) and swap back a tick later. Returns false when the right kind of
+	 * arrow isn't carried at all, and the shot must be cancelled.
+	 */
+	private boolean useMatchingArrow(Player shooter, boolean teleportBow) {
+		org.bukkit.inventory.PlayerInventory inventory = shooter.getInventory();
+		int first = -1;
+		int wanted = -1;
+		for (int slot = 0; slot < 36; slot++) {
+			ItemStack item = inventory.getItem(slot);
+			if (ItemHelper.isAirOrNull(item) || item.getType() != Material.ARROW) continue;
+			if (first == -1) first = slot;
+			if (wanted == -1 && TeleportArrowItem.matches(item) == teleportBow) wanted = slot;
+		}
+		if (first == -1) return true; // no arrow at all: creative mode, vanilla spends nothing
+		if (wanted == -1) return false;
+		if (wanted == first) return true;
+
+		final int a = first;
+		final int b = wanted;
+		ItemStack firstStack = inventory.getItem(a);
+		inventory.setItem(a, inventory.getItem(b));
+		inventory.setItem(b, firstStack);
+		Bukkit.getScheduler().runTask(fwGameManager.getMain(), () -> {
+			if (!shooter.isOnline()) return;
+			ItemStack back = inventory.getItem(a);
+			inventory.setItem(a, inventory.getItem(b));
+			inventory.setItem(b, back);
+			shooter.updateInventory();
+		});
+		return true;
 	}
 
 	/** Removes one Teleport Bow from the shooter's inventory (see onShootBow). */
@@ -850,16 +923,29 @@ public class FWPlayerListener implements Listener {
 		FWTeam team = instance.findTeamOf(player);
 		if (team == null || instance.getState() != FWGameState.IN_PROGRESS || player.getGameMode() == GameMode.SPECTATOR) return;
 
-		boolean hasBetterSword = false;
-		for (ItemStack item : player.getInventory().getContents()) {
-			if (item != null && item.getType() != Material.WOOD_SWORD && item.getType().name().endsWith("_SWORD")) {
-				hasBetterSword = true;
-				break;
+		ItemStack[] contents = player.getInventory().getContents();
+		int woodSlot = -1;
+		int betterSlot = -1;
+		for (int slot = 0; slot < contents.length; slot++) {
+			ItemStack item = contents[slot];
+			if (item == null || !item.getType().name().endsWith("_SWORD")) continue;
+			if (item.getType() == Material.WOOD_SWORD) {
+				if (woodSlot == -1) woodSlot = slot;
+			} else if (betterSlot == -1 || swordTier(item.getType()) > swordTier(contents[betterSlot].getType())) {
+				betterSlot = slot;
 			}
 		}
+		boolean hasBetterSword = betterSlot != -1;
 
 		if (hasBetterSword) {
+			// The sword taken out of the chest lands wherever the click put it, so it takes over the slot of the
+			// Wood Sword it replaces, which keeps it on the sword slot the player is used to.
+			if (woodSlot != -1 && woodSlot != betterSlot) {
+				player.getInventory().setItem(woodSlot, contents[betterSlot]);
+				player.getInventory().setItem(betterSlot, null);
+			}
 			player.getInventory().remove(Material.WOOD_SWORD);
+			player.updateInventory();
 		} else if (!hasAnySword(player)) {
 			player.getInventory().addItem(instance.getTeamUpgradeManager().applyUpgrades(team, new ItemStack(Material.WOOD_SWORD)));
 		}
@@ -1404,6 +1490,9 @@ public class FWPlayerListener implements Listener {
 			Material.GLASS, Material.THIN_GLASS, Material.STAINED_GLASS, Material.STAINED_GLASS_PANE,
 			Material.ENDER_STONE, Material.OBSIDIAN);
 
+	/** Glass only holds against fireballs: TNT blows through it, so this is the fireball set without the glass. */
+	private static final Set<Material> TNT_BLAST_PROOF = EnumSet.of(Material.ENDER_STONE, Material.OBSIDIAN);
+
 	/** A fireball that has flown this far from the hand is a long throw, not a jump at the feet. */
 	private static final double FIRE_CHARGE_FAR_DISTANCE = 4.0;
 	/** Blocks each tick a long throw is brought up to, if it isn't that fast by itself yet. */
@@ -1697,7 +1786,7 @@ public class FWPlayerListener implements Listener {
 		Iterator<Block> blocks = event.blockList().iterator();
 		while (blocks.hasNext()) {
 			Block block = blocks.next();
-			if (!instance.isPlacedByPlayer(block) || FIRE_CHARGE_BLAST_PROOF.contains(block.getType())) {
+			if (!instance.isPlacedByPlayer(block) || TNT_BLAST_PROOF.contains(block.getType())) {
 				blocks.remove();
 				continue;
 			}

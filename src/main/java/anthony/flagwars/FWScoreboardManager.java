@@ -103,10 +103,6 @@ public class FWScoreboardManager {
 			lines.add(main().color("&rKills: &a" + instance.getKills(player)));
 		}
 
-		if (own != null && instance.getFlagManager().isCarrying(player)) {
-			lines.add(main().color("&e&lCarrying a flag!"));
-		}
-
 		lines.add("");
 
 		for (FWTeam team : instance.getTeams().values()) {

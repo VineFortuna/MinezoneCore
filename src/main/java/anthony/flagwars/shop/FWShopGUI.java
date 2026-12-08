@@ -13,6 +13,7 @@ import fr.minuskube.inv.ClickableItem;
 import fr.minuskube.inv.SmartInventory;
 import fr.minuskube.inv.content.InventoryContents;
 import fr.minuskube.inv.content.InventoryProvider;
+import org.bukkit.Bukkit;
 import org.bukkit.Effect;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -111,6 +112,7 @@ public class FWShopGUI implements InventoryProvider {
 
 	private static final String MSG_ARMOR_OWNED = "&c&l(!) &rYou already own this armor or better!";
 	private static final String MSG_SWORD_OWNED = "&c&l(!) &rYou already own this sword or better!";
+	private static final String MSG_SHEARS_OWNED = "&c&l(!) &rYou already own Shears!";
 	private static final String MSG_INVENTORY_FULL = "&c&l(!) &rYour inventory is full!";
 	/** Right-click "buy max" stops here even if the player could somehow keep going: a full inventory is 36 stacks of 64. */
 	private static final int MAX_BUY_LIMIT = 36 * 64;
@@ -368,6 +370,7 @@ public class FWShopGUI implements InventoryProvider {
 	private String tryPurchase(Player player, FWShopItem shopItem) {
 		if (shopItem.isArmorSet() && !isArmorUpgrade(player, shopItem)) return MSG_ARMOR_OWNED;
 		if (isSwordPurchase(shopItem) && !isSwordUpgrade(player, shopItem)) return MSG_SWORD_OWNED;
+		if (isShearsPurchase(shopItem) && ownsShears(player)) return MSG_SHEARS_OWNED;
 
 		if (!shopItem.isAffordableFor(player)) {
 			return "&c&l(!) &rYou don't have enough " + shopItem.getCostType().getDisplayName() + "!";
@@ -408,6 +411,19 @@ public class FWShopGUI implements InventoryProvider {
 			ItemStack upgraded = instance.getTeamUpgradeManager().applyUpgrades(team, piece);
 			if (replacesOwnedItem(player, upgraded)) continue;
 			if (!fitsInInventory(player, upgraded)) return false;
+		}
+		return shopItem.getGiveItems().size() < 2 || bundleFits(player, shopItem);
+	}
+
+	/** Every piece is checked alone above, but two pieces can compete for the last free slot, so try them all on a copy of the storage slots. */
+	private boolean bundleFits(Player player, FWShopItem shopItem) {
+		Inventory copy = Bukkit.createInventory(null, 36);
+		for (int i = 0; i < 36; i++) {
+			ItemStack slot = player.getInventory().getItem(i);
+			if (slot != null) copy.setItem(i, slot.clone());
+		}
+		for (ItemStack piece : shopItem.getGiveItems()) {
+			if (!copy.addItem(instance.getTeamUpgradeManager().applyUpgrades(team, piece)).isEmpty()) return false;
 		}
 		return true;
 	}
@@ -491,6 +507,20 @@ public class FWShopGUI implements InventoryProvider {
 	/** Wood is the untracked starter tier every player begins with - everything above it is a real shop tier. */
 	private static final List<Material> SWORD_TIER_ORDER = Arrays.asList(
 			Material.WOOD_SWORD, Material.STONE_SWORD, Material.IRON_SWORD, Material.DIAMOND_SWORD);
+
+	private boolean isShearsPurchase(FWShopItem shopItem) {
+		for (ItemStack piece : shopItem.getGiveItems()) {
+			if (piece.getType() == Material.SHEARS) return true;
+		}
+		return false;
+	}
+
+	private boolean ownsShears(Player player) {
+		for (ItemStack item : player.getInventory().getContents()) {
+			if (item != null && item.getType() == Material.SHEARS) return true;
+		}
+		return false;
+	}
 
 	private boolean isSwordPurchase(FWShopItem shopItem) {
 		for (ItemStack piece : shopItem.getGiveItems()) {

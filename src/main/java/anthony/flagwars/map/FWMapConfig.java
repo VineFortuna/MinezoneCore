@@ -175,6 +175,7 @@ public class FWMapConfig {
 	 * hardcoded 3x3 column around an emerald/diamond generator.
 	 */
 	public boolean isProtectedFromBuilding(Location loc) {
+		if (isAboveHeightLimit(loc)) return true;
 		for (FWTeamSite site : teamSites.values()) {
 			if (site.isInImportantArea(loc)) return true;
 		}
@@ -185,6 +186,21 @@ public class FWMapConfig {
 			if (withinBlockColumn(loc, gen, MID_GENERATOR_PROTECTED_RADIUS)) return true;
 		}
 		return false;
+	}
+
+	/**
+	 * True if loc is higher than FWGameConstants.BUILD_HEIGHT_LIMIT blocks above the lowest flag block of any created
+	 * team, so nobody can pillar up without end. A block exactly at the limit is still allowed. Always false until a
+	 * flag is set.
+	 */
+	public boolean isAboveHeightLimit(Location loc) {
+		Integer lowest = null;
+		for (FWTeamSite site : teamSites.values()) {
+			if (!site.isCreated() || site.getFlagLoc() == null) continue;
+			int y = site.getFlagLoc().getBlockY();
+			if (lowest == null || y < lowest) lowest = y;
+		}
+		return lowest != null && loc.getBlockY() > lowest + FWGameConstants.BUILD_HEIGHT_LIMIT;
 	}
 
 	/** True if loc's block is within radius blocks of point's block on X and Z, at any Y. */

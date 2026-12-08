@@ -6,6 +6,7 @@ import anthony.flagwars.items.BridgeEggItem;
 import anthony.flagwars.items.FreezeRayItem;
 import anthony.flagwars.items.GrapplingHookItem;
 import anthony.flagwars.items.PokeballItem;
+import anthony.flagwars.items.TeleportArrowItem;
 import anthony.flagwars.items.TeleportBowItem;
 import anthony.flagwars.items.ThrowableTntItem;
 import anthony.flagwars.items.UnstableBridgeItem;
@@ -44,7 +45,7 @@ public final class FWShopCatalog {
 				new FWShopItem("End Stone", new ItemStack(Material.ENDER_STONE, 9),
 						FWResourceType.IRON, 24).withDescription("Explosions can't break it."),
 				new FWShopItem("Blast-Proof Glass", new ItemStack(Material.STAINED_GLASS, 4, team.getColor().getWoolData()),
-						FWResourceType.IRON, 12).withDescription("Clear blocks that explosions\ncan't break."),
+						FWResourceType.IRON, 12).withDescription("Clear blocks that fireballs\ncan't break."),
 				new FWShopItem("Wood Planks", new ItemStack(Material.WOOD, 16),
 						FWResourceType.GOLD, 4).withDescription("Strong blocks. Break them\nfaster with an axe."),
 				new FWShopItem("Ladder", new ItemStack(Material.LADDER, 16),
@@ -171,7 +172,7 @@ public final class FWShopCatalog {
 	/** Pre-enchanted bows rather than books-to-combine (no anvil GUI on 1.8 without extra plumbing). */
 	public static List<FWShopItem> bowsAndArrows() {
 		return Arrays.asList(
-				new FWShopItem("Arrow", new ItemStack(Material.ARROW, 8),
+				new FWShopItem("Arrow", new ItemStack(Material.ARROW, 6),
 						FWResourceType.GOLD, 2).withDescription("Ammo for your bow."),
 				new FWShopItem("Bow", new ItemStack(Material.BOW),
 						FWResourceType.GOLD, 12).withDescription("Shoots arrows."),
@@ -213,8 +214,9 @@ public final class FWShopCatalog {
 				new FWShopItem(BridgeEggItem.NAME, BridgeEggItem.create(),
 						FWResourceType.EMERALD, 1).withDescription("Throw it to build a bridge of\nyour team's wool.")
 						.withStat("&rLength: &a20 blocks").withStat("&rWidth: &a3 blocks"),
-				new FWShopItem(TeleportBowItem.NAME, TeleportBowItem.create(),
-						FWResourceType.EMERALD, 4).withDescription("Teleports you to where your\narrow lands.").withStat("&rUses: &a1"),
+				FWShopItem.bundle(TeleportBowItem.NAME, FWResourceType.EMERALD, 6,
+						TeleportArrowItem.create(), TeleportBowItem.create())
+						.withDescription("Comes with a Teleport Arrow.\nTeleports you to where it lands.").withStat("&rUses: &a1"),
 				new FWShopItem(FreezeRayItem.NAME, FreezeRayItem.create(),
 						FWResourceType.IRON, 30).withDescription("Slows and damages enemies\nin a straight line.")
 						.withStat("&rRange: &a10 blocks"),

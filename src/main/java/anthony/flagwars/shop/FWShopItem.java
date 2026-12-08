@@ -49,6 +49,14 @@ public class FWShopItem implements Comparable<FWShopItem> {
 		return item;
 	}
 
+	/**
+	 * Several items handed over in one purchase (not worn like an armor set). The LAST one is the shop icon,
+	 * so put the main item last, e.g. the Teleport Arrow before the Teleport Bow.
+	 */
+	public static FWShopItem bundle(String name, FWResourceType costType, int cost, ItemStack... pieces) {
+		return new FWShopItem(name, pieces, false, costType, cost);
+	}
+
 	private FWShopItem(String name, ItemStack[] giveItems, boolean armorSet,
 			FWResourceType costType, int cost) {
 		this.name = name;
