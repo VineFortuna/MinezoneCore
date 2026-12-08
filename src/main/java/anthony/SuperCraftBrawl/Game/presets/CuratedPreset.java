@@ -4,7 +4,9 @@ import anthony.SuperCraftBrawl.Game.GameLootDrops;
 import anthony.SuperCraftBrawl.Game.GameLootDrops.Rarity;
 import anthony.SuperCraftBrawl.Game.GameSettings;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.map.OGMaps;
 import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
 
 /*
  * Presets made by us that every player can load. Anything a preset doesn't set stays at its default, and every
@@ -37,20 +39,33 @@ public enum CuratedPreset {
             "&7eggs dropping every second"),
     PERMA_DEATH(Material.SKULL_ITEM, "&5&lPerma Death",
             "&7One life and 40 hearts, no Bombs or",
-            "&7Extra Lives, and some classes disabled");
+            "&7Extra Lives, and some classes disabled"),
+    SETHBLING_OG(ClassType.SethBling, "&c&lSethBling OG", // SethBling's head, the one his class shows
+            "&7Only the OG classes can be played,",
+            "&7the original Minecade characters");
 
     private final Material icon;
+    private final ClassType iconClass; // the preset's icon is this class's item (a head), instead of the material
     private final String name;
     private final String[] description;
 
     CuratedPreset(Material icon, String name, String... description) {
         this.icon = icon;
+        this.iconClass = null;
         this.name = name;
         this.description = description;
     }
 
-    public Material getIcon() {
-        return icon;
+    CuratedPreset(ClassType iconClass, String name, String... description) {
+        this.icon = null;
+        this.iconClass = iconClass;
+        this.name = name;
+        this.description = description;
+    }
+
+    /** A new item for the menu. */
+    public ItemStack createIcon() {
+        return iconClass != null ? iconClass.getItem() : new ItemStack(icon);
     }
 
     public String getName() {
@@ -109,6 +124,9 @@ public enum CuratedPreset {
                 setDrops(s, GameLootDrops.CREEPER_EGG);
                 s.dropTimer = 1;
                 tenLivesNoRespawn(s);
+                break;
+            case SETHBLING_OG:
+                setClasses(s, OGMaps.getClasses());
                 break;
             case PERMA_DEATH:
                 s.startingLives = 1;

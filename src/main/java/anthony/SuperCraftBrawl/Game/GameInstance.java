@@ -22,6 +22,7 @@ import anthony.SuperCraftBrawl.Game.classes.all.ParrotClass;
 import anthony.SuperCraftBrawl.Game.events.SantaFlyoverEvent;
 import anthony.SuperCraftBrawl.Game.map.DuosMaps;
 import anthony.SuperCraftBrawl.Game.map.MapInstance;
+import anthony.SuperCraftBrawl.Game.map.OGMaps;
 import anthony.SuperCraftBrawl.Game.map.Maps;
 import anthony.SuperCraftBrawl.PlayerListener;
 import anthony.SuperCraftBrawl.Timer;
@@ -306,6 +307,7 @@ public class GameInstance implements WinEffects.Host {
 
     /** Classes players can choose (or be randomly given) in this game. */
     public ClassType[] getSelectableClasses() {
+        if (isOGMap()) return OGMaps.getClasses();
         if (!customGame) return ClassType.getAvailableClasses();
 
         List<ClassType> enabled = new ArrayList<>();
@@ -320,6 +322,16 @@ public class GameInstance implements WinEffects.Host {
         // Only private games can change it - every other game is always the normal 10 hearts
         if (!customGame) return MaxHealthGuard.DEFAULT_MAX_HEALTH;
         return getGameSettings().maxHealthHearts * 2;
+    }
+
+    /** A public game on an OG map: only the OG classes can be played. A private game treats it as any other map. */
+    public boolean isOGMap() {
+        return !customGame && OGMaps.isOGMap(map);
+    }
+
+    /** Whether some classes can't be picked here: a private game's Class List, or an OG map. */
+    public boolean isClassListRestricted() {
+        return customGame || isOGMap();
     }
 
     public boolean isClassSelectable(ClassType type) {
@@ -2571,8 +2583,11 @@ public class GameInstance implements WinEffects.Host {
             ScoreboardManager m = Bukkit.getScoreboardManager();
             c = m.getNewScoreboard();
 
-            if (this.map != null) o = c.registerNewObjective("" + ChatColor.BOLD + this.map.toString(), "");
-            else o = c.registerNewObjective("" + ChatColor.BOLD + this.duosMap.toString(), "");
+            // The objective's own name can only be 16 characters (NetherFortressOG with bold is 18), but its
+            // title, which is what shows above the sidebar, can be 32. Every game has its own scoreboard, so the
+            // name can be the same for all of them.
+            o = c.registerNewObjective("lives", "");
+            o.setDisplayName(truncateString("" + ChatColor.BOLD + (map != null ? map.toString() : duosMap.toString()), 32));
 
             livesObjective = o;
             o.setDisplaySlot(DisplaySlot.SIDEBAR);

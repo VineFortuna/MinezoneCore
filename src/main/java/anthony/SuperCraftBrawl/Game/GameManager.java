@@ -2197,14 +2197,14 @@ public class GameManager implements Listener, PluginMessageListener {
      */
 	/*
 	 * Narrows a class menu down to what the player can pick in their current game: the non-vaulted classes
-	 * normally, or exactly the classes the leader enabled in a private game.
+	 * normally, exactly the classes the leader enabled in a private game, or the ones an OG map allows.
 	 */
 	public ClassType[] filterSelectableClasses(Player player, ClassType[] types) {
 		GameInstance instance = GetInstanceOfPlayer(player);
-		boolean customGame = instance != null && instance.isCustomGame();
+		boolean restricted = instance != null && instance.isClassListRestricted();
 		List<ClassType> selectable = new ArrayList<>();
 		for (ClassType type : types) {
-			if (type.isPlayable() && (customGame ? instance.isClassSelectable(type) : !type.isVaulted()))
+			if (type.isPlayable() && (restricted ? instance.isClassSelectable(type) : !type.isVaulted()))
 				selectable.add(type);
 		}
 		return selectable.toArray(new ClassType[0]);
@@ -3596,6 +3596,12 @@ public class GameManager implements Listener, PluginMessageListener {
 					throwFakePokeball(gameInstance, player, item);
 					break;
 				}
+				// A plain spawn egg (no name of its own) of any mob is thrown like the Pokeballs below
+				if (!meta.hasDisplayName()) {
+					event.setCancelled(true);
+					throwSpawnEgg(gameInstance, player, item);
+					break;
+				}
 				// Zombie Monster Egg
 				if (meta.getDisplayName().toLowerCase().contains("zombie")
 						&& !(meta.getDisplayName().toLowerCase().contains("pigman"))) {
@@ -4119,6 +4125,34 @@ public class GameManager implements Listener, PluginMessageListener {
 		return loc.clone().add(Math.random() * 1.2 - 0.6, 0, Math.random() * 1.2 - 0.6);
 	}
 
+	/**
+	 * A plain spawn egg of any mob: used up and thrown like the Pokeballs, and the mob is spawned where it lands, named
+	 * after the thrower ("<player>'s <mob>") and sent after the nearest player if it can attack.
+	 */
+	private void throwSpawnEgg(final GameInstance instance, final Player player, ItemStack item) {
+		@SuppressWarnings("deprecation")
+		final EntityType type = EntityType.fromId(item.getDurability());
+		if (type == null || !type.isAlive())
+			return;
+
+		if (item.getAmount() <= 1)
+			player.getInventory().clear(player.getInventory().getHeldItemSlot());
+		else
+			item.setAmount(item.getAmount() - 1);
+
+		ItemProjectile proj = new ItemProjectile(instance, player, new ProjectileOnHit() {
+			@Override
+			public void onHit(Player hit) {
+				LivingEntity mob = (LivingEntity) player.getWorld().spawnEntity(this.getBaseProj().getEntity().getLocation(), type);
+				nameFakeMob(mob, player);
+				if (mob instanceof Creature)
+					((Creature) mob).setTarget(instance.getNearestPlayer(player, mob, 150));
+			}
+		}, ItemHelper.createMonsterEgg(type, 1));
+		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
+				player.getLocation().getDirection().multiply(2.0D));
+	}
+
 	/** Names a mob that isn't a Creature (a Slime, a Bat) after its owner, like customizeMob does for the others. */
 	private void nameFakeMob(LivingEntity mob, Player owner) {
 		mob.setRemoveWhenFarAway(false);
@@ -4169,7 +4203,16 @@ public class GameManager implements Listener, PluginMessageListener {
 			return "Slime";
 		case BLAZE:
 			return "Blaze";
+		case MUSHROOM_COW:
+			return "Mooshroom";
+		case SNOWMAN:
+			return "Snow Golem";
+		default:
+			// Every other mob: ENDER_DRAGON -> Ender Dragon
+			StringBuilder name = new StringBuilder();
+			for (String word : entityType.name().split("_"))
+				name.append(name.length() == 0 ? "" : " ").append(word.charAt(0)).append(word.substring(1).toLowerCase());
+			return name.toString();
 		}
-		return "Creature";
 	}
 }

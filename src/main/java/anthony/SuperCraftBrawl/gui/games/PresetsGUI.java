@@ -156,7 +156,7 @@ public class PresetsGUI implements InventoryProvider {
         lore.add("&eClick to load");
 
         // Hide the sword's attack damage line
-        ItemStack icon = ItemHelper.setHideFlags(ItemHelper.setDetails(new ItemStack(curated.getIcon()),
+        ItemStack icon = ItemHelper.setHideFlags(ItemHelper.setDetails(curated.createIcon(),
                 main.color(curated.getName()), color(lore)), true);
         contents.set(row, column, ClickableItem.of(icon, e -> {
             if (!canModify(player)) return;
