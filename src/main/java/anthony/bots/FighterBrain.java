@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * A bot in a Super Craft Bros game. How well it fights (misses, reach, clicks, aim) comes
+ * A bot in a Super Craft Bros game. How well it fights (misses, reach, clicks, aim, the jump back over the void) comes
  * from its {@link BotDifficulty}.
  *
  * Before the game starts it waits around like anyone. Once it is on, it picks someone to
@@ -56,7 +56,8 @@ final class FighterBrain implements BotBrain {
 	private static final int RECOVERY_RADIUS = 10;
 	private static final int RECOVERY_UP = 12;
 	private static final int RECOVERY_DOWN = 3;
-	private static final int RECOVERY_WAIT_TICKS = 10;
+	/** After it could jump, how long it waits for its aim to point at the ground before jumping anyway. */
+	private static final int RECOVERY_AIM_GRACE_TICKS = 6;
 	private static final float RECOVERY_AIM_DEGREES = 40f;
 
 	private static final double LEAP_MIN_DISTANCE = 3.5;
@@ -88,6 +89,8 @@ final class FighterBrain implements BotBrain {
 	private boolean airJumpUsed;
 	private BotCell recoveryCell;
 	private int recoveryTicks;
+	/** How long after going over the void it presses the second jump: chosen again for every fall. */
+	private int recoveryDelay;
 	private int leapTicks;
 	private boolean leapLeftGround;
 
@@ -303,6 +306,7 @@ final class FighterBrain implements BotBrain {
 	/** Off the island and falling into the void: a double jump back toward the closest ground, and steering to it. */
 	private void recoverFromFall(Bot bot, Location me) {
 		BotBody body = bot.body();
+		if (recoveryTicks == 0) recoveryDelay = difficulty.voidJumpDelay(random); // a new fall
 		if (recoveryCell == null) {
 			recoveryCell = BotPathfinder.nearestWalkable(me.getWorld(), me.getBlockX(), me.getBlockY(), me.getBlockZ(),
 					RECOVERY_RADIUS, RECOVERY_UP, RECOVERY_DOWN);
@@ -320,7 +324,9 @@ final class FighterBrain implements BotBrain {
 		recoveryTicks++;
 		float toGoal = (float) Math.toDegrees(Math.atan2(me.getX() - goalX, goalZ - me.getZ()));
 		boolean aimed = Math.abs(BotBody.wrapDegrees(toGoal - body.yaw())) < RECOVERY_AIM_DEGREES;
-		if (!airJumpUsed && (aimed || recoveryTicks > RECOVERY_WAIT_TICKS)) {
+		// A player needs a moment to notice and press the key: how long depends on the difficulty and differs each time
+		boolean reacted = recoveryTicks >= recoveryDelay;
+		if (!airJumpUsed && reacted && (aimed || recoveryTicks >= recoveryDelay + RECOVERY_AIM_GRACE_TICKS)) {
 			airJumpUsed = true;
 			bot.doubleJump();
 		}
