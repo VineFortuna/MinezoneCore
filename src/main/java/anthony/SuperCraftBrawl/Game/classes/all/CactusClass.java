@@ -25,7 +25,6 @@ public class CactusClass extends BaseClass {
 				"Cactus"
 		);
 		playerHead.addUnsafeEnchantment(Enchantment.THORNS, 1);
-
 		// Weapon
 		weapon = ItemHelper.setDetails(
 				new ItemStack(Material.WOOD_SWORD),
