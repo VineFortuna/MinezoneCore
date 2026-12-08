@@ -10,12 +10,12 @@ import java.util.Random;
  */
 public enum BotDifficulty {
 
-	//     name         color  miss  reach spread  swing   react   aim error     turn         look   void jump  risky
-	//                         %     blocks        delay   ticks   side  up      speed        away   ticks      leap
-	EASY("Easy",        "&a", 35, 1.90, 0.15, 5, 6, 4, 7, 0.40, 0.40, 8, 8,   20, 8, 16,  25),
-	MEDIUM("Medium",    "&e", 12, 2.20, 0.12, 3, 4, 2, 4, 0.28, 0.30, 12, 10, 12, 5, 10, 12),
-	HARD("Hard",        "&c", 5,  2.50, 0.10, 3, 3, 2, 3, 0.18, 0.20, 16, 12, 6,  3, 6,  5),
-	IMPOSSIBLE("Impossible", "&4", 1, 2.75, 0.08, 2, 2, 1, 2, 0.06, 0.08, 24, 14, 0, 1, 3,  2);
+	//     name         color  miss  reach spread  swing   react   aim error     turn         look   void jump       risky
+	//                         %     blocks        delay   ticks   side  up      speed        away   avg  spread     leap
+	EASY("Easy",        "&a", 35, 1.90, 0.15, 5, 6, 4, 7, 0.40, 0.40, 8, 8,   20, 12, 3,    25),
+	MEDIUM("Medium",    "&e", 12, 2.20, 0.12, 3, 4, 2, 4, 0.28, 0.30, 12, 10, 12, 7.5, 2,  12),
+	HARD("Hard",        "&c", 5,  2.50, 0.10, 3, 3, 2, 3, 0.18, 0.20, 16, 12, 6,  4.5, 1.2, 5),
+	IMPOSSIBLE("Impossible", "&4", 1, 2.75, 0.08, 2, 2, 1, 2, 0.06, 0.08, 24, 14, 0, 2, 0.8,  2);
 
 	/** The furthest a player can hit from in survival. No bot ever hits from further than this. */
 	static final double MAX_REACH = 3.0;
@@ -34,14 +34,14 @@ public enum BotDifficulty {
 	private final float minTurnSpeed;
 	private final float turnSpeedSpread;
 	private final int lookAwayPerMille;
-	private final int minVoidJumpTicks;
-	private final int maxVoidJumpTicks;
+	private final double averageVoidJumpTicks;
+	private final double voidJumpSpreadTicks;
 	private final int riskyLeapPerMille;
 
 	BotDifficulty(String displayName, String color, int missPercent, double averageReach, double reachSpread,
 				  int minSwingDelay, int swingDelaySpread, int minReactionTicks, int maxReactionTicks,
 				  double sidewaysError, double verticalError, float minTurnSpeed, float turnSpeedSpread,
-				  int lookAwayPerMille, int minVoidJumpTicks, int maxVoidJumpTicks, int riskyLeapPerMille) {
+				  int lookAwayPerMille, double averageVoidJumpTicks, double voidJumpSpreadTicks, int riskyLeapPerMille) {
 		this.displayName = displayName;
 		this.color = color;
 		this.missPercent = missPercent;
@@ -56,8 +56,8 @@ public enum BotDifficulty {
 		this.minTurnSpeed = minTurnSpeed;
 		this.turnSpeedSpread = turnSpeedSpread;
 		this.lookAwayPerMille = lookAwayPerMille;
-		this.minVoidJumpTicks = minVoidJumpTicks;
-		this.maxVoidJumpTicks = maxVoidJumpTicks;
+		this.averageVoidJumpTicks = averageVoidJumpTicks;
+		this.voidJumpSpreadTicks = voidJumpSpreadTicks;
 		this.riskyLeapPerMille = riskyLeapPerMille;
 	}
 
@@ -82,9 +82,9 @@ public enum BotDifficulty {
 		return averageReach;
 	}
 
-	/** About how long it takes, in seconds, to double jump after being knocked over the void. */
+	/** On average how long it takes, in seconds, to double jump after being knocked over the void (each jump is a bit faster or slower). */
 	public double getVoidReactionSeconds() {
-		return (minVoidJumpTicks + maxVoidJumpTicks) / 2.0 / 20;
+		return averageVoidJumpTicks / 20;
 	}
 
 	/** One line for a menu. */
@@ -120,9 +120,10 @@ public enum BotDifficulty {
 		return random.nextInt(100) < missPercent;
 	}
 
-	/** Ticks between being knocked over the void and pressing the second jump: different every time. */
+	/** Ticks between being knocked over the void and pressing the second jump: around the average, but different every time. */
 	int voidJumpDelay(Random random) {
-		return minVoidJumpTicks + random.nextInt(maxVoidJumpTicks - minVoidJumpTicks + 1);
+		double delay = averageVoidJumpTicks + random.nextGaussian() * voidJumpSpreadTicks;
+		return (int) Math.max(1, Math.round(delay));
 	}
 
 	int minReactionTicks() {
