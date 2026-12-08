@@ -38,7 +38,7 @@ final class Bot {
 		this.customGameBot = customGameBot;
 		this.player = FakePlayers.bukkitPlayer(handle);
 		this.body = new BotBody(handle);
-		this.lobbyBrain = new WanderBrain(manager.getHub(), BotSettings.LOBBY_ROAM_RADIUS, true);
+		this.lobbyBrain = WanderBrain.calm(manager.getHub(), BotSettings.LOBBY_ROAM_RADIUS, true);
 		this.fighterBrain = new FighterBrain(manager, difficulty);
 		this.leavesAtMillis = leavesAtMillis;
 		this.lastEventLocation = body.location();

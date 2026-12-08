@@ -17,7 +17,8 @@ import java.util.Random;
  * Before the game starts it waits around like anyone. Once it is on, it picks someone to
  * fight, runs to them the way a person would (over the ground, up steps, never off an edge, and with its double jump up
  * high walls and across gaps), fights them close up with strafing, hops and clicks that sometimes miss, and when it is
- * knocked off the island it double jumps back. With nobody to fight it walks around the island.
+ * knocked off the island it double jumps back. It never waits for someone to come: with nobody it can get to, it keeps
+ * walking all over the map looking for them.
  */
 final class FighterBrain implements BotBrain {
 
@@ -50,7 +51,7 @@ final class FighterBrain implements BotBrain {
 	private static final int SAFE_DROP = 3;
 
 	private static final int WAITING_ROOM_RADIUS = 8;
-	private static final int ROAMING_RADIUS = 30;
+	private static final int ROAMING_RADIUS = 70;
 	/** Ground this close below is not the void: so a long fall onto the island is fine, and a step off its edge is not. */
 	private static final int VOID_DEPTH = 12;
 	private static final int RECOVERY_RADIUS = 10;
@@ -153,8 +154,8 @@ final class FighterBrain implements BotBrain {
 
 	private void startGame(GameInstance game) {
 		lastGame = game;
-		waiting = new WanderBrain(null, WAITING_ROOM_RADIUS, false);
-		roaming = new WanderBrain(null, ROAMING_RADIUS, false);
+		waiting = WanderBrain.calm(null, WAITING_ROOM_RADIUS, false);
+		roaming = WanderBrain.restless(ROAMING_RADIUS, RULES);
 		navigator.clear();
 		aim.reset();
 		target = null;
@@ -180,7 +181,7 @@ final class FighterBrain implements BotBrain {
 			return;
 		}
 
-		// No way to them from here, even with its double jump: it walks around the island
+		// No way to them from here, even with its double jump: it does not wait, it goes looking around the map
 		roaming.tick(bot);
 	}
 
