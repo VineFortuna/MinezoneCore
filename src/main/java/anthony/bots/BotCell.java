@@ -3,14 +3,31 @@ package anthony.bots;
 /** A spot where a bot can stand: the block its feet are in. */
 final class BotCell {
 
+	/** How a bot gets into a spot from the one before it on its way. */
+	enum Move {
+		/** Walking, up a block (a jump) or down off a ledge. */
+		WALK,
+		/** Up a wall higher than a block: a jump, and a double jump at the top of it. */
+		DOUBLE_JUMP_UP,
+		/** Across a gap of air, water or lava: a running jump, and a double jump over the middle if it is wide. */
+		LEAP
+	}
+
 	final int x;
 	final int y;
 	final int z;
+	/** Not part of what makes two spots the same: it only says how this way of getting there goes. */
+	final Move move;
 
 	BotCell(int x, int y, int z) {
+		this(x, y, z, Move.WALK);
+	}
+
+	BotCell(int x, int y, int z, Move move) {
 		this.x = x;
 		this.y = y;
 		this.z = z;
+		this.move = move;
 	}
 
 	double centerX() {

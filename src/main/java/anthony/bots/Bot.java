@@ -28,6 +28,8 @@ final class Bot {
 
 	private Location lastEventLocation;
 	private int ticks;
+	/** The second jump is used up until it is back on the ground. */
+	private boolean airJumpUsed;
 
 	Bot(BotManager manager, EntityPlayer handle, long leavesAtMillis, BotDifficulty difficulty, boolean customGameBot) {
 		this.manager = manager;
@@ -36,7 +38,7 @@ final class Bot {
 		this.customGameBot = customGameBot;
 		this.player = FakePlayers.bukkitPlayer(handle);
 		this.body = new BotBody(handle);
-		this.lobbyBrain = new WanderBrain(manager.getHub(), BotSettings.LOBBY_ROAM_RADIUS, true);
+		this.lobbyBrain = WanderBrain.calm(manager.getHub(), BotSettings.LOBBY_ROAM_RADIUS, true);
 		this.fighterBrain = new FighterBrain(manager, difficulty);
 		this.leavesAtMillis = leavesAtMillis;
 		this.lastEventLocation = body.location();
@@ -81,6 +83,7 @@ final class Bot {
 		if (!BotTerrain.isLoaded(here.getWorld(), here.getX(), here.getZ())) return; // nothing to stand on yet
 
 		applyPush();
+		if (body.isOnGround()) airJumpUsed = false;
 		(game() != null ? fighterBrain : lobbyBrain).tick(this);
 		body.update();
 		sendMoveEvent();
@@ -94,8 +97,14 @@ final class Bot {
 		if (push != null) body.setMotion(push[0], push[1], push[2]);
 	}
 
+	/** Whether pressing jump now would double jump: in the air, and not done since it left the ground. */
+	boolean canDoubleJump() {
+		return !airJumpUsed && !body.isOnGround();
+	}
+
 	/** Presses jump a second time in the air, which is what a player does to double jump. */
 	void doubleJump() {
+		airJumpUsed = true;
 		if (player.getAllowFlight()) Bukkit.getPluginManager().callEvent(new PlayerToggleFlightEvent(player, true));
 	}
 

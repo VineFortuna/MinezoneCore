@@ -153,9 +153,9 @@ public class GameInstance implements WinEffects.Host {
     private final Map<UUID, Long> readyCooldownEnds = new HashMap<>();
     /** How long after using the Frenzy vote a player has to wait to use it again. */
     private static final long FRENZY_VOTE_COOLDOWN_MILLIS = 3000L;
-    /** A robot's head, for the Bots item. */
+    /** The head of the Bots item. */
     private static final String BOTS_HEAD_TEXTURE =
-            "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZGZjNGFjYmVkYmI1ZWI5NGQ2ZTlhNmZjNDAzMGNlNmVmOGI4YjJiZGRjOWUyY2IyMjQyNDA5ZjZhMWE2NGRiMiJ9fX0=";
+            "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYTA1NWViMGY4NmRjZWNlNTNiZTQ3MjE0ODcxYjMxNTNhYzliZTMyOWZiOGI0MjExNTM2OTMxZmNiNDVhNzk1MiJ9fX0=";
     /** Who voted to make this game Frenzy, and when each may vote again (UUIDs only, so nothing holds on to a player). */
     private final Set<UUID> frenzyVotes = new HashSet<>();
     private boolean frenzyFromVote = false; // the vote made this Frenzy, so it goes back to Classic if the countdown stops

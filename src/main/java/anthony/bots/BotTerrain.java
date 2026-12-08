@@ -44,6 +44,11 @@ final class BotTerrain {
 		return type.isSolid() && !HAZARDS.contains(type) && !NOT_A_FLOOR.contains(type);
 	}
 
+	/** Room to fly through, even over water or lava: anything that is not solid (and in a chunk that is there). */
+	static boolean isOpen(World world, int x, int y, int z) {
+		return world.isChunkLoaded(x >> 4, z >> 4) && !typeAt(world, x, y, z).isSolid();
+	}
+
 	/** Something a player walks through and is safe in: air, grass, a sign. */
 	static boolean isFree(Material type) {
 		return !type.isSolid() && !HAZARDS.contains(type);

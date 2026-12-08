@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * A bot with nothing to do but be around: it stands for a while, looking about, then walks to some other spot far enough
+ * A bot with nothing to do but be around (or, when restless, a bot that is looking for someone and keeps on the move): it stands for a while, looking about, then walks to some other spot far enough
  * away to be worth the walk, and stands there. Spots can be anywhere it can get to on foot around its home, so it covers
  * the whole place, goes up steps and down ledges, and never steps off an edge or into water or lava. Now and then it runs
  * and, where there is a long straight stretch, it double jumps along it, like players do in the lobby.
@@ -24,6 +24,12 @@ final class WanderBrain implements BotBrain {
 	private static final double MIN_ANY_TRIP = 3;
 	private static final int CANDIDATES_COMPARED = 3;
 	private static final int VERTICAL_RANGE = 12;
+	/** A restless bot goes all over a map: its islands are at all heights. */
+	private static final int RESTLESS_VERTICAL_RANGE = 25; // (less than LOST_DEPTH)
+	/** A restless bot looks around for a moment between trips, and goes far. */
+	private static final int RESTLESS_MIN_STAND_TICKS = 5;
+	private static final int RESTLESS_STAND_SPREAD_TICKS = 30;
+	private static final double RESTLESS_MIN_TRIP = 16;
 	/** Walking past this close to the start or end of a parkour would begin or end a run. */
 	private static final double PARKOUR_KEEP_AWAY = 8;
 	private static final int SPRINT_CHANCE_PERCENT = 40;
@@ -43,6 +49,8 @@ final class WanderBrain implements BotBrain {
 	private final BotNavigator navigator = new BotNavigator();
 	private final double radius;
 	private final boolean avoidParkour;
+	private final BotPathfinder.Rules rules;
+	private final boolean restless;
 
 	/** Where it lives; null until it is first seen, and then it is where it was. */
 	private Location home;
@@ -52,10 +60,22 @@ final class WanderBrain implements BotBrain {
 	private boolean airJumpDone;
 
 	/** A bot that wanders within that many blocks of this place (or of where it first is, if there is none). */
-	WanderBrain(Location home, double radius, boolean avoidParkour) {
+	private WanderBrain(Location home, double radius, boolean avoidParkour, BotPathfinder.Rules rules, boolean restless) {
 		this.home = home == null ? null : home.clone();
 		this.radius = radius;
 		this.avoidParkour = avoidParkour;
+		this.rules = rules;
+		this.restless = restless;
+	}
+
+	/** Wanders on foot, standing around for a good while between trips: the lobby, or waiting for a game to start. */
+	static WanderBrain calm(Location home, double radius, boolean avoidParkour) {
+		return new WanderBrain(home, radius, avoidParkour, BotPathfinder.Rules.ON_FOOT, false);
+	}
+
+	/** Always on the move, over every island it can climb or leap to: looking for someone to fight. */
+	static WanderBrain restless(double radius, BotPathfinder.Rules rules) {
+		return new WanderBrain(null, radius, false, rules, true);
 	}
 
 	@Override
@@ -86,6 +106,7 @@ final class WanderBrain implements BotBrain {
 	}
 
 	private int standTicks() {
+		if (restless) return RESTLESS_MIN_STAND_TICKS + random.nextInt(RESTLESS_STAND_SPREAD_TICKS);
 		if (random.nextInt(100) < LONG_STAND_CHANCE_PERCENT) return LONG_STAND_TICKS + random.nextInt(LONG_STAND_TICKS);
 		return MIN_STAND_TICKS + random.nextInt(STAND_SPREAD_TICKS);
 	}
@@ -99,7 +120,7 @@ final class WanderBrain implements BotBrain {
 		if (start == null) return;
 
 		World world = here.getWorld();
-		BotPathfinder.Search reachable = BotPathfinder.search(world, start, null, SPOTS_LOOKED_AT, this::isInsideArea);
+		BotPathfinder.Search reachable = BotPathfinder.search(world, start, null, SPOTS_LOOKED_AT, this::isInsideArea, rules);
 		BotCell destination = pickDestination(reachable);
 		if (destination == null) return;
 
@@ -111,7 +132,7 @@ final class WanderBrain implements BotBrain {
 
 	/** Somewhere far enough, the farthest of a few picked at random so it does not always stay near. */
 	private BotCell pickDestination(BotPathfinder.Search reachable) {
-		List<BotCell> far = cellsAtLeast(reachable, MIN_TRIP);
+		List<BotCell> far = cellsAtLeast(reachable, restless ? RESTLESS_MIN_TRIP : MIN_TRIP);
 		List<BotCell> candidates = far.isEmpty() ? cellsAtLeast(reachable, MIN_ANY_TRIP) : far;
 		if (candidates.isEmpty()) return null;
 
@@ -178,7 +199,7 @@ final class WanderBrain implements BotBrain {
 		double dx = cell.centerX() - home.getX();
 		double dz = cell.centerZ() - home.getZ();
 		if (dx * dx + dz * dz > radius * radius) return false;
-		if (Math.abs(cell.y - home.getY()) > VERTICAL_RANGE) return false;
+		if (Math.abs(cell.y - home.getY()) > (restless ? RESTLESS_VERTICAL_RANGE : VERTICAL_RANGE)) return false;
 		return !avoidParkour || !isNearParkour(cell);
 	}
 

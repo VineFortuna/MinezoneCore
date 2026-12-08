@@ -5,7 +5,10 @@ import org.bukkit.Location;
 import java.util.Collections;
 import java.util.List;
 
-/** Walks a bot along a way from {@link BotPathfinder}: looks where it is going, walks, and jumps up the steps. */
+/**
+ * Walks a bot along a way from {@link BotPathfinder}: looks where it is going, walks, jumps up the steps, and uses the
+ * double jump where the way says to (up a high wall, or across a gap).
+ */
 final class BotNavigator {
 
 	enum Status { FOLLOWING, ARRIVED, STUCK }
@@ -22,6 +25,12 @@ final class BotNavigator {
 	/** The head turns this far from the way before the legs wait for it. */
 	private static final float WALK_WHILE_TURNING_DEGREES = 60f;
 	private static final double STRAIGHT_TOLERANCE_DEGREES = 15;
+	/** A leap is jumped from the edge: that far on, there is nothing to stand on. */
+	private static final double EDGE_LOOKAHEAD = 0.45;
+	/** A running jump alone gets this far across, so the double jump is only used when the other side is further. */
+	private static final double RUNNING_JUMP_REACH = 2.2;
+	/** A leap that has dropped this far below where it lands has failed: it is falling. */
+	private static final double LEAP_FAILED_DEPTH = 4;
 
 	private List<BotCell> path = Collections.emptyList();
 	private int index;
@@ -44,6 +53,18 @@ final class BotNavigator {
 	void clear() {
 		path = Collections.emptyList();
 		index = 0;
+	}
+
+	/** The spot it is walking to now, or null. */
+	BotCell upcoming() {
+		return isActive() ? path.get(index) : null;
+	}
+
+	/** Whether it is in the air on a leap that is still going to get across (so it is not simply falling into the void). */
+	boolean isLeaping(BotBody body) {
+		BotCell next = upcoming();
+		return next != null && next.move == BotCell.Move.LEAP && !body.isOnGround()
+				&& body.location().getY() > next.y - LEAP_FAILED_DEPTH;
 	}
 
 	/** The spot it is going to in the end, or null. */
@@ -72,7 +93,8 @@ final class BotNavigator {
 			return Status.ARRIVED;
 		}
 
-		BotCell look = index + 1 < path.size() ? path.get(index + 1) : next;
+		// Looks past the spot it is walking to, except for a climb or a leap, which are aimed at the spot itself
+		BotCell look = next.move == BotCell.Move.WALK && index + 1 < path.size() ? path.get(index + 1) : next;
 		body.setTurnSpeed(TURN_SPEED);
 		body.setTurnSmoothing(TURN_SMOOTHING);
 		body.lookAt(look.centerX(), me.getY() + 1.4, look.centerZ());
@@ -82,10 +104,33 @@ final class BotNavigator {
 		body.walk(facing ? 1 : 0, 0);
 		body.setSprinting(sprint && facing);
 
-		boolean stepUp = next.y > (int) Math.floor(me.getY() + 0.05) && distance < JUMP_DISTANCE;
-		if (stepUp || stuckTicks >= STUCK_JUMP_TICKS) body.jump();
+		if (next.move == BotCell.Move.LEAP) {
+			if (isAtEdge(me, next)) body.jump(); // (jumping happens only from the ground)
+		} else {
+			boolean stepUp = next.y > (int) Math.floor(me.getY() + 0.05) && distance < JUMP_DISTANCE;
+			if (stepUp || stuckTicks >= STUCK_JUMP_TICKS) body.jump();
+		}
+		doubleJumpIfNeeded(bot, me, next, distance);
 
 		return trackProgress(body, me);
+	}
+
+	/** At the top of the first jump, the second one: up over a high wall, or over the middle of a wide gap. */
+	private void doubleJumpIfNeeded(Bot bot, Location me, BotCell next, double distance) {
+		if (next.move == BotCell.Move.WALK || !bot.body().isFalling() || !bot.canDoubleJump()) return;
+		if (next.move == BotCell.Move.DOUBLE_JUMP_UP || distance > RUNNING_JUMP_REACH) bot.doubleJump();
+	}
+
+	/** Whether the next step toward the other side of the gap would be off the ground. */
+	private boolean isAtEdge(Location me, BotCell landing) {
+		double dx = landing.centerX() - me.getX();
+		double dz = landing.centerZ() - me.getZ();
+		double length = Math.sqrt(dx * dx + dz * dz);
+		if (length == 0) return false;
+
+		double x = me.getX() + dx / length * EDGE_LOOKAHEAD;
+		double z = me.getZ() + dz / length * EDGE_LOOKAHEAD;
+		return Double.isNaN(BotTerrain.floorBelow(me.getWorld(), x, z, me.getY() + 0.5, 1));
 	}
 
 	private Status trackProgress(BotBody body, Location me) {

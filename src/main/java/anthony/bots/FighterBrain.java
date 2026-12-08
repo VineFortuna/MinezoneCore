@@ -15,9 +15,10 @@ import java.util.Random;
  * from its {@link BotDifficulty}.
  *
  * Before the game starts it waits around like anyone. Once it is on, it picks someone to
- * fight, runs to them the way a person would (over the ground, up steps, never off an edge), fights them close up with
- * strafing, hops and clicks that sometimes miss, and when it is knocked off the island it double jumps back.
- * With nobody to fight it walks around the island; when the only enemies are across a gap, it may leap over.
+ * fight, runs to them the way a person would (over the ground, up steps, never off an edge, and with its double jump up
+ * high walls and across gaps), fights them close up with strafing, hops and clicks that sometimes miss, and when it is
+ * knocked off the island it double jumps back. It never waits for someone to come: with nobody it can get to, it keeps
+ * walking all over the map looking for them.
  */
 final class FighterBrain implements BotBrain {
 
@@ -50,7 +51,7 @@ final class FighterBrain implements BotBrain {
 	private static final int SAFE_DROP = 3;
 
 	private static final int WAITING_ROOM_RADIUS = 8;
-	private static final int ROAMING_RADIUS = 30;
+	private static final int ROAMING_RADIUS = 70;
 	/** Ground this close below is not the void: so a long fall onto the island is fine, and a step off its edge is not. */
 	private static final int VOID_DEPTH = 12;
 	private static final int RECOVERY_RADIUS = 10;
@@ -60,11 +61,16 @@ final class FighterBrain implements BotBrain {
 	private static final int RECOVERY_AIM_GRACE_TICKS = 6;
 	private static final float RECOVERY_AIM_DEGREES = 40f;
 
-	private static final double LEAP_MIN_DISTANCE = 3.5;
-	private static final double LEAP_MAX_DISTANCE = 8.5;
-	private static final double LEAP_MAX_HEIGHT = 2.5;
-	private static final int LEAP_START_PER_MILLE = 40;
-	private static final int LEAP_TICKS = 60;
+	/** What the bots can do in Super Craft Bros: no fall damage, and they double jump over walls and gaps. */
+	private static final BotPathfinder.Rules RULES = BotPathfinder.Rules.SCB;
+	/** A leap is risky when someone is this close to where it would land. */
+	private static final double LEAP_DANGER_RADIUS = 7;
+	private static final double LEAP_DANGER_HEIGHT = 4;
+	/** Whether there is floor all the way to them is looked at this often, along the line to them. */
+	private static final int GAP_CHECK_TICKS = 5;
+	private static final double GAP_SAMPLE_STEP = 0.6;
+	/** Not looked at close to them: someone in the air above a hole is still right there to fight. */
+	private static final double GAP_END_MARGIN = 1.5;
 
 	private final Random random = new Random();
 	private final BotManager manager;
@@ -82,17 +88,17 @@ final class FighterBrain implements BotBrain {
 	private Player target;
 	private int ticksUntilRetarget;
 	private int ticksUntilReplan;
-	private boolean noWayAcrossGap;
+	/** It decided to jump over to where someone is (see {@link BotDifficulty#riskyLeapPerMille}). */
+	private boolean leapApproved;
+	private int ticksUntilGapCheck;
+	private boolean gapToTarget;
 	private int ticksUntilSwing;
 	private int ticksUntilStrafeChange;
 	private float strafe = 1;
-	private boolean airJumpUsed;
 	private BotCell recoveryCell;
 	private int recoveryTicks;
 	/** How long after going over the void it presses the second jump: chosen again for every fall. */
 	private int recoveryDelay;
-	private int leapTicks;
-	private boolean leapLeftGround;
 
 	FighterBrain(BotManager manager, BotDifficulty difficulty) {
 		this.manager = manager;
@@ -119,16 +125,10 @@ final class FighterBrain implements BotBrain {
 
 		Location me = body.location();
 		if (body.isOnGround()) {
-			airJumpUsed = false;
 			recoveryCell = null;
 			recoveryTicks = 0;
-		} else if (body.isFalling() && !BotTerrain.hasGroundBelow(me, VOID_DEPTH)) {
+		} else if (body.isFalling() && !navigator.isLeaping(body) && !BotTerrain.hasGroundBelow(me, VOID_DEPTH)) {
 			recoverFromFall(bot, me);
-			return;
-		}
-
-		if (leapTicks > 0) {
-			leap(bot, me);
 			return;
 		}
 
@@ -141,24 +141,25 @@ final class FighterBrain implements BotBrain {
 
 		Location them = target.getLocation();
 		double flat = flatDistance(me, them);
-		if (flat <= CLOSE_RANGE && Math.abs(them.getY() - me.getY()) <= CLOSE_HEIGHT) {
+		boolean close = flat <= CLOSE_RANGE && Math.abs(them.getY() - me.getY()) <= CLOSE_HEIGHT;
+		if (close && !isGapBetween(me, them)) {
 			navigator.clear();
 			aim.aimAt(body, them);
 			fight(bot, me, them, flat);
 		} else {
 			aim.reset();
-			approach(bot, me, them, flat);
+			approach(bot, me, them);
 		}
 	}
 
 	private void startGame(GameInstance game) {
 		lastGame = game;
-		waiting = new WanderBrain(null, WAITING_ROOM_RADIUS, false);
-		roaming = new WanderBrain(null, ROAMING_RADIUS, false);
+		waiting = WanderBrain.calm(null, WAITING_ROOM_RADIUS, false);
+		roaming = WanderBrain.restless(ROAMING_RADIUS, RULES);
 		navigator.clear();
 		aim.reset();
 		target = null;
-		leapTicks = 0;
+		leapApproved = false;
 		recoveryCell = null;
 		recoveryTicks = 0;
 	}
@@ -167,7 +168,7 @@ final class FighterBrain implements BotBrain {
 	//  Getting to the enemy
 	// -----------------------------------------------------------------------
 
-	private void approach(Bot bot, Location me, Location them, double flat) {
+	private void approach(Bot bot, Location me, Location them) {
 		boolean goalMoved = navigator.isActive() && flatDistance(them, navigator.destination()) > GOAL_MOVED_BLOCKS;
 		if (--ticksUntilReplan <= 0 || goalMoved) {
 			ticksUntilReplan = REPLAN_TICKS + random.nextInt(REPLAN_SPREAD_TICKS);
@@ -175,20 +176,75 @@ final class FighterBrain implements BotBrain {
 		}
 
 		if (navigator.isActive()) {
+			if (isHoldingBackFromLeap(bot, me, them)) return;
 			if (navigator.follow(bot, true) != BotNavigator.Status.FOLLOWING) navigator.clear();
 			return;
 		}
 
-		// No way over the ground: wait for them, or if they are just across a gap, jump over
-		if (noWayAcrossGap && isLeapable(me, them, flat) && random.nextInt(1000) < LEAP_START_PER_MILLE) {
-			leapTicks = LEAP_TICKS;
-			leapLeftGround = false;
-		}
+		// No way to them from here, even with its double jump: it does not wait, it goes looking around the map
 		roaming.tick(bot);
 	}
 
+	/**
+	 * At the edge of a gap with someone on the island across, a double jump over is risky (landing next to them is an easy
+	 * way to get knocked off), so how often it goes for it depends on the difficulty. Once it decided to, it goes.
+	 */
+	private boolean isHoldingBackFromLeap(Bot bot, Location me, Location them) {
+		BotCell next = navigator.upcoming();
+		boolean aboutToLeap = next != null && next.move == BotCell.Move.LEAP && bot.body().isOnGround();
+		if (!aboutToLeap) {
+			leapApproved = false;
+			return false;
+		}
+		if (leapApproved) return false;
+
+		if (!isSomeoneNear(bot, next) || random.nextInt(1000) < difficulty.riskyLeapPerMille()) {
+			leapApproved = true;
+			return false;
+		}
+		bot.body().stopWalking();
+		bot.body().lookAt(them.getX(), me.getY() + 1.4, them.getZ());
+		return true;
+	}
+
+	/** Whether an enemy is around this spot, which is where a leap would land. */
+	private boolean isSomeoneNear(Bot bot, BotCell landing) {
+		GameInstance game = bot.game();
+		if (game == null) return false;
+		for (Player candidate : game.players) {
+			if (!isValidTarget(game, bot.player(), candidate)) continue;
+			Location at = candidate.getLocation();
+			double dx = at.getX() - landing.centerX();
+			double dz = at.getZ() - landing.centerZ();
+			if (dx * dx + dz * dz <= LEAP_DANGER_RADIUS * LEAP_DANGER_RADIUS && Math.abs(at.getY() - landing.y) <= LEAP_DANGER_HEIGHT) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether there is no floor somewhere along the line to them (so it can't just walk up and fight, and has to get across).
+	 * Checked every few ticks; while it is in the air on its way across, that stays true until it lands.
+	 */
+	private boolean isGapBetween(Location me, Location them) {
+		if (--ticksUntilGapCheck > 0) return gapToTarget;
+		ticksUntilGapCheck = GAP_CHECK_TICKS;
+
+		gapToTarget = false;
+		double dx = them.getX() - me.getX();
+		double dz = them.getZ() - me.getZ();
+		double length = Math.sqrt(dx * dx + dz * dz);
+		int samples = (int) Math.floor((length - GAP_END_MARGIN) / GAP_SAMPLE_STEP);
+		for (int i = 1; i <= samples && !gapToTarget; i++) {
+			double x = me.getX() + dx / length * GAP_SAMPLE_STEP * i;
+			double z = me.getZ() + dz / length * GAP_SAMPLE_STEP * i;
+			gapToTarget = Double.isNaN(BotTerrain.floorBelow(me.getWorld(), x, z, Math.max(me.getY(), them.getY()) + 1.0, SAFE_DROP + 2));
+		}
+		return gapToTarget;
+	}
+
 	private void planWayTo(Location me, Location them) {
-		noWayAcrossGap = false;
 		BotCell start = BotPathfinder.cellAt(me);
 		BotCell goal = BotPathfinder.nearestWalkable(me.getWorld(), them.getBlockX(), them.getBlockY(), them.getBlockZ(), 2, 3, 6);
 		if (start == null || goal == null) {
@@ -196,12 +252,10 @@ final class FighterBrain implements BotBrain {
 			return;
 		}
 
-		BotPathfinder.Search search = BotPathfinder.search(me.getWorld(), start, goal, PATH_SPOTS_LOOKED_AT, null);
+		BotPathfinder.Search search = BotPathfinder.search(me.getWorld(), start, goal, PATH_SPOTS_LOOKED_AT, null, RULES);
 		List<BotCell> way = search.pathTo(search.closest());
 		if (way.size() > 1) navigator.start(BotPathfinder.smooth(me.getWorld(), way)); // all the way, or as near as it got
 		else navigator.clear();
-
-		noWayAcrossGap = search.exhausted() && !search.reached();
 	}
 
 	// -----------------------------------------------------------------------
@@ -281,8 +335,7 @@ final class FighterBrain implements BotBrain {
 			boolean enemyIsHigher = higher > 1.2 && flat < 4;
 			boolean hop = flat < 3.5 && random.nextInt(1000) < HOP_PER_MILLE;
 			if (landingIsSafe && (wallInTheWay || enemyIsHigher || hop)) body.jump();
-		} else if (higher > 2 && body.isFalling() && !airJumpUsed) {
-			airJumpUsed = true;
+		} else if (higher > 2 && body.isFalling() && bot.canDoubleJump()) {
 			bot.doubleJump(); // to get up to someone above
 		}
 	}
@@ -300,7 +353,7 @@ final class FighterBrain implements BotBrain {
 	}
 
 	// -----------------------------------------------------------------------
-	//  Knocked off, and getting across
+	//  Knocked off
 	// -----------------------------------------------------------------------
 
 	/** Off the island and falling into the void: a double jump back toward the closest ground, and steering to it. */
@@ -326,48 +379,8 @@ final class FighterBrain implements BotBrain {
 		boolean aimed = Math.abs(BotBody.wrapDegrees(toGoal - body.yaw())) < RECOVERY_AIM_DEGREES;
 		// A player needs a moment to notice and press the key: how long depends on the difficulty and differs each time
 		boolean reacted = recoveryTicks >= recoveryDelay;
-		if (!airJumpUsed && reacted && (aimed || recoveryTicks >= recoveryDelay + RECOVERY_AIM_GRACE_TICKS)) {
-			airJumpUsed = true;
+		if (bot.canDoubleJump() && reacted && (aimed || recoveryTicks >= recoveryDelay + RECOVERY_AIM_GRACE_TICKS)) {
 			bot.doubleJump();
-		}
-	}
-
-	/** Whether someone is across a gap that a jump and a double jump from the edge could cross. */
-	private boolean isLeapable(Location me, Location them, double flat) {
-		return flat >= LEAP_MIN_DISTANCE && flat <= LEAP_MAX_DISTANCE && Math.abs(them.getY() - me.getY()) <= LEAP_MAX_HEIGHT
-				&& me.getWorld() == them.getWorld();
-	}
-
-	/** Runs at them, jumps at the edge, and double jumps in the air. */
-	private void leap(Bot bot, Location me) {
-		BotBody body = bot.body();
-		leapTicks--;
-		if (target == null) {
-			leapTicks = 0;
-			return;
-		}
-
-		Location them = target.getLocation();
-		body.setTurnSpeed(30f);
-		body.setTurnSmoothing(0.6f);
-		body.lookAt(them.getX(), me.getY() + 1.4, them.getZ());
-		body.walk(1, 0);
-		body.setSprinting(true);
-
-		if (body.isOnGround()) {
-			if (leapLeftGround) {
-				leapTicks = 0; // landed
-				return;
-			}
-			double yawRadians = Math.toRadians(body.yaw());
-			boolean atTheEdge = !isSafe(me, -Math.sin(yawRadians), Math.cos(yawRadians), SAFE_STEP_AHEAD);
-			if (atTheEdge) body.jump();
-		} else {
-			leapLeftGround = true;
-			if (body.isFalling() && !airJumpUsed) {
-				airJumpUsed = true;
-				bot.doubleJump();
-			}
 		}
 	}
 
