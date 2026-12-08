@@ -22,17 +22,19 @@ final class Bot {
 	private final WanderBrain lobbyBrain;
 	private final FighterBrain fighterBrain;
 	private final long leavesAtMillis;
+	private final BotDifficulty difficulty;
 
 	private Location lastEventLocation;
 	private int ticks;
 
-	Bot(BotManager manager, EntityPlayer handle, long leavesAtMillis) {
+	Bot(BotManager manager, EntityPlayer handle, long leavesAtMillis, BotDifficulty difficulty) {
 		this.manager = manager;
 		this.handle = handle;
+		this.difficulty = difficulty;
 		this.player = FakePlayers.bukkitPlayer(handle);
 		this.body = new BotBody(handle);
 		this.lobbyBrain = new WanderBrain(manager.getHub(), BotSettings.LOBBY_ROAM_RADIUS, true);
-		this.fighterBrain = new FighterBrain(manager);
+		this.fighterBrain = new FighterBrain(manager, difficulty);
 		this.leavesAtMillis = leavesAtMillis;
 		this.lastEventLocation = body.location();
 	}
@@ -51,6 +53,10 @@ final class Bot {
 
 	BotManager manager() {
 		return manager;
+	}
+
+	BotDifficulty difficulty() {
+		return difficulty;
 	}
 
 	boolean isDue(long nowMillis) {

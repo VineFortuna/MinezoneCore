@@ -11,7 +11,10 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * A bot in a Super Craft Bros game. Before the game starts it waits around like anyone. Once it is on, it picks someone to
+ * A bot in a Super Craft Bros game. How well it fights (misses, reach, clicks, aim) comes
+ * from its {@link BotDifficulty}.
+ *
+ * Before the game starts it waits around like anyone. Once it is on, it picks someone to
  * fight, runs to them the way a person would (over the ground, up steps, never off an edge), fights them close up with
  * strafing, hops and clicks that sometimes miss, and when it is knocked off the island it double jumps back.
  * With nobody to fight it walks around the island; when the only enemies are across a gap, it may leap over.
@@ -22,11 +25,8 @@ final class FighterBrain implements BotBrain {
 	private static final double CLOSE_RANGE = 6.5;
 	private static final double CLOSE_HEIGHT = 2.5;
 	private static final double SWING_RANGE = 3.4;
-	/** A hit lands from about this close and no further, so it never hits from a distance a player could not. */
-	private static final double HIT_RANGE_SQUARED = 2.2 * 2.2;
-	private static final int MISS_PERCENT = 12;
-	private static final int MIN_SWING_DELAY = 3;
-	private static final int SWING_DELAY_SPREAD = 4;
+	/** The reach MEDIUM hits from: the other difficulties move how close they stay by the difference from this. */
+	private static final double BASE_REACH = 2.2;
 
 	private static final int MIN_RETARGET_TICKS = 40;
 	private static final int RETARGET_SPREAD_TICKS = 40;
@@ -68,7 +68,10 @@ final class FighterBrain implements BotBrain {
 	private final Random random = new Random();
 	private final BotManager manager;
 	private final BotNavigator navigator = new BotNavigator();
-	private final BotAim aim = new BotAim(random);
+	private final BotDifficulty difficulty;
+	private final BotAim aim;
+	/** Fights from this far (the distance it stops at, a little beyond what its clicks reach). */
+	private final double approachRange;
 
 	/** Reset for each game. */
 	private GameInstance lastGame;
@@ -88,8 +91,11 @@ final class FighterBrain implements BotBrain {
 	private int leapTicks;
 	private boolean leapLeftGround;
 
-	FighterBrain(BotManager manager) {
+	FighterBrain(BotManager manager, BotDifficulty difficulty) {
 		this.manager = manager;
+		this.difficulty = difficulty;
+		this.aim = new BotAim(random, difficulty);
+		this.approachRange = APPROACH_RANGE + (difficulty.getAverageReach() - BASE_REACH);
 	}
 
 	@Override
@@ -209,7 +215,7 @@ final class FighterBrain implements BotBrain {
 
 		float forward = 0;
 		if (facing) {
-			if (flat > APPROACH_RANGE) forward = 1;
+			if (flat > approachRange) forward = 1;
 			else if (flat < TOO_CLOSE_RANGE) forward = -0.3f;
 			else forward = 0.4f;
 		}
@@ -281,10 +287,12 @@ final class FighterBrain implements BotBrain {
 	/** Clicks every few ticks while they are near: some clicks land, some miss, and the damage only counts every half second anyway. */
 	private void click(Bot bot, Location me, Location them, double flat) {
 		if (--ticksUntilSwing > 0 || flat > SWING_RANGE) return;
-		ticksUntilSwing = MIN_SWING_DELAY + random.nextInt(SWING_DELAY_SPREAD);
+		ticksUntilSwing = difficulty.swingDelay(random);
 
-		boolean inReach = me.distanceSquared(them) <= HIT_RANGE_SQUARED;
-		if (inReach && aim.isOnTarget(bot.body(), them) && random.nextInt(100) >= MISS_PERCENT) bot.body().attack(target);
+		// Each click lands from a slightly different distance, but never from further than a player could
+		double reach = difficulty.reach(random);
+		boolean inReach = me.distanceSquared(them) <= reach * reach;
+		if (inReach && aim.isOnTarget(bot.body(), them) && !difficulty.misses(random)) bot.body().attack(target);
 		else bot.body().swing();
 	}
 

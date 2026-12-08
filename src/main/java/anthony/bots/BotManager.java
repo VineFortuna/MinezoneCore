@@ -242,7 +242,7 @@ public final class BotManager {
 
 		long stay = (BotSettings.MIN_STAY_MINUTES
 				+ random.nextInt(BotSettings.MAX_STAY_MINUTES - BotSettings.MIN_STAY_MINUTES + 1)) * 60_000L;
-		bots.put(id, new Bot(this, handle, System.currentTimeMillis() + stay));
+		bots.put(id, new Bot(this, handle, System.currentTimeMillis() + stay, BotSettings.AUTO_DIFFICULTY));
 
 		setUpInLobby(player, data);
 		announce(player, "&c jingled into the server!");
