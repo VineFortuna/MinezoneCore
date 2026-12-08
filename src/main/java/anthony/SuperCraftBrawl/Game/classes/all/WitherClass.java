@@ -26,7 +26,7 @@ public class WitherClass extends BaseClass {
 	private final ItemStack bow;
 	private final Ability skullAbility = new Ability("&8&lSkull", 5, player);
 	private static final int SKULL_AMOUNT = 10;
-	private final PotionEffect wither = new PotionEffect(PotionEffectType.WITHER, 5 * 20, 0, true);
+	protected final PotionEffect wither = new PotionEffect(PotionEffectType.WITHER, 5 * 20, 0, true);
 
 	public WitherClass(GameInstance instance, Player player) {
 		super(instance, player);

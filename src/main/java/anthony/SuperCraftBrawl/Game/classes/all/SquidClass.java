@@ -25,7 +25,7 @@ public class SquidClass extends BaseClass {
 	private final Ability inkAbility = new Ability("&1&lInk", 10, player);
 	private static final double INK_ABILITY_RANGE = 10;
 	private static final double INK_ABILITY_DURATION = 2;
-	private final PotionEffect blindness = new PotionEffect(PotionEffectType.BLINDNESS, (int) (INK_ABILITY_DURATION * 20), 0, false, true);
+	protected final PotionEffect blindness = new PotionEffect(PotionEffectType.BLINDNESS, (int) (INK_ABILITY_DURATION * 20), 0, false, true);
 
 	public SquidClass(GameInstance instance, Player player) {
 		super(instance, player);

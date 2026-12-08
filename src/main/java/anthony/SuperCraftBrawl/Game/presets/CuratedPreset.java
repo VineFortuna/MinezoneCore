@@ -42,7 +42,7 @@ public enum CuratedPreset {
             "&7Extra Lives, and some classes disabled"),
     SETHBLING_OG(ClassType.SethBling, "&c&lSethBling OG", // SethBling's head, the one his class shows
             "&7Only the OG classes can be played,",
-            "&7the original Minecade characters");
+            "&7with their original abilities");
 
     private final Material icon;
     private final ClassType iconClass; // the preset's icon is this class's item (a head), instead of the material
@@ -127,6 +127,8 @@ public enum CuratedPreset {
                 break;
             case SETHBLING_OG:
                 setClasses(s, OGMaps.getClasses());
+                s.ogClasses = true;
+                s.dropTimer = 0; // lightning drops disabled
                 break;
             case PERMA_DEATH:
                 s.startingLives = 1;

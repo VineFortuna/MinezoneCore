@@ -2081,6 +2081,7 @@ public class GameManager implements Listener, PluginMessageListener {
 										|| shooterBaseClass.getType() == ClassType.Shulker
 										|| shooterBaseClass.getType() == ClassType.Firework
 										|| shooterBaseClass.getType() == ClassType.Skeleton
+										|| shooterBaseClass.getType() == ClassType.Blaze // the OG Blaze's bow
 										|| shooterBaseClass.getType() == ClassType.Ghast) {
 									if (this.spawnProt.containsKey(shooterPlayer)
 											|| shooterBaseClass.bedrockInvincibility == true) {
