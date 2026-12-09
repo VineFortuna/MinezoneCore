@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-import anthony.SuperCraftBrawl.gui.fishing.FishingAreasGUI;
-import anthony.SuperCraftBrawl.gui.fishing.FishingGUI;
 import anthony.flagwars.FWModeSelectGUI;
 import anthony.util.ChatColorHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
@@ -99,36 +97,29 @@ public class GameSelectorGUI implements InventoryProvider {
 							}
 						}));
 
-		// Flag Wars
+		// SCB OG: the game as it was on Minecade
 		contents.set(1, 6,
+				ClickableItem.of(
+						ItemHelper.setDetails(new ItemStack(Material.GOLD_SWORD),
+								"&6&lSCB OG",
+								"",
+								"&7Super Craft Bros the way it was",
+								"&7on Minecade, with the original classes",
+								"&7and lightning drops",
+								"",
+								"&cComing soon!"),
+						e -> {
+							SoundManager.playErrorSound(player);
+							player.sendMessage(main.color("&c&l(!) &rSCB OG is not available yet."));
+						}));
+
+		// Flag Wars
+		contents.set(3, 3,
 				ClickableItem.of(
 						modeSelectorDisplayItem(ItemHelper.createFlagWarsBanner(), "&6&lFLAG WARS &r&lNEW!", FLAG_WARS_DESCRIPTION, flagWarsPlayerCount()),
 						e -> {
 							SoundManager.playClickSound(player);
 							FWModeSelectGUI.openOrJoin(main.getFwGameManager(), player);
-						}));
-
-		// Fishing
-		contents.set(3, 3,
-				ClickableItem.of(
-						ItemHelper.setDetails(new ItemStack(Material.FISHING_ROD),
-								"&6&lFISHING",
-								"",
-								"&7Fish for junk, fish and treasures",
-								"&7Earn unique rewards",
-								"",
-							"&e&nLeft Click&r&e to see your Fishingpedia",
-								"&e&nRight Click&r&e to see the Fishing Warps"),
-						e -> {
-							// If item was Left-clicked opens GUI to choose map
-							if (e.isLeftClick()) {
-								SoundManager.playClickSound(player);
-								new FishingGUI(main, inv).inv.open(player);
-								// If item was Right-clicked join random game
-							} else if (e.isRightClick()) {
-								SoundManager.playClickSound(player);
-								new FishingAreasGUI(main, inv).inv.open(player);
-							}
 						}));
 
 		// Parkour

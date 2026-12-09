@@ -1,8 +1,9 @@
-package anthony.SuperCraftBrawl.Game.classes.og;
+package anthony.SuperCraftBrawl.Game.classes.og.sethbling;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.classes.og.OGMode;
 import anthony.SuperCraftBrawl.Game.classes.all.BlazeClass;
 import anthony.SuperCraftBrawl.Game.classes.all.CactusClass;
 import anthony.SuperCraftBrawl.Game.classes.all.CreeperClass;
@@ -48,8 +49,8 @@ import org.bukkit.util.Vector;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * How the OG classes played in the original Super Craft Bros. Used on the OG maps and by the SethBling OG preset
- * (see GameInstance.isOGMode). Each one extends the class it replaces and overrides only what was different, so the
+ * How the OG classes played in SethBling's Super Craft Bros (the SethBling OG mode, see {@link OGMode#SETHBLING}), not the
+ * Minecade ones (those are in the minecade package). Used on the OG maps and by the SethBling OG preset. Each one extends the class it replaces and overrides only what was different, so the
  * rest (the look, the armor, the death and kill handling) stays the same. Mooshroom, Bat and Zombie played
  * the same, so they have no OG version.
  */
