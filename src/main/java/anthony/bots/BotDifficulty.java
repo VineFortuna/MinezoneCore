@@ -101,6 +101,69 @@ public enum BotDifficulty {
 		}
 	}
 
+	/** How far the distance each click lands from varies, either way, from the average reach. */
+	public double getReachSpread() {
+		return reachSpread;
+	}
+
+	/** Ticks between clicks: from this many... */
+	public int getMinSwingDelayTicks() {
+		return minSwingDelay;
+	}
+
+	/** ...to this many. */
+	public int getMaxSwingDelayTicks() {
+		return minSwingDelay + swingDelaySpread - 1;
+	}
+
+	/** How many ticks behind what the target does its aim is, at least... */
+	public int getMinReactionTicks() {
+		return minReactionTicks;
+	}
+
+	/** ...and at most. */
+	public int getMaxReactionTicks() {
+		return maxReactionTicks;
+	}
+
+	/** How far off, in blocks, its aim can be sideways. */
+	public double getSidewaysAimError() {
+		return sidewaysError;
+	}
+
+	/** How far off, in blocks, its aim can be up or down. */
+	public double getVerticalAimError() {
+		return verticalError;
+	}
+
+	/** The slowest and fastest its head turns when fighting, in degrees each tick. */
+	public float getMinTurnSpeed() {
+		return minTurnSpeed;
+	}
+
+	public float getMaxTurnSpeed() {
+		return minTurnSpeed + turnSpeedSpread;
+	}
+
+	/** How many in a thousand ticks of aiming it looks away from its target for a moment. */
+	public int getLookAwayPerMille() {
+		return lookAwayPerMille;
+	}
+
+	/** On average how many ticks it takes to double jump after being knocked over the void, and how many either way it varies. */
+	public double getAverageVoidJumpTicks() {
+		return averageVoidJumpTicks;
+	}
+
+	public double getVoidJumpSpreadTicks() {
+		return voidJumpSpreadTicks;
+	}
+
+	/** How many blocks of walking a jump over a gap counts as costing extra (the higher, the less it jumps over gaps). */
+	public int getGapJumpCost() {
+		return gapJumpCost;
+	}
+
 	/** One line for a menu. */
 	public String getDescription() {
 		switch (this) {

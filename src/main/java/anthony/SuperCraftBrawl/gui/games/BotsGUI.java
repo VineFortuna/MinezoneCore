@@ -106,15 +106,26 @@ public class BotsGUI implements InventoryProvider {
                 "&7" + difficulty.getDescription(),
                 "",
                 "&fMisses: &e" + difficulty.getMissPercent() + "% of swings",
-                "&fHit Reach: &e" + String.format(Locale.US, "%.1f", difficulty.getAverageReach()) + " blocks",
-                "&fVoid Reaction: &e" + String.format(Locale.US, "%.2f", difficulty.getVoidReactionSeconds()) + "s &7(average)",
-                "&fGap Jumping: &e" + difficulty.getGapJumping(),
+                "&fHit Reach: &e" + number("%.2f", difficulty.getAverageReach()) + " blocks &7(±" + number("%.2f", difficulty.getReachSpread()) + ")",
+                "&fClick Delay: &e" + difficulty.getMinSwingDelayTicks() + " to " + difficulty.getMaxSwingDelayTicks() + " ticks",
+                "&fAim Reaction: &e" + difficulty.getMinReactionTicks() + " to " + difficulty.getMaxReactionTicks() + " ticks behind",
+                "&fAim Error: &e±" + number("%.2f", difficulty.getSidewaysAimError()) + " sideways, ±"
+                        + number("%.2f", difficulty.getVerticalAimError()) + " up/down",
+                "&fTurn Speed: &e" + number("%.0f", difficulty.getMinTurnSpeed()) + " to " + number("%.0f", difficulty.getMaxTurnSpeed()) + "° per tick",
+                "&fLooks Away: &e" + number("%.1f", difficulty.getLookAwayPerMille() / 10.0) + "% of ticks",
+                "&fVoid Reaction: &e" + number("%.2f", difficulty.getVoidReactionSeconds()) + "s &7(average, ±"
+                        + number("%.1f", difficulty.getVoidJumpSpreadTicks()) + " ticks)",
+                "&fGap Jumping: &e" + difficulty.getGapJumping() + " &7(" + difficulty.getGapJumpCost() + " extra blocks)",
                 "",
                 "&fBots: &e" + count,
                 "",
                 "&eLeft Click &7to add one",
                 "&eShift Click &7to add " + SHIFT_CLICK_AMOUNT,
                 "&eRight Click &7to remove one");
+    }
+
+    private static String number(String format, double value) {
+        return String.format(Locale.US, format, value);
     }
 
     private void click(Player player, BotDifficulty difficulty, InventoryClickEvent e) {
