@@ -257,7 +257,7 @@ public class EndermiteClass extends BaseClass {
                 } else if (player.getInventory().contains(passiveItem))  {
                     en.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 999999999, 999999999, true, false));
                 }
-                player.playSound(player.getLocation(), Sound.ENDERMAN_STARE, 1, 1);
+                player.playSound(player.getLocation(), Sound.ENDERMAN_IDLE, 1, 1.5f);
                 endermites.add(en);
             }
 
