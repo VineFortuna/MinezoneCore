@@ -91,7 +91,7 @@ public enum ClassType {
 	Bedrock(61, 0, Rank.VIP),
 	Firework(62, 0, Rank.VIP),
 	Vindicator(65, 0, Rank.VIP, true),
-	Fade(66, 0, Rank.VIP),
+	Fade(66, 0, Rank.VIP, true),
 	Endermite(70, 0, Rank.VIP),
 
 	// Holiday Classes - separate from vaulted. Only playable while Active: set it to true for the
@@ -806,24 +806,31 @@ public enum ClassType {
 				.filter(clazz -> !clazz.isVaulted() && clazz.isPlayable())
 				.toArray(ClassType[]::new);
 	}
+	/**
+	 * Vaulted classes are always listed here (when included), whatever their token, level or rank requirement:
+	 * where they can be played (private games that enable them) everyone can play them, so they are free.
+	 */
 	public static ClassType[] getFreeClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.tokenCost == 0 && clazz.level == 0 && clazz.donor == null)
+				.filter(clazz -> clazz.isPlayable() && (clazz.isVaulted
+						? includeVaulted
+						: clazz.tokenCost == 0 && clazz.level == 0 && clazz.donor == null))
 				.toArray(ClassType[]::new);
 	}
+	/** Vaulted classes never show here, they are in the free tab. The same goes for the level and donor tabs. */
 	public static ClassType[] getTokenClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.tokenCost > 0)
+				.filter(clazz -> !clazz.isVaulted && clazz.isPlayable() && clazz.tokenCost > 0)
 				.toArray(ClassType[]::new);
 	}
 	public static ClassType[] getLevelClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.level > 0)
+				.filter(clazz -> !clazz.isVaulted && clazz.isPlayable() && clazz.level > 0)
 				.toArray(ClassType[]::new);
 	}
 	public static ClassType[] getDonorClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.donor != null)
+				.filter(clazz -> !clazz.isVaulted && clazz.isPlayable() && clazz.donor != null)
 				.toArray(ClassType[]::new);
 	}
 

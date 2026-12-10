@@ -135,7 +135,7 @@ public class BlazeClass extends BaseClass {
 		// Fireball Launcher Ability Message
 		String fireballMessage;
 		if (!fireballAbility.isReady()) {
-			int remainingTime = (int) (fireballAbility.getCooldownInstance().getRemainingCooldownSeconds() + 1);
+			int remainingTime = (int) fireballAbility.getCooldownInstance().getRemainingCooldownSeconds();
 			fireballMessage = ChatColorHelper.color(fireballAbility.getAbilityName() + "s &rregenerate in &e" + remainingTime + "s");
 		} else {
 			if (fireballCounter == 0) return;
@@ -147,7 +147,7 @@ public class BlazeClass extends BaseClass {
 		String riseMessage;
 		if (!riseAbility.isReady()) {
 			int remainingTime = (int) riseAbility.getCooldownInstance().getRemainingCooldownSeconds();
-			riseMessage = ChatColorHelper.color(riseAbility.getAbilityName() + " &rregenerates in &e" + (remainingTime + 1) + "s");
+			riseMessage = ChatColorHelper.color(riseAbility.getAbilityName() + " &rregenerates in &e" + remainingTime + "s");
 		} else {
 			riseMessage = ChatColorHelper.color("&rYou can use " + riseAbility.getAbilityName());
 		}

@@ -103,10 +103,12 @@ public class JebClass extends BaseClass {
             usePushAbility();
             item.setDurability((short) 5);
             pullAbility.use();
+            return; // the item now looks used, so don't fall into the cooldown message below
         }
 
         if (item.getType() == Material.STONE) {
             if (item.getDurability() != (short) 5) return;
+            if (pullAbility.isReady()) return; // ready, the item just hasn't been reset by tick() yet
             int remainingCooldown = (int) pullAbility.getCooldownInstance().getRemainingCooldownSeconds();
             pullAbility.sendCustomMessage("&l&c(!) &rYou're still on cooldown for &e" + remainingCooldown + "s"
             );

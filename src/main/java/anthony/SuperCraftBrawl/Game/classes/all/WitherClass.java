@@ -90,7 +90,7 @@ public class WitherClass extends BaseClass {
 		if (!isPlayerAlive()) return;
 
 		if (!skullAbility.isReady()) {
-			int remainingTime = (int) (skullAbility.getCooldownInstance().getRemainingCooldownSeconds() + 1);
+			int remainingTime = (int) skullAbility.getCooldownInstance().getRemainingCooldownSeconds();
 			String msg = ChatColorHelper.color(skullAbility.getAbilityName() + " Shooter &rregenerates in &e" + remainingTime + "s");
 			getActionBarManager().setActionBar(player, "wither.cooldown", msg, 2);
 		} else {

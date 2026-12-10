@@ -139,7 +139,7 @@ public class BrewingStandClass extends BaseClass {
 		if (!isPlayerAlive()) return;
 
 		if (!brewAbility.isReady()) {
-			int remainingTime = (int) (brewAbility.getCooldownInstance().getRemainingCooldownSeconds() + 1);
+			int remainingTime = (int) brewAbility.getCooldownInstance().getRemainingCooldownSeconds();
 
 			String msg = ChatColorHelper.color(brewAbility.getAbilityName() + " " + brewing.getPotionName() + " &rin &e" + remainingTime + "s");
 			getActionBarManager().setActionBar(player, "brewing.cooldown", msg, 2);

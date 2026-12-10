@@ -20,7 +20,8 @@ public class CooldownNatowski {
     }
 
     public long getRemainingCooldownSeconds() {
-        return getRemainingCooldownMillis() / 1000;
+        // Rounded up: 9.2s left shows 10s, and exactly 10s left shows 10s (not 11s)
+        return (getRemainingCooldownMillis() + 999) / 1000;
     }
 
     public boolean isReady() {
