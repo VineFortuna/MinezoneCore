@@ -36,7 +36,13 @@ public class NinjaClass extends BaseClass {
 	/** The Wakizashi only hurts enemies this close. */
 	private static final double WAKIZASHI_RANGE = 1.2;
 
-	private ItemStack barrier = new ItemStack(Material.BARRIER);
+	/** Shown in the shurikens' slot while they are coming back. */
+	private final ItemStack barrier = ItemHelper.setDetails(
+			new ItemStack(Material.BARRIER),
+			"&c&lOn Cooldown!",
+			"",
+			"&7Shurikens come back after &e" + SHURIKEN_RELOAD_SECONDS + "s"
+	);
 
 	public NinjaClass(GameInstance instance, Player player) {
 		super(instance, player);
