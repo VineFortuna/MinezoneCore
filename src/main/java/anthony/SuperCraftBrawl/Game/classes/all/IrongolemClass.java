@@ -51,10 +51,10 @@ public class IrongolemClass extends BaseClass {
 	public void setItems(Inventory playerInv) {
 		playerInv.setItem(0, this.getAttackWeapon());
 		player.addPotionEffect(weakness);
-		playerInv.setItem(1,
-				ItemHelper.setDetails(new ItemStack(Material.RED_ROSE, 1),
-						"" + ChatColor.RESET + ChatColor.RED + ChatColor.BOLD + "Rose of Elevation &7(Right Click)", "",
-						instance.getGameManager().getMain().color("&7Throw at enemies to levitate & do damage!")));
+		playerInv.setItem(1, ItemHelper.setDetails(new ItemStack(Material.RED_ROSE, 1),
+				instance.color("&c&lRose of Elevation &7(Right Click)"),
+				"",
+				instance.color("&7Throw at enemies to levitate them & do damage!")));
 	}
 
 	@Override
@@ -140,7 +140,7 @@ public class IrongolemClass extends BaseClass {
 	@Override
 	public ItemStack getAttackWeapon() {
 		ItemStack axe = ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.IRON_AXE),
-				"" + ChatColor.RED + ChatColor.BOLD + "Power Axe"), Enchantment.KNOCKBACK, 2);
+				instance.color("&c&lPower Axe")), Enchantment.KNOCKBACK, 1);
 		ItemMeta meta = axe.getItemMeta();
 		meta.spigot().setUnbreakable(true);
 		axe.setItemMeta(meta);
