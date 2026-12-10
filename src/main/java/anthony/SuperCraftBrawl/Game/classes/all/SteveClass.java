@@ -46,25 +46,36 @@ public class SteveClass extends BaseClass {
 	};
 	private static final String[] PICKAXE_MATERIAL_NAMES = {"&6&oWooden", "&8&oStone", "&f&oIron", "&b&oDiamond"};
 
+	/** Emeralds raise the double jump by this much per tier, on top of the 1.0 it starts at. */
+	private static final double EMERALD_JUMP_PER_TIER = 0.1;
+	private static final double BASE_DOUBLE_JUMP = 1.0;
+	/** How many blocks high the double jump goes at each emerald tier (1, 2, 3), as the lore and chat show it. */
+	private static final int[] EMERALD_JUMP_BLOCKS = {8, 9, 10};
+
 	/** How long a mined ore stays on the ground before it disappears. */
 	private static final long ORE_DROP_TICKS = 20L;
 
 	private enum Ore {
-		COAL("Coal", "&8", Material.COAL, null),
-		GOLD("Gold", "&6", Material.GOLD_INGOT, Enchantment.KNOCKBACK),
-		DIAMOND("Diamond", "&b", Material.DIAMOND, null);
+		COAL("Coal", "&8", Material.COAL, null, ORES_PER_UPGRADE),
+		GOLD("Gold", "&6", Material.GOLD_INGOT, Enchantment.KNOCKBACK, ORES_PER_UPGRADE),
+		DIAMOND("Diamond", "&b", Material.DIAMOND, null, ORES_PER_UPGRADE),
+		/** Only mined once every other ore's upgrade is maxed. Raises the double jump. */
+		EMERALD("Emerald", "&a", Material.EMERALD, null, 10);
 
 		private final String label;
 		private final String color;
 		private final Material item;
-		/** What this ore's upgrade puts on the pickaxe, or null when it does something else (coal slows enemies, diamond changes the material). */
+		/** What this ore's upgrade puts on the pickaxe, or null when it does something else (coal slows enemies, diamond changes the material, emerald the double jump). */
 		private final Enchantment enchantment;
+		/** How many of it each upgrade tier takes. */
+		private final int cost;
 
-		Ore(String label, String color, Material item, Enchantment enchantment) {
+		Ore(String label, String color, Material item, Enchantment enchantment, int cost) {
 			this.label = label;
 			this.color = color;
 			this.item = item;
 			this.enchantment = enchantment;
+			this.cost = cost;
 		}
 	}
 
@@ -80,6 +91,7 @@ public class SteveClass extends BaseClass {
 
 	public SteveClass(GameInstance instance, Player player) {
 		super(instance, player);
+		baseVerticalJump = BASE_DOUBLE_JUMP;
 		createArmor(
 				null,
 				"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzVhZDYyNjE4MTExMWU1NWViZmM5MDZhOGU3MDQwYzY2YjhlZmU5NGY3YzA3NDQ4ZDU3MTAwMTJkNjg0MzZjIn19fQ==",
@@ -109,12 +121,30 @@ public class SteveClass extends BaseClass {
 				oreLine(Ore.COAL, "&3&o" + ItemHelper.getPotionEffectName(COAL_EFFECT) + " &r" + tierList()
 						+ " &7on hit for &e" + COAL_EFFECT_SECONDS + "s"),
 				oreLine(Ore.GOLD, "&oKnockback&r " + tierList()),
-				oreLine(Ore.DIAMOND, materialList() + " &7Pickaxes")
+				oreLine(Ore.DIAMOND, materialList() + " &7Pickaxes"),
+				oreLine(Ore.EMERALD, "&oDouble Jump&r " + jumpList() + " &7blocks"),
+				"",
+				"&7Emeralds can only be mined after",
+				"&7maxing out every other ore"
 		);
 	}
 
 	private static String oreLine(Ore ore, String upgrade) {
-		return "&7▸ " + ore.color + ORES_PER_UPGRADE + " " + ore.label + " &7- " + upgrade;
+		return "&7▸ " + ore.color + ore.cost + " " + ore.label + " &7- " + upgrade;
+	}
+
+	/** "&e8&7, &e9 &7and &e10", the double jump height in blocks at each emerald tier. */
+	private static String jumpList() {
+		StringBuilder list = new StringBuilder();
+		for (int tier = 1; tier <= MAX_UPGRADE_TIER; tier++) {
+			if (tier > 1) list.append(tier == MAX_UPGRADE_TIER ? " &7and " : "&7, ");
+			list.append("&e").append(EMERALD_JUMP_BLOCKS[tier - 1]);
+		}
+		return list.toString();
+	}
+
+	private static double jumpHeight(int emeraldTier) {
+		return Math.round((BASE_DOUBLE_JUMP + EMERALD_JUMP_PER_TIER * emeraldTier) * 10) / 10.0;
 	}
 
 	/** "&e1&7, &e2 &7and &e3", one entry per upgrade tier. */
@@ -151,7 +181,7 @@ public class SteveClass extends BaseClass {
 		// the bar (which only lasts 2 ticks per set) simply stops being refreshed.
 		StringBuilder oreAmounts = new StringBuilder();
 		for (Ore ore : Ore.values()) {
-			if (tier(ore) >= MAX_UPGRADE_TIER) continue;
+			if (!isUnlocked(ore) || tier(ore) >= MAX_UPGRADE_TIER) continue;
 			if (oreAmounts.length() > 0) oreAmounts.append(" &7┃ ");
 			oreAmounts.append(ore.color).append(amount(ore));
 		}
@@ -191,6 +221,14 @@ public class SteveClass extends BaseClass {
 		return ores[ore.ordinal()];
 	}
 
+	/** Emeralds only once coal, gold and diamond are all maxed; every other ore from the start. */
+	private boolean isUnlocked(Ore ore) {
+		if (ore != Ore.EMERALD) return true;
+		for (Ore other : Ore.values())
+			if (other != Ore.EMERALD && tier(other) < MAX_UPGRADE_TIER) return false;
+		return true;
+	}
+
 	/**
 	 * Gives one random ore. An ore whose upgrade is maxed is never mined, and neither is one you
 	 * already hold enough of for the next tier (craft it first).
@@ -198,7 +236,7 @@ public class SteveClass extends BaseClass {
 	private void mineOre(Player victim) {
 		List<Ore> minable = new ArrayList<>();
 		for (Ore ore : Ore.values())
-			if (tier(ore) < MAX_UPGRADE_TIER && amount(ore) < ORES_PER_UPGRADE)
+			if (isUnlocked(ore) && tier(ore) < MAX_UPGRADE_TIER && amount(ore) < ore.cost)
 				minable.add(ore);
 		if (minable.isEmpty()) return;
 
@@ -244,9 +282,9 @@ public class SteveClass extends BaseClass {
 	private void craftUpgrades() {
 		boolean crafted = false;
 		for (Ore ore : Ore.values()) {
-			if (tier(ore) >= MAX_UPGRADE_TIER || amount(ore) < ORES_PER_UPGRADE) continue;
+			if (!isUnlocked(ore) || tier(ore) >= MAX_UPGRADE_TIER || amount(ore) < ore.cost) continue;
 
-			ores[ore.ordinal()] -= ORES_PER_UPGRADE;
+			ores[ore.ordinal()] -= ore.cost;
 			tiers[ore.ordinal()]++;
 			applyUpgrade(ore);
 			crafted = true;
@@ -263,6 +301,8 @@ public class SteveClass extends BaseClass {
 
 		player.sendMessage(instance.color(maxed
 				? "&c&l(!) &rYour pickaxe is fully upgraded!"
+				: isUnlocked(Ore.EMERALD)
+				? "&c&l(!) &rYou need &e" + Ore.EMERALD.cost + " &aEmeralds &rto craft an upgrade!"
 				: "&c&l(!) &rYou need &e" + ORES_PER_UPGRADE + " &rof an ore to craft an upgrade!"));
 		SoundManager.playErrorSound(player);
 	}
@@ -282,9 +322,15 @@ public class SteveClass extends BaseClass {
 				pickaxe.addUnsafeEnchantment(ore.enchantment, tier);
 				player.sendMessage(instance.color("&2&l(!) &rYour pickaxe now has &6&oKnockback &e" + tier));
 				break;
-			default:
+			case DIAMOND:
 				pickaxe.setType(PICKAXE_MATERIALS[tier]);
 				player.sendMessage(instance.color("&2&l(!) &rYour pickaxe is now " + PICKAXE_MATERIAL_NAMES[tier]));
+				break;
+			case EMERALD:
+				baseVerticalJump = jumpHeight(tier);
+				player.sendMessage(instance.color("&2&l(!) &rYour double jump height is now &e"
+						+ EMERALD_JUMP_BLOCKS[tier - 1] + " &rblocks"));
+				break;
 		}
 
 		updatePickaxeLore();
