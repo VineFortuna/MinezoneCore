@@ -27,6 +27,8 @@ import net.md_5.bungee.api.ChatColor;
 public class MelonClass extends BaseClass {
 
 	private Cooldown shurikenCooldown = new Cooldown(200);
+	/** What the Regenerators give. */
+	private static final PotionEffect REGENERATION = new PotionEffect(PotionEffectType.REGENERATION, 110, 1);
 
 	public MelonClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -46,9 +48,11 @@ public class MelonClass extends BaseClass {
 
 	public ItemStack getWatermelon() {
         ItemStack melon = ItemHelper.setDetails(new ItemStack(Material.MELON),
-                instance.color("&r#yolo &7(Right Click)"),
-                "",
-                instance.color("&7Right click for special abilities!"));
+                "&e&l#yolo &7(Right Click)",
+                "&7Gain one of these sets of items:",
+                "&7▸ &a&oMelon Block &7and &c&oMelon Soup",
+                "&7▸ &e&oBeacon &7and &e3 &c&oRegenerators",
+                "&7▸ &6&oSpecial Melon &7and &6&oGold Nugget");
 		return melon;
 	}
 
@@ -62,7 +66,7 @@ public class MelonClass extends BaseClass {
 	public ItemStack getMelon() {
         ItemStack melon = ItemHelper
                 .addEnchant(
-                        ItemHelper.addEnchant(new ItemStack(Material.MELON_BLOCK, 1),
+                        ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.MELON_BLOCK, 1), "&a&lMelon Block"),
                                 Enchantment.DAMAGE_ALL, 3),
                         Enchantment.KNOCKBACK, 1);
 		return melon;
@@ -70,20 +74,21 @@ public class MelonClass extends BaseClass {
 
 	public ItemStack getSoup() {
         ItemStack soup = ItemHelper.setDetails(new ItemStack(Material.MUSHROOM_SOUP, 1),
-                instance.color("&rMelon Soup &7(Right Click)"),
+                "&c&lMelon Soup &7(Right Click)",
+                "&7Gain one of these effects:",
+                "&7▸ &e&oAbsorption &e1",
+                "&7▸ &d&oHealth Boost &e2",
+                "&7▸ &4&oStrength &e1",
+                "&7▸ &8&oResistance &e1",
+                "&7▸ &b&oSpeed &e3",
                 "",
-                instance.color("&7Right click to gain one of these effects:"),
-                instance.color("&7▸ &eAbsorption&r &a1"),
-                instance.color("&7▸ &d&oHealth Boost&r &a2"),
-                instance.color("&7▸ &c&oStrength&r &a1"),
-                instance.color("&7▸ &8&oResistance&r &a1"),
-                instance.color("&7▸ &b&oSpeed&r &a3"));
+                "&7The effect lasts until you die");
 		return soup;
 	}
 
 	public ItemStack getBeacon() {
         ItemStack beacon = ItemHelper.addEnchant(ItemHelper.addEnchant(
-                new ItemStack(Material.BEACON, 1),
+                ItemHelper.setDetails(new ItemStack(Material.BEACON, 1), "&e&lBeacon"),
                 Enchantment.DAMAGE_ALL, 3),
                 Enchantment.KNOCKBACK, 1);
 		return beacon;
@@ -91,23 +96,22 @@ public class MelonClass extends BaseClass {
 
 	public ItemStack getRegenerators() {
         ItemStack regenerators = ItemHelper.setDetails(new ItemStack(Material.INK_SACK, 1),
-                instance.color("&aRegenerators &7(Right Click)"),
-                "",
-                instance.color("&7Right click to gain:"),
-                instance.color("&c&lREGEN II &a- 5s"));
+                "&c&lRegenerators &7(Right Click)",
+                "&7Gain &d&o" + ItemHelper.getPotionEffectName(REGENERATION.getType()) + " &e"
+                        + (REGENERATION.getAmplifier() + 1) + " &7for &e" + REGENERATION.getDuration() / 20 + "s");
 		return regenerators;
 	}
 
 	public ItemStack getGlisteringMelon() {
         ItemStack specialMelon = ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.SPECKLED_MELON, 1),
-                instance.color("&aSpecial Melon")),
+                "&6&lSpecial Melon"),
                 Enchantment.DAMAGE_ALL, 4);
 		return specialMelon;
 	}
 
 	public ItemStack getGold() {
         ItemStack goldNugget = ItemHelper.addEnchant(
-                new ItemStack(Material.GOLD_NUGGET, 1),
+                ItemHelper.setDetails(new ItemStack(Material.GOLD_NUGGET, 1), "&6&lGold Nugget"),
                 Enchantment.KNOCKBACK, 3);
 		return goldNugget;
 	}
@@ -210,7 +214,7 @@ public class MelonClass extends BaseClass {
 		} else if (item != null && item.getType() == Material.INK_SACK
 				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
 			player.playSound(player.getLocation(), Sound.EAT, 1, 2);
-			player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 110, 1));
+			player.addPotionEffect(REGENERATION);
 			if (shurikenCooldown.useAndResetCooldown()) {
 				int amount = item.getAmount();
 				if (amount > 0) {
