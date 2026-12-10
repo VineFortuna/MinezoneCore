@@ -109,8 +109,8 @@ public class SteveClass extends BaseClass {
 		pickaxe = ItemHelper.setDetails(
 				new ItemStack(PICKAXE_MATERIALS[0]),
 				"&3&lI am Steve!",
-				"&7Hit enemies to mine &8&oCoal&7, &6&oGold&r &7and &b&oDiamonds&r&7",
-				"&7and use them to upgrade your pickaxe"
+				"&7Hit enemies to mine &8&oCoal&7, &6&oGold&7, &b&oDiamonds",
+				"&7and &a&oEmeralds&7, and use them to craft upgrades"
 		);
 		ItemHelper.setUnbreakable(pickaxe);
 		pickaxeLore = pickaxe.getItemMeta().getLore();
