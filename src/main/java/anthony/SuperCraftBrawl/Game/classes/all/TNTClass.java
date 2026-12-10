@@ -42,8 +42,6 @@ public class TNTClass extends BaseClass {
     private final Ability tntAbility = new Ability("&c&lTNT", TNT_COOLDOWN, player);
     private final ItemStack weapon;
     private final ItemStack tntItem;
-    /** The enemy the TNT will land on: the nearest one until the player switches with a left click. */
-    private Player target;
     /** What the action bar says about the target, kept between the few times a second it is looked for. */
     private String targetText;
 
@@ -61,13 +59,10 @@ public class TNTClass extends BaseClass {
 
         tntItem = ItemHelper.setDetails(
                 new ItemStack(Material.TNT),
-                tntAbility.getAbilityNameLeftRightClickMessage(),
-                "&7Left Click to switch your target between",
-                "&7the enemies around you",
-                "&7Right Click to spawn a TNT on your target",
-                "",
-                "&7Your target is the nearest enemy until",
-                "&7you switch it",
+                tntAbility.getAbilityNameRightClickMessage(),
+                "&7Spawn a TNT on the closest enemy,",
+                "&7applying &3&o" + ItemHelper.getPotionEffectName(TNT_SLOWNESS.getType()) + " &e"
+                        + (TNT_SLOWNESS.getAmplifier() + 1) + " &7for &e" + TNT_SLOWNESS.getDuration() / 20 + "s",
                 "",
                 "&7Range: &a" + ItemHelper.formatDouble(TNT_RANGE) + " &7blocks"
         );
@@ -111,14 +106,9 @@ public class TNTClass extends BaseClass {
         // The TNT is never placed as a block
         event.setCancelled(true);
 
-        // Left click: switch to the next enemy around
-        if (action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK) {
-            switchTarget();
-            return;
-        }
         if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
 
-        // Right click: the TNT, on the target
+        // Right click: the TNT, on the closest enemy
         if (!tntAbility.isReady()) {
             long seconds = tntAbility.getCooldownInstance().getRemainingCooldownSeconds() + 1;
             tntAbility.sendCustomMessage("&c&l(!) &rYour " + tntAbility.getAbilityName()
@@ -142,32 +132,10 @@ public class TNTClass extends BaseClass {
         tntAbility.use();
     }
 
-    /** The target: the one they switched to, as long as they are still around, otherwise the nearest enemy. */
+    /** The closest enemy in range, or null if there is none. */
     private Player currentTarget() {
         List<Player> enemies = enemiesInRange();
-        if (enemies.isEmpty()) {
-            target = null;
-        } else if (target == null || !enemies.contains(target)) {
-            target = enemies.get(0);
-        }
-        return target;
-    }
-
-    /** Left click: the next enemy around, nearest first, and back to the nearest after the last. */
-    private void switchTarget() {
-        List<Player> enemies = enemiesInRange();
-        if (enemies.isEmpty()) {
-            target = null;
-            tntAbility.sendCustomMessage("&c&l(!) &rNo nearby players have been found!");
-        } else if (enemies.size() == 1) {
-            target = enemies.get(0);
-            tntAbility.sendCustomMessage("&c&l(!) &rThere is no other player to target!");
-        } else {
-            int next = enemies.indexOf(target) + 1; // not in the list: the nearest
-            target = enemies.get(next % enemies.size());
-            player.playSound(player.getLocation(), Sound.CLICK, 1, 1.5f);
-        }
-        updateTargetText();
+        return enemies.isEmpty() ? null : enemies.get(0);
     }
 
     private void updateTargetText() {
