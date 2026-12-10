@@ -75,6 +75,9 @@ public class EndermanClass extends BaseClass {
 
     private ItemStack newItem = null;
     private boolean used = false;
+    /** When the block was grabbed, so the same held right click doesn't throw it straight away. */
+    private long grabTime = 0;
+    private static final long THROW_DELAY_MS = 250;
 
     public EndermanClass(GameInstance instance, Player player) {
         super(instance, player);
@@ -185,7 +188,11 @@ public class EndermanClass extends BaseClass {
         if (newItem != null && item.hasItemMeta() && item.isSimilar(newItem)) {
             event.setCancelled(true);
 
-            if (!action.name().contains("LEFT_CLICK")) {
+            if (!action.name().contains("RIGHT_CLICK")) {
+                return;
+            }
+
+            if (System.currentTimeMillis() - grabTime < THROW_DELAY_MS) {
                 return;
             }
 
@@ -232,7 +239,7 @@ public class EndermanClass extends BaseClass {
 
 
         ItemHelper.setDetails(newItem, instance.getGameManager().getMain().color("&e&lBlock"));
-        ItemHelper.setDetails(newItem, blockThrowAbility.getAbilityNameLeftClickMessage());
+        ItemHelper.setDetails(newItem, blockThrowAbility.getAbilityNameRightClickMessage());
 
         player.getInventory().setItem(BLOCK_SLOT, newItem);
         player.playSound(player.getLocation(), Sound.ITEM_PICKUP, 1, 1);
@@ -240,6 +247,7 @@ public class EndermanClass extends BaseClass {
 
         blockAbility.use();
         used = true;
+        grabTime = System.currentTimeMillis();
     }
 
     @SuppressWarnings("deprecation")
