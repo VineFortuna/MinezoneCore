@@ -3163,6 +3163,8 @@ public class GameManager implements Listener, PluginMessageListener {
 
 				// Playing Sound
 				SoundManager.playSoundToAll(player, loc, Sound.FUSE, 1, 1);
+				// ...and the user hears it too, even when the TNT is too far for that one to reach them
+				SoundManager.playSoundToPlayer(player, Sound.FUSE, 1, 1);
 			}
 		}
 	}
