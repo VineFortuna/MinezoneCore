@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -111,6 +112,7 @@ public class EndermiteClass extends BaseClass {
     @Override
     public void tick(int gameTicks) {
         if (!isPlayerAlive()) return;
+        if (instance.state == GameState.ENDED) return;
         phaseAbility.updateActionBar(player, this);
         if (!player.getInventory().contains(weapon) && !GrinchClass.isHoldingSwappedWeapon(player, this)) {
             player.getInventory().setItem(0, weapon);
