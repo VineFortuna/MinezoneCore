@@ -62,7 +62,7 @@ public class WizardClass extends BaseClass {
 
 	/** The spells the Spell Book picks from. Each one turns the wand into its own wand. */
 	private enum Spell {
-		TELEPORT(TELEPORT_NAME, 4, 1,
+		TELEPORT(TELEPORT_NAME, 3, 1,
 				"&6&lWizard> &rA rift opens before me... Teleport!",
 				"&7Right click to teleport forward",
 				"",
