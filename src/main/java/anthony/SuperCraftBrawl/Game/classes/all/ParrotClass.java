@@ -32,7 +32,7 @@ public class ParrotClass extends BaseClass {
     private final Ability flapAbility = new Ability("&a&lFlap", 5, player);
     private final Ability danceAbility = new Ability("&a&lDance", 25, player);
     private static final double DANCE_ABILITY_RADIUS = 8;
-    private static final double DANCE_ABILITY_DURATION = 10;
+    private static final double DANCE_ABILITY_DURATION = 8;
     private static final double HEAL_PER_SECOND = 1.0 ;
     private static final int JUMP_BOOST_AMP = 1;
     private static final double FLAP_UP_VELOCITY = 0.9;
