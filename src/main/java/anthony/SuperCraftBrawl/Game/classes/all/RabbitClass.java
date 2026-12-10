@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -118,7 +119,7 @@ public class RabbitClass extends BaseClass {
 				SoundManager.playNMSSoundToAll(player, "mob.rabbit.hurt", 1, 1);
 			}
 		} else {
-			damagedPlayer.addPotionEffect(slowness);
+			PotionHelper.give(damagedPlayer, slowness);
 			player.getInventory().setItem(0, weapon);
 			player.sendMessage(ChatColorHelper.color("&2&l(!) &rWeapon downgraded :("));
 		}

@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -106,7 +107,7 @@ public class TNTClass extends BaseClass {
                     }
 
                     if (nearest != null) {
-                        nearest.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 100, 1));
+                        PotionHelper.give(nearest, new PotionEffect(PotionEffectType.SLOW, 100, 1));
                         TNTPrimed tnt = nearest.getWorld().spawn(nearest.getLocation().add(0, 5, 0), TNTPrimed.class);
                         tnt.setFuseTicks(40);
                         player.sendMessage(instance.getGameManager().getMain()

@@ -27,6 +27,8 @@ public class GenericModeGUI implements InventoryProvider {
 	public Core main;
 	public SmartInventory inv;
 	public GameType gamemode;
+	/** The games on these maps are SCB OG (Minecade OG) games: a map's open game is its open SCB OG one. */
+	protected boolean minecadeOG = false;
 
 	private static final String RANDOM_TEXTURE = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZDM0ZTA2M2NhZmI0NjdhNWM4ZGU0M2VjNzg2MTkzOTlmMzY5ZjRhNTI0MzRkYTgwMTdhOTgzY2RkOTI1MTZhMCJ9fX0=";
 
@@ -110,7 +112,7 @@ public class GenericModeGUI implements InventoryProvider {
 		int i = 0;
 
 		for (Maps map : maps) {
-			GameInstance gameInstance = main.gameManager.getInstanceOfMap(map);
+			GameInstance gameInstance = main.gameManager.getInstanceOfMap(map, minecadeOG);
 			items[i] = ClickableItem.of(getMapItem(map, gameInstance), event -> handleMapClick(player, map, gameInstance));
 			i++;
 		}
@@ -405,7 +407,7 @@ public class GenericModeGUI implements InventoryProvider {
 				}
 			}
 
-			GameInstance game = main.getGameManager().getInstanceOfMap(randomMap);
+			GameInstance game = main.getGameManager().getInstanceOfMap(randomMap, minecadeOG);
 
 			handleMapClick(player, randomMap, game);
 		}
@@ -468,14 +470,14 @@ public class GenericModeGUI implements InventoryProvider {
 		if (state == GameState.STARTED) {
 			main.getGameManager().SpectatorJoinMap(player, map);
 		} else if (state != GameState.ENDED) {
-			main.getGameManager().JoinMap(player, map);
+			main.getGameManager().JoinMap(player, map, minecadeOG);
 		}
 	}
 
 	private void randomizeMap() {
 		List<Maps> availableMaps = maps.stream()
 				.filter(map -> {
-					GameInstance game = main.getGameManager().getInstanceOfMap(map);
+					GameInstance game = main.getGameManager().getInstanceOfMap(map, minecadeOG);
 					return !map.equals(previousRandomMap) && (onMapPicked != null || game == null
 							|| !(game.state.equals(GameState.STARTED) || game.state.equals(GameState.ENDED)));
 				})

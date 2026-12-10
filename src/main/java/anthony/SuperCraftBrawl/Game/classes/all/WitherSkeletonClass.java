@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
@@ -104,7 +105,7 @@ public class WitherSkeletonClass extends BaseClass {
 
                                         if (instance.duosMap != null) {
                                             if (!(instance.team.get(p).equals(instance.team.get(player)))) {
-                                                p.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 100, 1));
+                                                PotionHelper.give(p, new PotionEffect(PotionEffectType.WITHER, 100, 1));
                                                 @SuppressWarnings("deprecation")
                                                 EntityDamageEvent damageEvent = new EntityDamageEvent(p,
                                                         DamageCause.WITHER, 8.0);
@@ -113,7 +114,7 @@ public class WitherSkeletonClass extends BaseClass {
                                                 p.damage(8.0, player);
                                             }
                                         } else {
-                                            p.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 100, 1));
+                                            PotionHelper.give(p, new PotionEffect(PotionEffectType.WITHER, 100, 1));
                                             @SuppressWarnings("deprecation")
                                             EntityDamageEvent damageEvent = new EntityDamageEvent(p, DamageCause.WITHER,
                                                     8.0);
@@ -214,7 +215,7 @@ public class WitherSkeletonClass extends BaseClass {
                     EntityDamageEvent damageEvent = new EntityDamageEvent(p, DamageCause.WITHER, dmg);
                     instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
                     p.damage(dmg, player);
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 100, 1));
+                    PotionHelper.give(p, new PotionEffect(PotionEffectType.WITHER, 100, 1));
 
                     // Creeper-face firework — power 1 keeps the explosion low, roughly 4-5 blocks up
                     Firework fw = (Firework) p.getWorld().spawnEntity(p.getLocation(), EntityType.FIREWORK);

@@ -49,13 +49,18 @@ public class ChickenClass extends BaseClass {
         return eggs;
     }
 
+    /** The damage the eggs do around where they land, in health points. */
+    protected double getEggDamage() {
+        return 4.0;
+    }
+
     @Override
     public void setItems(Inventory playerInv) {
         playerInv.setItem(0, this.getAttackWeapon());
         playerInv.setItem(1, this.getEggs());
     }
 
-    private ItemStack getBarrier() {
+    protected ItemStack getBarrier() {
         ItemStack barrier = ItemHelper.setDetails(new ItemStack(Material.BARRIER),
                 instance.color("&c&lOut of Eggs!"),
                 "",
@@ -96,10 +101,10 @@ public class ChickenClass extends BaseClass {
 
                                 for (Player gamePlayer : this.getNearby(2.0)) {
                                     EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
-                                            DamageCause.PROJECTILE, 4.0);
+                                            DamageCause.PROJECTILE, getEggDamage());
                                     instance.getGameManager().getMain().getServer().getPluginManager()
                                             .callEvent(damageEvent);
-                                    gamePlayer.damage(4.0, player);
+                                    gamePlayer.damage(getEggDamage(), player);
 
                                     // Direct hit: launch straight up only — no X/Z drift
                                     if (gamePlayer == hit) {

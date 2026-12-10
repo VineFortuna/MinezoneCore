@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -109,8 +110,8 @@ public class FreddyClass extends BaseClass {
                             double dy = Math.abs(target.getLocation().getY() - cLoc.getY());
                             if (dy > 4.0) continue;
 
-                            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 20 * 5, 0, true, false));
-                            target.addPotionEffect(new PotionEffect(PotionEffectType.CONFUSION, 20 * 10, 2, true, false));
+                            PotionHelper.give(target, new PotionEffect(PotionEffectType.SLOW, 20 * 5, 0, true, false));
+                            PotionHelper.give(target, new PotionEffect(PotionEffectType.CONFUSION, 20 * 10, 2, true, false));
                             target.playSound(target.getLocation(), Sound.GHAST_SCREAM, 0.6f, 1.2f);
                         }
 					}

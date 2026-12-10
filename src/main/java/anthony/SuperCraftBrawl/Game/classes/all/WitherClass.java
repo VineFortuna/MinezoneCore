@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
@@ -113,7 +114,7 @@ public class WitherClass extends BaseClass {
 			if (event.getEntity() instanceof Player) {
 				Player damagedPlayer = (Player) event.getEntity();
 				if (damagedPlayer == player) return;
-				damagedPlayer.addPotionEffect(wither);
+				PotionHelper.give(damagedPlayer, wither);
 			}
 		}
 	}

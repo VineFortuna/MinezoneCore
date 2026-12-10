@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -128,7 +129,7 @@ public class OcelotClass extends BaseClass {
 	private void usePurrAbility(Player playerInRange) {
 		ocelot.restart();
 		playerInRange.playSound(playerInRange.getLocation(), Sound.CAT_MEOW, 1, 1);
-		playerInRange.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 110, 2));
+		PotionHelper.give(playerInRange, new PotionEffect(PotionEffectType.SLOW, 110, 2));
 		playerInRange.sendMessage(ChatColorHelper.color("&r&l(!) &rYou were attacked by &7&lPurr Attack"));
 	}
 

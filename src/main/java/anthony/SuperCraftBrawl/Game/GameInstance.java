@@ -309,6 +309,14 @@ public class GameInstance implements WinEffects.Host {
 
     /** Classes players can choose (or be randomly given) in this game. */
     public ClassType[] getSelectableClasses() {
+        if (minecadeOG) return anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses.getClasses();
+        if (isMinecadeOG()) { // a private game with the Minecade OG preset: its classes that the leader left enabled
+            List<ClassType> enabled = new ArrayList<>();
+            for (ClassType type : anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses.getClasses()) {
+                if (getGameSettings().enabledClasses.contains(type)) enabled.add(type);
+            }
+            return enabled.isEmpty() ? anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses.getClasses() : enabled.toArray(new ClassType[0]);
+        }
         if (isOGMap()) return OGMaps.getClasses();
         if (!customGame) return ClassType.getAvailableClasses();
 
@@ -333,8 +341,19 @@ public class GameInstance implements WinEffects.Host {
 
     /** Which OG mode this game is in, or null for a normal game. */
     public OGMode getOGMode() {
-        if (isSethBlingOG()) return OGMode.SETHBLING;
-        return minecadeOG ? OGMode.MINECADE : null;
+        if (isMinecadeOG()) return OGMode.MINECADE;
+        return isSethBlingOG() ? OGMode.SETHBLING : null;
+    }
+
+    /** The SCB OG game (Minecade OG): a public game from its tile, or a private game with the Minecade OG preset. */
+    public boolean isMinecadeOG() {
+        return minecadeOG || (customGame && getGameSettings().minecadeOG);
+    }
+
+    /** How this class is named in this game: SCB OG renames and recolors a few of them. */
+    public String classTag(ClassType type) {
+        String tag = isMinecadeOG() ? anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses.getTag(type) : null;
+        return tag != null ? tag : type.getTag();
     }
 
     /** Set for the SCB OG game: the classes and lightning drops play like they did on Minecade. */
@@ -347,12 +366,17 @@ public class GameInstance implements WinEffects.Host {
      * like SethBling's, with a plain scoreboard and no lightning drops.
      */
     public boolean isSethBlingOG() {
-        return isOGMap() || (customGame && getGameSettings().ogClasses);
+        return !isMinecadeOG() && (isOGMap() || (customGame && getGameSettings().ogClasses));
     }
 
     /** Whether some classes can't be picked here: a private game's Class List, or an OG map. */
     public boolean isClassListRestricted() {
-        return customGame || isOGMap();
+        return customGame || isOGMap() || isMinecadeOG();
+    }
+
+    /** A public game on an OG map, or an SCB OG game: only the OG classes can be played (isClassSelectable says which). */
+    public boolean isOGClassListGame() {
+        return isOGMap() || isMinecadeOG();
     }
 
     public boolean isClassSelectable(ClassType type) {
@@ -779,6 +803,12 @@ public class GameInstance implements WinEffects.Host {
      * (Class Switch with its interval, e.g. "Class Switch (15s)").
      */
     public String getModeName() {
+        String name = getClassicModeName();
+        if (!isMinecadeOG()) return name;
+        return name.equals("Classic") ? "OG" : "OG (" + name.replace(" (", " ").replace(")", "") + ")";
+    }
+
+    private String getClassicModeName() {
         if (gameType != GameType.CLASSIC && gameType != GameType.FRENZY) return gameType.getName();
 
         String name = getClassSelectionName();
@@ -789,11 +819,16 @@ public class GameInstance implements WinEffects.Host {
         return name;
     }
 
+    /** The scoreboard's Mode line, which is yellow instead of green in the SCB OG game. */
+    public String getModeLine() {
+        return color("&fMode: " + (isMinecadeOG() ? "&e" : "&a") + getModeName());
+    }
+
     /** Puts the current Mode on everyone's lobby scoreboard (after a class selection modifier changed). */
     public void updateModeLine() {
         for (Player player : players) {
             FastBoard board = boards.get(player.getUniqueId());
-            if (board != null) board.updateLine(1, color("&fMode: &a" + getModeName()));
+            if (board != null) board.updateLine(1, getModeLine());
         }
     }
 
@@ -1064,12 +1099,12 @@ public class GameInstance implements WinEffects.Host {
         classSelection.put(player, type);
         if (gameType != GameType.FRENZY && gameType != GameType.GUNGAME) {
             board = boards.get(player.getUniqueId());
-            if (board != null) board.updateLine(3, color("&fClass: &a" + type.toString()));
+            if (board != null) board.updateLine(3, color(isMinecadeOG() ? "&fClass: &e" + anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses.getCommandName(type) : "&fClass: &a" + type.toString()));
 
             if (player.hasPermission("scb.chat"))
-                player.setDisplayName("" + player.getName() + " " + type.getTag());
+                player.setDisplayName("" + player.getName() + " " + classTag(type));
             else
-                player.setDisplayName("" + player.getName() + " " + type.getTag() + ChatColor.GRAY);
+                player.setDisplayName("" + player.getName() + " " + classTag(type) + ChatColor.GRAY);
         }
     }
 
@@ -1103,14 +1138,14 @@ public class GameInstance implements WinEffects.Host {
                 classSelection.remove(player);
                 if (!randomClassPickers.remove(uuid)) {
                     showRandomClass(player);
-                    player.sendMessage(color("&c&l(!) &rThe " + picked.getTag() + " &rclass was disabled, so you are back on &aRandom&r."));
+                    player.sendMessage(color("&c&l(!) &rThe " + classTag(picked) + " &rclass was disabled, so you are back on &aRandom&r."));
                 }
             }
 
             ClassType second = secondClassSelection.get(uuid);
             if (second != null && !isClassSelectable(second)) {
                 secondClassSelection.remove(uuid);
-                player.sendMessage(color("&c&l(!) &rYour 2nd class " + second.getTag() + " &rwas disabled."));
+                player.sendMessage(color("&c&l(!) &rYour 2nd class " + classTag(second) + " &rwas disabled."));
             }
         }
     }
@@ -1379,7 +1414,7 @@ public class GameInstance implements WinEffects.Host {
         updateClassSelectionItems();
         for (Player player : players) updateOneForAllClassLine(player);
 
-        String winner = oneForAllClass == null ? ONE_FOR_ALL_RANDOM : oneForAllClass.getTag();
+        String winner = oneForAllClass == null ? ONE_FOR_ALL_RANDOM : classTag(oneForAllClass);
         if (noVotes) {
             TellAll(color("&2&l(!) &rOne For All voting has ended! Nobody voted, so it's " + winner + "&r!"));
         } else {
@@ -1438,7 +1473,7 @@ public class GameInstance implements WinEffects.Host {
             return;
         }
 
-        String name = type == null ? ONE_FOR_ALL_RANDOM : "a " + type.getTag() + " &rclass";
+        String name = type == null ? ONE_FOR_ALL_RANDOM : "a " + classTag(type) + " &rclass";
         if (getGameSettings().oneForAllMode == OneForAllMode.HOST) {
             if (!canEditCustomGame(player)) {
                 player.sendMessage(color("&c&l(!) &rOnly the host and co-host can choose the class."));
@@ -1478,7 +1513,7 @@ public class GameInstance implements WinEffects.Host {
 
         ClassType shown = getGameSettings().oneForAllMode == OneForAllMode.HOST || oneForAllVotingEnded
                 ? oneForAllClass : null;
-        board.updateLine(3, color(shown == null ? "&fClass: &cR&6a&en&ad&bo&3m" : "&fClass: &a" + shown.toString()));
+        board.updateLine(3, color(shown == null ? "&fClass: &cR&6a&en&ad&bo&3m" : isMinecadeOG() ? "&fClass: &e" + anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses.getCommandName(shown) : "&fClass: &a" + shown.toString()));
     }
 
     /** Clears the One For All pick and votes, and everyone's Class line goes back to Random. */
@@ -1641,7 +1676,7 @@ public class GameInstance implements WinEffects.Host {
 
         if (type == first) {
             if (previousSecond == null) {
-                player.sendMessage(color("&c&l(!) &r" + type.getTag() + " &ris already your 1st class"));
+                player.sendMessage(color("&c&l(!) &r" + classTag(type) + " &ris already your 1st class"));
                 return false;
             }
             setClass(player, previousSecond); // the 2nd becomes the 1st, and the 1st takes its place
@@ -1662,7 +1697,7 @@ public class GameInstance implements WinEffects.Host {
         tagTeamSwapReadyAt.remove(player.getUniqueId());
 
         if (second == first) return; // the only class there is: nothing to swap to
-        player.sendMessage(color("&2&l(!) &rTag Team classes: " + first.getTag() + "&r and " + second.getTag()));
+        player.sendMessage(color("&2&l(!) &rTag Team classes: " + classTag(first) + "&r and " + classTag(second)));
         player.sendMessage(color("&2&l(!) &rDrop any item to swap classes"));
     }
 
@@ -1744,7 +1779,7 @@ public class GameInstance implements WinEffects.Host {
         player.updateInventory();
 
         TitleUtil.sendTimes(player, 1, 30, 10);
-        TitleUtil.setSubtitle(player, "" + target.getTag());
+        TitleUtil.setSubtitle(player, "" + classTag(target));
         TitleUtil.setTitle(player, "");
         player.playSound(player.getLocation(), Sound.HORSE_ARMOR, 1.0F, 1.0F);
         player.playSound(player.getLocation(), Sound.LEVEL_UP, 1.0F, 1.2F);
@@ -2221,7 +2256,7 @@ public class GameInstance implements WinEffects.Host {
 
                             if (showClassLabel) {
                                 TitleUtil.sendTimes(player, 1, 30, 10);
-                                TitleUtil.setSubtitle(player, "" + newClass.getType().getTag());
+                                TitleUtil.setSubtitle(player, "" + classTag(newClass.getType()));
                                 TitleUtil.setTitle(player, "");
                             }
 
@@ -2313,6 +2348,11 @@ public class GameInstance implements WinEffects.Host {
 
             case Spider: // the OG Spider's permanent Speed III
                 return type == PotionEffectType.SPEED;
+
+            case Horse: // the SCB OG Horse's effect for the life
+                return type == PotionEffectType.SPEED
+                        || type == PotionEffectType.JUMP
+                        || type == PotionEffectType.DAMAGE_RESISTANCE;
 
             case Ice:
                 return type == PotionEffectType.WEAKNESS;
@@ -2494,7 +2534,7 @@ public class GameInstance implements WinEffects.Host {
         if (playerClass == null || playerClass.getType() == null || playerClass.getLives() <= 0) return "";
 
         ClassType classType = playerClass.getType();
-        String baseName = classType.getSecondTag() != null ? classType.getSecondTag() : classType.getTag();
+        String baseName = classType.getSecondTag() != null ? classType.getSecondTag() : classTag(classType);
         baseName += " ";
         if (baseName.length() > 12) baseName = baseName.substring(0, Math.min(baseName.length(), 10)).trim() + " " + ChatColor.RESET;
         return baseName;
@@ -2633,7 +2673,7 @@ public class GameInstance implements WinEffects.Host {
                 if (map != null) {
                     Score livesScore = o.getScore(truncateString(isSethBlingOG()
                             ? ChatColor.WHITE + player.getName()
-                            : playerClass.getType().getTag() + " " + ChatColor.RESET + player.getName(), 38));
+                            : classTag(playerClass.getType()) + " " + ChatColor.RESET + player.getName(), 38));
                     livesScore.setScore(playerClass.lives);
                     playerClass.score = livesScore;
                 } else {
@@ -2647,7 +2687,7 @@ public class GameInstance implements WinEffects.Host {
                 if (!isSethBlingOG()) {
                     Score line = o.getScore("" + ChatColor.DARK_GRAY + ChatColor.STRIKETHROUGH + "--------------------");
                     line.setScore(0);
-                    Score game = o.getScore(color("&fMode: &a" + getModeName()));
+                    Score game = o.getScore(getModeLine());
                     game.setScore(0);
                     time = o.getScore(color("&fTime: &a" + gameTime + "m"));
                     time.setScore(0);
@@ -2662,7 +2702,7 @@ public class GameInstance implements WinEffects.Host {
     private void boardColor(Objective o, Player player, ChatColor c) {
         BaseClass bc = classes.get(player);
         if (bc != null) {
-            Score livesScore = o.getScore(truncateString(bc.getType().getTag() + " " + c + player.getName() + "", 38));
+            Score livesScore = o.getScore(truncateString(classTag(bc.getType()) + " " + c + player.getName() + "", 38));
             livesScore.setScore(bc.lives);
             bc.score = livesScore;
         }
@@ -2793,13 +2833,13 @@ public class GameInstance implements WinEffects.Host {
                                         || GameInstance.this.gameType == GameType.GUNGAME) {
                                     TitleUtil.sendTimes(player, 1, 30, 10);
                                     TitleUtil.setSubtitle(player, getSelectableClasses().length > 1 || gameType == GameType.GUNGAME
-                                            ? "" + respawnClass.getType().getTag() : "");
+                                            ? "" + classTag(respawnClass.getType()) : "");
                                     TitleUtil.setTitle(player, "");
                                 } else {
                                     TitleUtil.sendTimes(player, 1, 30, 10);
                                     // Class Switch: tell them which class they respawned as (nothing to tell with a single class)
                                     TitleUtil.setSubtitle(player, getGameSettings().randomClasses && getSelectableClasses().length > 1
-                                            ? "" + respawnClass.getType().getTag() : "");
+                                            ? "" + classTag(respawnClass.getType()) : "");
                                     TitleUtil.setTitle(player, "&eRespawned");
                                 }
                                 respawnClass.isDead = false;
@@ -3465,7 +3505,7 @@ public class GameInstance implements WinEffects.Host {
             ClassType classType = pickUnplayedClass(player);
             switchClassTo(player, classType);
 
-            if (announce) player.sendMessage(color("&2&l(!) &rYour class was randomly selected as " + classType.getTag()));
+            if (announce) player.sendMessage(color("&2&l(!) &rYour class was randomly selected as " + classTag(classType)));
         }
     }
 
@@ -3501,15 +3541,15 @@ public class GameInstance implements WinEffects.Host {
         sendScoreboardUpdate(player);
 
         if (player.hasPermission("scb.chat"))
-            player.setDisplayName("" + player.getName() + " " + classType.getTag());
+            player.setDisplayName("" + player.getName() + " " + classTag(classType));
         else
-            player.setDisplayName("" + player.getName() + " " + classType.getTag() + ChatColor.GRAY);
+            player.setDisplayName("" + player.getName() + " " + classTag(classType) + ChatColor.GRAY);
     }
 
     /** A player's line on the game scoreboard after their class changed: the class and name, or only the name in OG mode. */
     private String classBoardEntry(ClassType classType, Player player) {
         return truncateString(isSethBlingOG() ? "" + ChatColor.WHITE + player.getName()
-                : classType.getTag() + " " + ChatColor.WHITE + player.getName(), 40);
+                : classTag(classType) + " " + ChatColor.WHITE + player.getName(), 40);
     }
 
     private void nextClass(Player player) {
@@ -3538,12 +3578,12 @@ public class GameInstance implements WinEffects.Host {
             sendScoreboardUpdate(player);
 
             player.sendMessage("" + ChatColor.RESET + ChatColor.DARK_GREEN + ChatColor.BOLD + "(!) " + ChatColor.RESET
-                    + "Your class has been set to " + classType.getTag());
+                    + "Your class has been set to " + classTag(classType));
 
             if (player.hasPermission("scb.chat"))
-                player.setDisplayName("" + player.getName() + " " + classType.getTag());
+                player.setDisplayName("" + player.getName() + " " + classTag(classType));
             else
-                player.setDisplayName("" + player.getName() + " " + classType.getTag() + ChatColor.GRAY);
+                player.setDisplayName("" + player.getName() + " " + classTag(classType) + ChatColor.GRAY);
         } else {
             player.sendMessage("game over");
         }
@@ -3562,7 +3602,7 @@ public class GameInstance implements WinEffects.Host {
             oneForAllVotes.clear();
             oneForAllVotingEnded = false;
             if (!announced)
-                TellAll(color("&2&l(!) &e&lOne For All&r: everyone is playing " + oneForAll.getTag() + "&r!"));
+                TellAll(color("&2&l(!) &e&lOne For All&r: everyone is playing " + classTag(oneForAll) + "&r!"));
         }
 
         for (Player player : players) {
@@ -3628,9 +3668,9 @@ public class GameInstance implements WinEffects.Host {
             if (isTagTeam() && oneForAll == null && gameType != GameType.GUNGAME) setUpTagTeam(player, playerData, selectedClass);
 
             if (player.hasPermission("scb.chat"))
-                player.setDisplayName("" + player.getName() + " " + selectedClass.getTag());
+                player.setDisplayName("" + player.getName() + " " + classTag(selectedClass));
             else
-                player.setDisplayName("" + player.getName() + " " + selectedClass.getTag() + ChatColor.GRAY);
+                player.setDisplayName("" + player.getName() + " " + classTag(selectedClass) + ChatColor.GRAY);
             classes.put(player, baseClass);
             allClasses.put(player, baseClass);
             player.setMaxHealth(getMaxHealthPoints());

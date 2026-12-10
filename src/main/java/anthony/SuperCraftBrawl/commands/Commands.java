@@ -838,11 +838,11 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return;
 		}
 
-		ClassType[] classes = ClassType.values();
-		ClassType selectedClass = Arrays.stream(classes)
-				.filter(clazz -> clazz.toString().equalsIgnoreCase(args[0]))
-				.findFirst()
-				.orElse(null);
+		ClassType selectedClass = game.isMinecadeOG() ? getClassType(game, args[0])
+				: Arrays.stream(ClassType.values())
+						.filter(clazz -> clazz.toString().equalsIgnoreCase(args[0]))
+						.findFirst()
+						.orElse(null);
 
 		if (selectedClass == null) {
 			player.sendMessage(main.color("&c&l(!) &rClass not found"));
@@ -887,7 +887,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 		newBaseClass.bountyTarget = oldBaseClass.bountyTarget;
 
 		// Create new scoreboard entry
-		String scoreEntry = game.truncateString("" + selectedClass.getTag() + " " + ChatColor.WHITE + targetPlayer.getName(), 40);
+		String scoreEntry = game.truncateString("" + game.classTag(selectedClass) + " " + ChatColor.WHITE + targetPlayer.getName(), 40);
 		Score newScore = game.livesObjective.getScore(scoreEntry);
 		newBaseClass.score = newScore;
 		newScore.setScore(newBaseClass.lives);
@@ -901,15 +901,15 @@ public class Commands implements CommandExecutor, TabCompleter {
 
 		// Update display name
 		if (targetPlayer.hasPermission("scb.chat"))
-			targetPlayer.setDisplayName("" + targetPlayer.getName() + " " + selectedClass.getTag());
-		else targetPlayer.setDisplayName("" + targetPlayer.getName() + " " + selectedClass.getTag() + ChatColor.GRAY);
+			targetPlayer.setDisplayName("" + targetPlayer.getName() + " " + game.classTag(selectedClass));
+		else targetPlayer.setDisplayName("" + targetPlayer.getName() + " " + game.classTag(selectedClass) + ChatColor.GRAY);
 
 		// Clear inventory and load new class
 		for (PotionEffect type : targetPlayer.getActivePotionEffects()) targetPlayer.removePotionEffect(type.getType());
 		targetPlayer.getInventory().clear();
 		newBaseClass.loadPlayer();
 
-		String message = "&a&l(!) &r&e" + targetPlayer.getName() + "&r's class was set to " + selectedClass.getTag();
+		String message = "&a&l(!) &r&e" + targetPlayer.getName() + "&r's class was set to " + game.classTag(selectedClass);
 		newBaseClass.tellAll(main.color(message));
 	}
 
@@ -1867,7 +1867,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 				game.chooseOneForAllClass(player, null, false);
 				return;
 			}
-			ClassType type = getClassType(className);
+			ClassType type = getClassType(game, className);
 			if (type == null || !type.isPlayable() || !game.isClassSelectable(type)) {
 				player.sendMessage(main.color("&c&l(!) &rThat class isn't enabled in this custom game"));
 				return;
@@ -1882,11 +1882,16 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return;
 		}
 
-		ClassType selectedClassType = getClassType(className);
+		ClassType selectedClassType = getClassType(game, className);
 		// Vaulted classes can only be picked in private games that enabled them
 		if (selectedClassType != null && selectedClassType.isVaulted()
 				&& (game == null || !game.isCustomGame() || !game.isClassSelectable(selectedClassType)))
 			selectedClassType = null;
+		if (selectedClassType == null && !(game != null && game.isMinecadeOG())
+				&& anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses.isOnlyNamedHere(className)) {
+			player.sendMessage(main.color("&c&l(!) &rThis class is only available to play in the mode &eMinecade OG"));
+			return;
+		}
 		if (selectedClassType == null) {
 			player.sendMessage(
 					main.color("&c&l(!) &rThis class does not exist! Use &e/classes &rfor a list of playable classes"));
@@ -1899,8 +1904,9 @@ public class Commands implements CommandExecutor, TabCompleter {
 	/** second: /class <name> 2 picks the 2nd class of a Tag Team game (the menus use right click for it). */
 	private void handleClassSelection(Player player, GameInstance game, PlayerData playerData, ClassType type,
 			boolean second) {
-		if (game != null && game.isOGMap() && !OGMaps.isOGClass(type)) {
-			player.sendMessage(main.color("&c&l(!) &rYou can only play OG characters on this map, look at your Classes item for details"));
+		if (game != null && game.isOGClassListGame() && !game.isClassSelectable(type)) {
+			player.sendMessage(main.color(game.isMinecadeOG() ? "&c&l(!) &rThat class isn't available in &eMinecade OG"
+					: "&c&l(!) &rYou can only play OG characters on this map, look at your Classes item for details"));
 			return;
 		}
 
@@ -1926,7 +1932,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 
 		if (second && game != null && game.isTagTeam()) {
 			if (game.setSecondClass(player, type)) {
-				player.sendMessage(main.color("&2&l(!) &rYou have selected the " + type.getTag() + "&f class as your 2nd class!"));
+				player.sendMessage(main.color("&2&l(!) &rYou have selected the " + (game != null ? game.classTag(type) : type.getTag()) + "&f class as your 2nd class!"));
 				player.playSound(player.getLocation(), Sound.SUCCESSFUL_HIT, 0.5f, 1);
 			}
 			return;
@@ -1941,12 +1947,15 @@ public class Commands implements CommandExecutor, TabCompleter {
 	}
 
 	private void displayClassSelectionMessage(Player player, ClassType type) {
-        player.sendMessage(main.color("&2&l(!) &rYou have selected the " + type.getTag() + "&f class!"));
+        GameInstance game = main.getGameManager().GetInstanceOfPlayer(player);
+        player.sendMessage(main.color("&2&l(!) &rYou have selected the " + (game != null ? game.classTag(type) : type.getTag()) + "&f class!"));
     }
 
 	private void selectRandomClass(Player player, PlayerData playerData) {
 		Random random = new Random();
-		ClassType classType = ClassType.getAvailableClasses()[random.nextInt(ClassType.getAvailableClasses().length)];
+		GameInstance current = main.getGameManager().GetInstanceOfPlayer(player);
+		ClassType[] pool = current != null && current.isMinecadeOG() ? current.getSelectableClasses() : ClassType.getAvailableClasses();
+		ClassType classType = pool[random.nextInt(pool.length)];
 
 		if (playerData.playerClasses.get(classType.getID()) != null
 				&& playerData.playerClasses.get(classType.getID()).purchased || classType.getTokenCost() == 0) {
@@ -2011,6 +2020,13 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return false;
 		}
 		return true;
+	}
+
+	/** The class this name means in this game: the SCB OG game goes by its own names and only has its own classes. */
+	private ClassType getClassType(GameInstance game, String className) {
+		if (game != null && game.isMinecadeOG())
+			return anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses.fromCommandName(className);
+		return getClassType(className);
 	}
 
 	private ClassType getClassType(String className) {
@@ -2192,9 +2208,15 @@ public class Commands implements CommandExecutor, TabCompleter {
         } else if (cmd.getName().equalsIgnoreCase("class")
                 || cmd.getName().equalsIgnoreCase("purchases")
                 || cmd.getName().equalsIgnoreCase("forceclass")) {
-            List<String> classNames = Arrays.stream(ClassType.getAvailableClasses())
-                    .map(Enum::name)
-                    .collect(Collectors.toList());
+            GameInstance senderGame = sender instanceof Player ? main.getGameManager().GetInstanceOfPlayer((Player) sender) : null;
+            boolean minecade = senderGame != null && senderGame.isMinecadeOG();
+            List<String> classNames = minecade
+                    ? Arrays.stream(senderGame.getSelectableClasses())
+                            .map(anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses::getCommandName)
+                            .collect(Collectors.toList())
+                    : Arrays.stream(ClassType.getAvailableClasses())
+                            .map(Enum::name)
+                            .collect(Collectors.toList());
 
             boolean isClassCmd = cmd.getName().equalsIgnoreCase("class") && args.length == 1;
             boolean isForceClassCmd = cmd.getName().equalsIgnoreCase("forceclass") && args.length == 1;

@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import anthony.SuperCraftBrawl.Core;
+import anthony.SuperCraftBrawl.Game.classes.og.gui.OGClassDisplay;
 import anthony.util.ItemHelper;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
@@ -57,14 +58,14 @@ public class FavoriteClassesGUI implements InventoryProvider {
 
 						contents.set(y, x,
 								ClickableItem.of(ItemHelper.setDetails(TagTeamClasses.glowIfPicked(main, player, type, ItemHelper.setHideFlags(type.getItem(), true)),
-												type.getTag(), lore),
+												OGClassDisplay.name(main, player, type), lore),
 										e -> {
 											if (e.isShiftClick()) {
 												for (int i = 0; i < data.customIntegers.size(); i++) {
 													if (data.customIntegers.get(i) == type.getID()) {
 														data.customIntegers.remove(i);
 														player.sendMessage(main
-																.color("&2&l(!) &rRemoved from favorite classes: " + type.getTag()));
+																.color("&2&l(!) &rRemoved from favorite classes: " + OGClassDisplay.name(main, player, type)));
 														main.getDataManager().saveData(data);
 														inv.open(player);
 													}
@@ -81,7 +82,7 @@ public class FavoriteClassesGUI implements InventoryProvider {
 												player.sendMessage("" + ChatColor.DARK_GREEN + ChatColor.BOLD + "|| ");
 												player.sendMessage("" + ChatColor.DARK_GREEN + ChatColor.BOLD + "|| "
 														+ ChatColor.RESET + ChatColor.YELLOW + ChatColor.BOLD
-														+ "Selected Class: " + type.getTag());
+														+ "Selected Class: " + OGClassDisplay.name(main, player, type));
 												player.sendMessage("" + ChatColor.DARK_GREEN + ChatColor.BOLD + "|| "
 														+ ChatColor.RESET + ChatColor.YELLOW + ChatColor.BOLD + "Class Desc: "
 														+ ChatColor.RESET + ChatColor.YELLOW + type.getClassDesc());

@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -160,7 +161,7 @@ public class IceClass extends BaseClass {
                     Location closest = player.getEyeLocation().add(dir.clone().multiply(dist));
 
                     if (closest.distanceSquared(p.getLocation().add(0, 1, 0)) <= 1.5 * 1.5) {
-                        p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 4 * 20, 1));
+                        PotionHelper.give(p, new PotionEffect(PotionEffectType.SLOW, 4 * 20, 1));
 
                         EntityDamageByEntityEvent damageEvent = new EntityDamageByEntityEvent(
                                 player,
@@ -209,7 +210,7 @@ public class IceClass extends BaseClass {
 
         for (Player p : nearby) {
             if (p.getGameMode() != GameMode.SPECTATOR) {
-                p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 100, 4));
+                PotionHelper.give(p, new PotionEffect(PotionEffectType.SLOW, 100, 4));
                 Firework firework = p.getWorld().spawn(p.getEyeLocation(), Firework.class);
                 FireworkEffect effect = FireworkEffect.builder().flicker(true)
                         .withColor(Color.WHITE)

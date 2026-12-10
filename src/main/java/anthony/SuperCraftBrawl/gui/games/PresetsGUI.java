@@ -268,6 +268,9 @@ public class PresetsGUI implements InventoryProvider {
         if (s.ogClasses != defaults.ogClasses) {
             lore.add("&fOG Class Abilities: " + (s.ogClasses ? "&aEnabled" : "&cDisabled"));
         }
+        if (s.minecadeOG != defaults.minecadeOG) {
+            lore.add("&fMinecade OG: " + (s.minecadeOG ? "&aEnabled" : "&cDisabled"));
+        }
         if (s.effectRouletteSeconds != defaults.effectRouletteSeconds) {
             lore.add("&fEffect Roulette: " + secondsOrDisabled(s.effectRouletteSeconds));
         }

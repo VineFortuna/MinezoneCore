@@ -25,10 +25,10 @@ import org.bukkit.scheduler.BukkitRunnable;
 
 public class PigClass extends BaseClass {
 
-	private ItemStack pork = ItemHelper.addEnchant(
+	protected ItemStack pork = ItemHelper.addEnchant(
 			ItemHelper.addEnchant(ItemHelper.setUnbreakable(new ItemStack(Material.PORK)), Enchantment.DAMAGE_ALL, 4),
 			Enchantment.KNOCKBACK, 1);
-	private ItemStack speedPork = ItemHelper.addEnchant(
+	protected ItemStack speedPork = ItemHelper.addEnchant(
 			ItemHelper.addEnchant(ItemHelper.setUnbreakable(new ItemStack(Material.PORK)), Enchantment.DAMAGE_ALL, 3),
 			Enchantment.KNOCKBACK, 1);
 	private ItemStack firePork = ItemHelper.addEnchant(ItemHelper.addEnchant(
@@ -53,6 +53,11 @@ public class PigClass extends BaseClass {
 		playerInv.setItem(0, this.getAttackWeapon());
 	}
 
+    /** The pork it should hold: grilled while it is on fire, then the quick one while it has speed, else the plain one. */
+    protected ItemStack getDesiredPork(boolean onFire, boolean hasSpeed) {
+        return onFire ? this.firePork : (hasSpeed ? this.speedPork : this.pork);
+    }
+
     @Override
     public void tick(int gameTicks) {
         // Stop Pig logic if game is not actively running
@@ -68,9 +73,7 @@ public class PigClass extends BaseClass {
         boolean onFire = player.getFireTicks() > 0;
         boolean hasSpeed = player.hasPotionEffect(PotionEffectType.SPEED);
 
-        ItemStack desired = onFire
-                ? this.firePork
-                : (hasSpeed ? this.speedPork : this.pork);
+        ItemStack desired = getDesiredPork(onFire, hasSpeed);
 
         if (desired == null) return;
 

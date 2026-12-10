@@ -4,6 +4,7 @@ import anthony.SuperCraftBrawl.Game.GameLootDrops;
 import anthony.SuperCraftBrawl.Game.GameLootDrops.Rarity;
 import anthony.SuperCraftBrawl.Game.GameSettings;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses;
 import anthony.SuperCraftBrawl.Game.map.OGMaps;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -42,7 +43,10 @@ public enum CuratedPreset {
             "&7Extra Lives, and some classes disabled"),
     SETHBLING_OG(ClassType.SethBling, "&c&lSethBling OG", // SethBling's head, the one his class shows
             "&7Only the OG classes can be played,",
-            "&7with their original abilities");
+            "&7with their original abilities"),
+    MINECADE_OG(Material.IRON_BLOCK, "&6&lMinecade OG",
+            "&7Only the SCB OG classes can be played,",
+            "&7as they were on Minecade");
 
     private final Material icon;
     private final ClassType iconClass; // the preset's icon is this class's item (a head), instead of the material
@@ -129,6 +133,10 @@ public enum CuratedPreset {
                 setClasses(s, OGMaps.getClasses());
                 s.ogClasses = true;
                 s.dropTimer = 0; // lightning drops disabled
+                break;
+            case MINECADE_OG:
+                setClasses(s, OGClasses.getClasses());
+                s.minecadeOG = true;
                 break;
             case PERMA_DEATH:
                 s.startingLives = 1;

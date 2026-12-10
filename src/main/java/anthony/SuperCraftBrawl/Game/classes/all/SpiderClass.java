@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.ActionBarManager;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
@@ -106,7 +107,7 @@ public class SpiderClass extends BaseClass {
 		if (!(damagedEntity instanceof Player)) return;
 
 		Player damagedPlayer = (Player) damagedEntity;
-		damagedPlayer.addPotionEffect(poison);
+		PotionHelper.give(damagedPlayer, poison);
 	}
 
 	@Override

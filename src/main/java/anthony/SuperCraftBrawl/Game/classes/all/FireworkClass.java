@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -143,7 +144,7 @@ public class FireworkClass extends BaseClass {
 				int chance = r.nextInt(4);
 
 				if (chance == 0) {
-					target.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 5 * 20, 1));
+					PotionHelper.give(target, new PotionEffect(PotionEffectType.POISON, 5 * 20, 1));
 					Firework fw = (Firework) target.getLocation().getWorld().spawnEntity(target.getLocation(),
 							EntityType.FIREWORK);
 					FireworkMeta fwm = fw.getFireworkMeta();
@@ -152,7 +153,7 @@ public class FireworkClass extends BaseClass {
 					fwm.addEffect(FireworkEffect.builder().withColor(Color.GREEN).flicker(true).build());
 					fw.setFireworkMeta(fwm);
 				} else if (chance == 1) {
-					target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 3 * 20, 0));
+					PotionHelper.give(target, new PotionEffect(PotionEffectType.BLINDNESS, 3 * 20, 0));
 					Firework fw = (Firework) target.getLocation().getWorld().spawnEntity(target.getLocation(),
 							EntityType.FIREWORK);
 					FireworkMeta fwm = fw.getFireworkMeta();
@@ -161,7 +162,7 @@ public class FireworkClass extends BaseClass {
 					fwm.addEffect(FireworkEffect.builder().withColor(Color.BLACK).flicker(true).build());
 					fw.setFireworkMeta(fwm);
 				} else if (chance == 2) {
-					target.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 5 * 20, 2));
+					PotionHelper.give(target, new PotionEffect(PotionEffectType.SLOW, 5 * 20, 2));
 					Firework fw = (Firework) target.getLocation().getWorld().spawnEntity(target.getLocation(),
 							EntityType.FIREWORK);
 					FireworkMeta fwm = fw.getFireworkMeta();
@@ -170,7 +171,7 @@ public class FireworkClass extends BaseClass {
 					fwm.addEffect(FireworkEffect.builder().withColor(Color.SILVER).flicker(true).build());
 					fw.setFireworkMeta(fwm);
 				} else if (chance == 3) {
-					target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 5 * 20, 3));
+					PotionHelper.give(target, new PotionEffect(PotionEffectType.WEAKNESS, 5 * 20, 3));
 					Firework fw = (Firework) target.getLocation().getWorld().spawnEntity(target.getLocation(),
 							EntityType.FIREWORK);
 					FireworkMeta fwm = fw.getFireworkMeta();

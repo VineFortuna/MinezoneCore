@@ -16,6 +16,7 @@ import anthony.SuperCraftBrawl.mastery.MasteryHeads;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.util.ItemHelper;
+import anthony.util.PotionHelper;
 import net.md_5.bungee.api.ChatColor;
 import net.minecraft.server.v1_8_R3.IChatBaseComponent.ChatSerializer;
 import net.minecraft.server.v1_8_R3.PacketPlayOutChat;
@@ -156,6 +157,9 @@ public abstract class BaseClass {
 
 	public void doDamage2(EntityDamageByEntityEvent event) {}
 
+	/** This player hit a mob (the summons of anyone, theirs included). */
+	public void doDamageToMob(EntityDamageByEntityEvent event) {}
+
 	public void onEntityTarget(EntityTargetLivingEntityEvent event) {}
 
 	public void onPlayerMove(PlayerMoveEvent event) {}
@@ -204,6 +208,7 @@ public abstract class BaseClass {
 	}
 
 	public void loadPlayer() {
+		PotionHelper.repairEffects(player); // see there: a death by Wither or Poison used to break their effects for good
 		player.setMaxHealth(instance.getMaxHealthPoints()); // Max Health modifier
 		Inventory inv = player.getInventory();
 		setArmor(player.getEquipment());

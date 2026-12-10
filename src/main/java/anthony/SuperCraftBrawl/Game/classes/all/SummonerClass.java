@@ -41,6 +41,108 @@ public class SummonerClass extends BaseClass {
 		);
 	}
 	
+	/** Whether the Zombies get Speed II. */
+	protected boolean zombiesAreFast() {
+		return true;
+	}
+
+	/** Spawns one of the Summoner's Zombies where the egg landed. */
+	protected void spawnZombie(Location hitLoc) {
+		// Spawning Zombie
+		Zombie en = (Zombie) player.getWorld().spawnCreature(hitLoc, EntityType.ZOMBIE);
+		// Customizing Zombie
+		// Setting Zombie to not de-spawn when far away
+		en.setRemoveWhenFarAway(false);
+		// Setting Zombie name to owner's
+		en.setCustomName(ChatColorHelper.color("&c" + player.getName() + "'s &eZombie"));
+		// Setting Custom name visible
+		en.setCustomNameVisible(true);
+		// Setting Zombie higher speed
+		if (zombiesAreFast()) en.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999, 1, false, false));
+		// Setting full unbreakable leather armor
+		EntityEquipment equipment = en.getEquipment();
+		
+		// Helmet
+		ItemStack helmet = ItemHelper.create(Material.LEATHER_HELMET);
+		ItemHelper.setUnbreakable(helmet);
+		// Chestplate
+		ItemStack chestplate = ItemHelper.create(Material.LEATHER_CHESTPLATE);
+		ItemHelper.setUnbreakable(chestplate);
+		// Leggings
+		ItemStack leggings = ItemHelper.create(Material.LEATHER_LEGGINGS);
+		ItemHelper.setUnbreakable(leggings);
+		// Boots
+		ItemStack boots = ItemHelper.create(Material.LEATHER_BOOTS);
+		ItemHelper.setUnbreakable(boots);
+		
+		equipment.setHelmet(helmet);
+		equipment.setChestplate(chestplate);
+		equipment.setLeggings(leggings);
+		equipment.setBoots(boots);
+		
+		// Setting unbreakable diamond sword
+		ItemStack sword = ItemHelper.create(Material.DIAMOND_SWORD);
+		ItemHelper.setUnbreakable(sword);
+		
+		equipment.setItemInHand(sword);
+		
+		// Damage Summoner when spawns mob
+//							EntityDamageEvent damageEvent = new EntityDamageEvent(player, DamageCause.PROJECTILE, 2.0);
+//							instance.getManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
+//							player.damage(2.0);
+		en.setTarget(instance.getNearestPlayer(player, en, 150));
+	}
+
+	/** Spawns one of the Summoner's Creepers where the egg landed. */
+	protected Creeper spawnCreeper(Location hitLoc) {
+		// Spawning Creeper
+		Creeper en = (Creeper) player.getWorld().spawnCreature(hitLoc, EntityType.CREEPER);
+		// Customizing Creeper
+		// Setting Creeper to not de-spawn when far away
+		en.setRemoveWhenFarAway(false);
+		// Setting Creeper Name to owner's
+		en.setCustomName(ChatColorHelper.color("&c" + player.getName() + "'s &eCreeper"));
+		// Setting Custom name visible
+		en.setCustomNameVisible(true);
+		// Setting to Charged Creeper
+		en.setPowered(true);
+		en.setTarget(instance.getNearestPlayer(player, en, 150));
+		return en;
+	}
+
+	/** Spawns one of the Summoner's Skeletons where the egg landed. */
+	protected void spawnSkeleton(Location hitLoc) {
+		// Spawning Skeleton
+		Skeleton en = (Skeleton) player.getWorld().spawnCreature(hitLoc, EntityType.SKELETON);
+		// Customizing Skeleton
+		// Setting Skeleton to not de-spawn when far away
+		en.setRemoveWhenFarAway(false);
+		// Setting Skeleton Name to owner's
+		en.setCustomName(ChatColorHelper.color("&c" + player.getName() + "'s &eSkeleton"));
+		// Setting Custom name visible
+		en.setCustomNameVisible(true);
+		// Setting Bow
+		EntityEquipment equipment = en.getEquipment();
+		// Setting Flame
+		ItemStack flameBow = ItemHelper.create(Material.BOW);
+		flameBow.addEnchantment(Enchantment.ARROW_FIRE, 1);
+		// Setting Unbreakable
+		ItemHelper.setUnbreakable(flameBow);
+		equipment.setItemInHand(flameBow);
+		
+		// Setting unbreakable gold armor
+		// Helmet
+		ItemStack helmet = ItemHelper.create(Material.GOLD_HELMET);
+		ItemHelper.setUnbreakable(helmet);
+		// Chestplate
+		ItemStack chestplate = ItemHelper.create(Material.GOLD_CHESTPLATE);
+		ItemHelper.setUnbreakable(chestplate);
+		
+		equipment.setHelmet(helmet);
+		equipment.setChestplate(chestplate);
+		en.setTarget(instance.getNearestPlayer(player, en, 150));
+	}
+
 	@Override
 	public ClassType getType() {
 		return ClassType.Summoner;
@@ -142,49 +244,7 @@ public class SummonerClass extends BaseClass {
 							// Playing Sound
 							player.playSound(hitLoc, Sound.SUCCESSFUL_HIT, 1, 1);
 							
-							// Spawning Zombie
-							Zombie en = (Zombie) player.getWorld().spawnCreature(hitLoc, EntityType.ZOMBIE);
-							// Customizing Zombie
-							// Setting Zombie to not de-spawn when far away
-							en.setRemoveWhenFarAway(false);
-							// Setting Zombie name to owner's
-							en.setCustomName(ChatColorHelper.color("&c" + player.getName() + "'s &eZombie"));
-							// Setting Custom name visible
-							en.setCustomNameVisible(true);
-							// Setting Zombie higher speed
-							en.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999, 1, false, false));
-							// Setting full unbreakable leather armor
-							EntityEquipment equipment = en.getEquipment();
-							
-							// Helmet
-							ItemStack helmet = ItemHelper.create(Material.LEATHER_HELMET);
-							ItemHelper.setUnbreakable(helmet);
-							// Chestplate
-							ItemStack chestplate = ItemHelper.create(Material.LEATHER_CHESTPLATE);
-							ItemHelper.setUnbreakable(chestplate);
-							// Leggings
-							ItemStack leggings = ItemHelper.create(Material.LEATHER_LEGGINGS);
-							ItemHelper.setUnbreakable(leggings);
-							// Boots
-							ItemStack boots = ItemHelper.create(Material.LEATHER_BOOTS);
-							ItemHelper.setUnbreakable(boots);
-							
-							equipment.setHelmet(helmet);
-							equipment.setChestplate(chestplate);
-							equipment.setLeggings(leggings);
-							equipment.setBoots(boots);
-							
-							// Setting unbreakable diamond sword
-							ItemStack sword = ItemHelper.create(Material.DIAMOND_SWORD);
-							ItemHelper.setUnbreakable(sword);
-							
-							equipment.setItemInHand(sword);
-							
-							// Damage Summoner when spawns mob
-//							EntityDamageEvent damageEvent = new EntityDamageEvent(player, DamageCause.PROJECTILE, 2.0);
-//							instance.getManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
-//							player.damage(2.0);
-							en.setTarget(instance.getNearestPlayer(player, en, 150));
+							spawnZombie(hitLoc);
 						}
 						
 					}, new ItemStack(Material.MONSTER_EGG));
@@ -199,18 +259,7 @@ public class SummonerClass extends BaseClass {
 							// Playing Sound
 							player.playSound(hitLoc, Sound.SUCCESSFUL_HIT, 1, 1);
 							
-							// Spawning Creeper
-							Creeper en = (Creeper) player.getWorld().spawnCreature(hitLoc, EntityType.CREEPER);
-							// Customizing Creeper
-							// Setting Creeper to not de-spawn when far away
-							en.setRemoveWhenFarAway(false);
-							// Setting Creeper Name to owner's
-							en.setCustomName(ChatColorHelper.color("&c" + player.getName() + "'s &eCreeper"));
-							// Setting Custom name visible
-							en.setCustomNameVisible(true);
-							// Setting to Charged Creeper
-							en.setPowered(true);
-							en.setTarget(instance.getNearestPlayer(player, en, 150));
+							spawnCreeper(hitLoc);
 						}
 						
 					}, new ItemStack(Material.MONSTER_EGG));
@@ -225,35 +274,7 @@ public class SummonerClass extends BaseClass {
 							// Playing Sound
 							player.playSound(hitLoc, Sound.SUCCESSFUL_HIT, 1, 1);
 							
-							// Spawning Skeleton
-							Skeleton en = (Skeleton) player.getWorld().spawnCreature(hitLoc, EntityType.SKELETON);
-							// Customizing Skeleton
-							// Setting Skeleton to not de-spawn when far away
-							en.setRemoveWhenFarAway(false);
-							// Setting Skeleton Name to owner's
-							en.setCustomName(ChatColorHelper.color("&c" + player.getName() + "'s &eSkeleton"));
-							// Setting Custom name visible
-							en.setCustomNameVisible(true);
-							// Setting Bow
-							EntityEquipment equipment = en.getEquipment();
-							// Setting Flame
-							ItemStack flameBow = ItemHelper.create(Material.BOW);
-							flameBow.addEnchantment(Enchantment.ARROW_FIRE, 1);
-							// Setting Unbreakable
-							ItemHelper.setUnbreakable(flameBow);
-							equipment.setItemInHand(flameBow);
-							
-							// Setting unbreakable gold armor
-							// Helmet
-							ItemStack helmet = ItemHelper.create(Material.GOLD_HELMET);
-							ItemHelper.setUnbreakable(helmet);
-							// Chestplate
-							ItemStack chestplate = ItemHelper.create(Material.GOLD_CHESTPLATE);
-							ItemHelper.setUnbreakable(chestplate);
-							
-							equipment.setHelmet(helmet);
-							equipment.setChestplate(chestplate);
-							en.setTarget(instance.getNearestPlayer(player, en, 150));
+							spawnSkeleton(hitLoc);
 						}
 						
 					}, new ItemStack(Material.MONSTER_EGG));

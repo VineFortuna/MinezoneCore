@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.gui;
 
 import anthony.SuperCraftBrawl.Core;
+import anthony.SuperCraftBrawl.Game.classes.og.gui.OGClassDisplay;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.mastery.MasteryTier;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
@@ -51,7 +52,7 @@ public class TokenClassesGUI implements InventoryProvider {
 
 			contents.set(a, b,
 					ClickableItem.of(ItemHelper.setDetails(TagTeamClasses.glowIfPicked(main, player, type, ItemHelper.setHideFlags(type.getItem(), true)),
-									type.getTag(), lore),
+									OGClassDisplay.name(main, player, type), lore),
 							e -> {
 
 								if (data.playerClasses.get(type.getID()) != null
@@ -63,11 +64,11 @@ public class TokenClassesGUI implements InventoryProvider {
 											if (!data.customIntegers.contains(type.getID())) {
 												data.customIntegers.add(type.getID());
 												player.sendMessage(
-														main.color("&2&l(!) &rAdded new favorite class: " + type.getTag()));
+														main.color("&2&l(!) &rAdded new favorite class: " + OGClassDisplay.name(main, player, type)));
 												main.getDataManager().saveData(data);
 											} else {
 												player.sendMessage(
-														main.color("&c&l(!) &r" + type.getTag() + " &ris already one of your favorites!"));
+														main.color("&c&l(!) &r" + OGClassDisplay.name(main, player, type) + " &ris already one of your favorites!"));
 											}
 										}
 									} else if (e.isLeftClick() && TagTeamClasses.pick(main, player, type, 1)) {
@@ -79,7 +80,7 @@ public class TokenClassesGUI implements InventoryProvider {
 										player.sendMessage(main.color("&2&l============================================="));
 										player.sendMessage(main.color("&2&l|| "));
 										player.sendMessage(main.color("&2&l|| "));
-										player.sendMessage(main.color("&2&l|| " + "&e&lSelected Class: " + type.getTag()));
+										player.sendMessage(main.color("&2&l|| " + "&e&lSelected Class: " + OGClassDisplay.name(main, player, type)));
 										player.sendMessage(main.color("&2&l|| " + "&e&lClass Desc: &e" + type.getClassDesc()));
 										player.sendMessage(main.color("&2&l|| "));
 										player.sendMessage(main.color("&2&l|| "));

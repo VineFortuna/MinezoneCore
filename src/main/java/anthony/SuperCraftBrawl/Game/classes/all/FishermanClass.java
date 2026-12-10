@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
@@ -162,7 +163,7 @@ public class FishermanClass extends BaseClass {
                     instance.getGameManager().getMain().getServer().getPluginManager()
                             .callEvent(damageEvent);
                     p.damage(5, player);
-                    p.addPotionEffect(poison);
+                    PotionHelper.give(p, poison);
                 }
             }
             if (nearby) {

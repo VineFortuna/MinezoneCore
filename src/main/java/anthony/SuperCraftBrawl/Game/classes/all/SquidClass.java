@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
@@ -109,7 +110,7 @@ public class SquidClass extends BaseClass {
 
 	private void useInkAbility(Player playerInRange) {
 		inkAbility.use();
-		playerInRange.addPotionEffect(blindness);
+		PotionHelper.give(playerInRange, blindness);
 		spawnInkParticles(playerInRange);
 	}
 

@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -140,6 +141,10 @@ public class HerobrineClass extends BaseClass {
         }
     }
 
+    /** The Diamond of Despair just did something to someone. */
+    protected void onDespairCast() {
+    }
+
     private void searchForPlayers() {
         ArrayList<Player> playersInRange = new ArrayList<>();
 
@@ -155,12 +160,13 @@ public class HerobrineClass extends BaseClass {
 
         if (!playersInRange.isEmpty()) {
             herobrine.restart();
+            onDespairCast();
 
             switch (new Random().nextInt(4)) {
                 case 0:
                     player.sendMessage(ChatColorHelper.color("&2&l(!) &rYou poisoned your enemies!"));
                     for (Player target : playersInRange) {
-                        target.addPotionEffect(poison);
+                        PotionHelper.give(target, poison);
                         target.sendMessage(ChatColorHelper.color("&2&l(!) &e" + player.getName() + " &rpoisoned you!"));
                     }
                     break;

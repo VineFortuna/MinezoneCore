@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
@@ -103,11 +104,11 @@ public class ZombieClass extends BaseClass {
 		int chance = rand.nextInt(3);
 
 		if (chance == 0) {
-			p.addPotionEffect(slowness);
+			PotionHelper.give(p, slowness);
 		} else if (chance == 1) {
-			p.addPotionEffect(poison);
+			PotionHelper.give(p, poison);
 		} else if (chance == 2) {
-			p.addPotionEffect(weakness);
+			PotionHelper.give(p, weakness);
 		}
 	}
 

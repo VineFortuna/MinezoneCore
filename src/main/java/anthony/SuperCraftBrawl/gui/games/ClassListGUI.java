@@ -4,6 +4,7 @@ import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.classes.og.minecade.OGClasses;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.util.ItemHelper;
@@ -171,7 +172,17 @@ public class ClassListGUI implements InventoryProvider {
         lore.add("&e&nLeft Click&r &eto enable");
         lore.add("&e&nRight Click&r &eto disable");
 
-        return ItemHelper.setDetails(item, type.getTag(), lore.toArray(new String[0]));
+        return ItemHelper.setDetails(item, game.classTag(type), lore.toArray(new String[0]));
+    }
+
+    /** The classes this game can have in its list: the Minecade OG ones in a game with the Minecade OG preset. */
+    private ClassType[] getListedClasses() {
+        return game.isMinecadeOG() ? OGClasses.getClasses() : ClassType.getPlayableClasses();
+    }
+
+    /** The class list a reset goes back to. */
+    private ClassType[] getDefaultClasses() {
+        return game.isMinecadeOG() ? OGClasses.getClasses() : ClassType.getAvailableClasses();
     }
 
     private ItemStack getRandomizerItem(int shownCount) {
@@ -188,12 +199,12 @@ public class ClassListGUI implements InventoryProvider {
     private ItemStack getPresetsItem(int enabledCount) {
         return ItemHelper.setDetails(new ItemStack(Material.BOOKSHELF),
                 "&6Class Presets",
-                "&fEnabled: &a" + enabledCount + "&7/&a" + ClassType.getPlayableClasses().length,
+                "&fEnabled: &a" + enabledCount + "&7/&a" + getListedClasses().length,
                 "",
                 "&eLeft Click to enable all",
                 "&eRight Click to disable all",
                 "&eShift Click to reset to default",
-                "&7(all non vaulted classes)");
+                game.isMinecadeOG() ? "&7(all Minecade OG classes)" : "&7(all non vaulted classes)");
     }
 
     private ItemStack getFilterItem() {
@@ -228,10 +239,10 @@ public class ClassListGUI implements InventoryProvider {
 
         if (e.isLeftClick()) {
             if (!enabled.add(type)) return;
-            game.TellAll(main.color("&2&l(!) &r" + type.getTag() + " &rhas been &aenabled"));
+            game.TellAll(main.color("&2&l(!) &r" + game.classTag(type) + " &rhas been &aenabled"));
         } else {
             if (!enabled.remove(type)) return;
-            game.TellAll(main.color("&2&l(!) &r" + type.getTag() + " &rhas been &cdisabled"));
+            game.TellAll(main.color("&2&l(!) &r" + game.classTag(type) + " &rhas been &cdisabled"));
             warnIfNoneEnabled(player);
         }
 
@@ -269,10 +280,10 @@ public class ClassListGUI implements InventoryProvider {
         Set<ClassType> enabled = game.getGameSettings().enabledClasses;
         if (e.isShiftClick()) {
             enabled.clear();
-            enabled.addAll(Arrays.asList(ClassType.getAvailableClasses()));
+            enabled.addAll(Arrays.asList(getDefaultClasses()));
             game.TellAll(main.color("&2&l(!) &rClass list &ereset &rto default."));
         } else if (e.isLeftClick()) {
-            enabled.addAll(Arrays.asList(ClassType.getPlayableClasses()));
+            enabled.addAll(Arrays.asList(getListedClasses()));
             status = Status.ENABLED;
             game.TellAll(main.color("&2&l(!) &rAll classes &aenabled&r, including vaulted."));
         } else if (e.isRightClick()) {
@@ -333,7 +344,7 @@ public class ClassListGUI implements InventoryProvider {
         Set<ClassType> enabled = game.getGameSettings().enabledClasses;
         List<ClassType> shown = new ArrayList<>();
 
-        for (ClassType type : ClassType.getPlayableClasses()) { // inactive holiday classes aren't listed
+        for (ClassType type : getListedClasses()) { // inactive holiday classes aren't listed
             if (category != Category.ALL && getCategory(type) != category) continue;
             if (status == Status.ENABLED && !enabled.contains(type)) continue;
             if (status == Status.DISABLED && enabled.contains(type)) continue;

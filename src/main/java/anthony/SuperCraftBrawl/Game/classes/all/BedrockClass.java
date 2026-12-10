@@ -31,11 +31,31 @@ public class BedrockClass extends BaseClass {
 
 	private ItemStack weapon;
 	private ItemStack lavaItem;
-	private Ability invincibilityAbility = new Ability("&8&lInvincibility", INVINCIBILITY_COOLDOWN, player);
+	private Ability invincibilityAbility = new Ability("&8&lInvincibility", getInvincibilityCooldown(), player);
 	private Ability lavaAbility = new Ability("&6&lLava", player);
 	private static final double INVINCIBILITY_DURATION = 3;
 	private static final double INVINCIBILITY_COOLDOWN = 10;
 	private static final double LAVA_ABILITY_RANGE = 10;
+
+	/** How long Invincibility lasts, in seconds. */
+	protected double getInvincibilityDuration() {
+		return INVINCIBILITY_DURATION;
+	}
+
+	/** How long after using Invincibility it can be used again, in seconds. */
+	protected double getInvincibilityCooldown() {
+		return INVINCIBILITY_COOLDOWN;
+	}
+
+	/** The players the lava falls on: the ones near the Bedrock player. */
+	protected List<Player> getLavaTargets() {
+		List<Player> targets = new ArrayList<>();
+		for (Entity entity : player.getWorld().getNearbyEntities(player.getLocation(), LAVA_ABILITY_RANGE,
+				LAVA_ABILITY_RANGE, LAVA_ABILITY_RANGE)) {
+			if (entity instanceof Player && !entity.equals(player)) targets.add((Player) entity);
+		}
+		return targets;
+	}
 
 	private ItemStack[] originalArmor;
 
@@ -65,7 +85,7 @@ public class BedrockClass extends BaseClass {
 	 */
 	private void createItems() {
 		// Weapon
-		String durationDisplay = ItemHelper.formatDouble(INVINCIBILITY_DURATION);
+		String durationDisplay = ItemHelper.formatDouble(getInvincibilityDuration());
 
 		weapon = ItemHelper.setDetails(
 				new ItemStack(Material.BEDROCK),
@@ -145,7 +165,7 @@ public class BedrockClass extends BaseClass {
 							// Setting cooldown
 							invincibilityAbility.use();
 							// Sending return message
-							String durationDisplay = ItemHelper.formatDouble(INVINCIBILITY_DURATION);
+							String durationDisplay = ItemHelper.formatDouble(getInvincibilityDuration());
 							invincibilityAbility.sendCustomMessage("&d&l(!) &rYou are now invincible for &e" + durationDisplay + " &rseconds");
 							invincibilityAbility.sendCustomMessage("&d&l(!) &rYou are also unable to hit other players");
 							// Setting invincibility
@@ -159,7 +179,7 @@ public class BedrockClass extends BaseClass {
 							if (bedrock == null) {
 								bedrock = new BukkitRunnable() {
 									// Setting invincibility/runnable duration
-									int duration = (int) INVINCIBILITY_DURATION;
+									int duration = (int) getInvincibilityDuration();
 									boolean armorModified = false; // Flag: armor is modified
 
 									@Override
@@ -200,15 +220,7 @@ public class BedrockClass extends BaseClass {
 
 						boolean foundPlayers = false;
 
-						for (Entity entity : player.getWorld().getNearbyEntities(
-								player.getLocation(),
-								LAVA_ABILITY_RANGE,
-								LAVA_ABILITY_RANGE,
-								LAVA_ABILITY_RANGE
-						)) {
-							if (!(entity instanceof Player)) continue;
-							if (entity.equals(player)) continue;
-							Player playerInRange = (Player) entity;
+						for (Player playerInRange : getLavaTargets()) {
 							if (checkIfDead(playerInRange, instance)) continue;
 							if  (instance.HasSpectator(playerInRange)) continue;
 							if (instance.getGameManager().spawnProt.containsKey(playerInRange)) continue;

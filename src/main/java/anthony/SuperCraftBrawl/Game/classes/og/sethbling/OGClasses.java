@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.og.sethbling;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -144,10 +145,10 @@ public final class OGClasses {
 	}
 
 	/** The Diamond of Despair as it is, and 2 Potions of Invisibility to drink in the 3rd slot. */
-	private static class OGHerobrine extends HerobrineClass {
+	public static class OGHerobrine extends HerobrineClass {
 		private static final int INVISIBILITY_TICKS = 3 * 60 * 20;
 
-		OGHerobrine(GameInstance instance, Player player) {
+		public OGHerobrine(GameInstance instance, Player player) {
 			super(instance, player);
 		}
 
@@ -168,15 +169,20 @@ public final class OGClasses {
 	}
 
 	/** 10 Gooey Grenades, thrown with no cooldown and never regenerated. */
-	private static class OGSlime extends SlimeClass {
-		OGSlime(GameInstance instance, Player player) {
+	public static class OGSlime extends SlimeClass {
+		public OGSlime(GameInstance instance, Player player) {
 			super(instance, player);
+		}
+
+		/** How many Gooey Grenades it starts each life with. */
+		protected int getSlimeBallAmount() {
+			return 10;
 		}
 
 		@Override
 		public void setItems(Inventory inv) {
 			ItemStack slimeBalls = getSlimeBall();
-			slimeBalls.setAmount(10);
+			slimeBalls.setAmount(getSlimeBallAmount());
 			inv.setItem(0, getAttackWeapon());
 			inv.setItem(1, slimeBalls);
 		}
@@ -216,8 +222,8 @@ public final class OGClasses {
 	}
 
 	/** 10 Gold Balls, and a kill doesn't give any back. */
-	private static class OGPiglinBrute extends PiglinBruteClass {
-		OGPiglinBrute(GameInstance instance, Player player) {
+	public static class OGPiglinBrute extends PiglinBruteClass {
+		public OGPiglinBrute(GameInstance instance, Player player) {
 			super(instance, player);
 		}
 
@@ -262,16 +268,16 @@ public final class OGClasses {
 	}
 
 	/** An iron axe, and a Rose of Elevation that isn't thrown: hitting a player with it launches them up. */
-	private static class OGIronGolem extends IrongolemClass {
+	public static class OGIronGolem extends IrongolemClass {
 		private static final double ROSE_LAUNCH_SPEED = 1.0;
 
-		private final ItemStack axe = ItemHelper.setUnbreakable(ItemHelper.addEnchant(ItemHelper.addEnchant(
+		protected final ItemStack axe = ItemHelper.setUnbreakable(ItemHelper.addEnchant(ItemHelper.addEnchant(
 				ItemHelper.setDetails(new ItemStack(Material.IRON_AXE), "&c&lPower Axe"),
 				Enchantment.DAMAGE_ALL, 2), Enchantment.KNOCKBACK, 1));
-		private final ItemStack rose = ItemHelper.setDetails(new ItemStack(Material.RED_ROSE),
+		protected final ItemStack rose = ItemHelper.setDetails(new ItemStack(Material.RED_ROSE),
 				"&c&lRose of Elevation", "", "&7Hit a player with it to launch them up!");
 
-		OGIronGolem(GameInstance instance, Player player) {
+		public OGIronGolem(GameInstance instance, Player player) {
 			super(instance, player);
 		}
 
@@ -326,11 +332,11 @@ public final class OGClasses {
 	}
 
 	/** Permanent Speed III and just the Eye, which poisons on every hit. */
-	private static class OGSpider extends SpiderClass {
-		private final ItemStack eye = ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.SPIDER_EYE),
+	public static class OGSpider extends SpiderClass {
+		protected final ItemStack eye = ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.SPIDER_EYE),
 				"&c&lEye", "", "&7Poisons enemies when you hit them"), Enchantment.DAMAGE_ALL, 2);
 
-		OGSpider(GameInstance instance, Player player) {
+		public OGSpider(GameInstance instance, Player player) {
 			super(instance, player);
 		}
 
@@ -355,15 +361,15 @@ public final class OGClasses {
 
 		@Override
 		public void doDamage(EntityDamageByEntityEvent event) {
-			if (isPlayerAlive() && isMeleeOnPlayer(event)) ((Player) event.getEntity()).addPotionEffect(poison);
+			if (isPlayerAlive() && isMeleeOnPlayer(event)) PotionHelper.give(((Player) event.getEntity()), poison);
 		}
 	}
 
 	/** Creeper Essence, 64 damage potions, TNT with no cooldown and the Self Explode button. */
-	private static class OGCreeper extends CreeperClass {
+	public static class OGCreeper extends CreeperClass {
 		private static final int POTION_AMOUNT = 64;
 
-		OGCreeper(GameInstance instance, Player player) {
+		public OGCreeper(GameInstance instance, Player player) {
 			super(instance, player);
 		}
 
@@ -441,7 +447,7 @@ public final class OGClasses {
 		public void doDamage(EntityDamageByEntityEvent event) {
 			if (!isPlayerAlive() || !isMeleeOnPlayer(event)) return;
 			if (ThreadLocalRandom.current().nextInt(BLIND_ONE_IN) == 0) {
-				((Player) event.getEntity()).addPotionEffect(blindness);
+				PotionHelper.give(((Player) event.getEntity()), blindness);
 			}
 		}
 	}
@@ -509,12 +515,12 @@ public final class OGClasses {
 	}
 
 	/** An iron hoe and 4 Silverfish Pokeballs (thrown by the game, like any named spawn egg). */
-	private static class OGSilverfish extends SilverfishClass {
+	public static class OGSilverfish extends SilverfishClass {
 		private final ItemStack hoe = ItemHelper.setUnbreakable(ItemHelper.addEnchant(ItemHelper.addEnchant(
 				ItemHelper.setDetails(new ItemStack(Material.IRON_HOE), "&7&lChitin Bite"),
 				Enchantment.DAMAGE_ALL, 3), Enchantment.KNOCKBACK, 1));
 
-		OGSilverfish(GameInstance instance, Player player) {
+		public OGSilverfish(GameInstance instance, Player player) {
 			super(instance, player);
 		}
 

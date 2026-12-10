@@ -105,12 +105,16 @@ public class GameSelectorGUI implements InventoryProvider {
 								"",
 								"&7Super Craft Bros the way it was",
 								"&7on Minecade, with the original classes",
-								"&7and lightning drops",
 								"",
-								"&cComing soon!"),
+								"&e&nLeft Click&r&e to choose a map",
+								"&e&nRight Click&r&e to join a random map"),
 						e -> {
-							SoundManager.playErrorSound(player);
-							player.sendMessage(main.color("&c&l(!) &rSCB OG is not available yet."));
+							if (e.isLeftClick()) {
+								SoundManager.playClickSound(player);
+								new MinecadeModeGUI(main, inv).inv.open(player);
+							} else if (e.isRightClick()) {
+								main.getGameManager().JoinMap(player, randomizeMap(GameType.CLASSIC, true), true);
+							}
 						}));
 
 		// Flag Wars
@@ -145,6 +149,11 @@ public class GameSelectorGUI implements InventoryProvider {
 		}
 
 		public Maps randomizeMap(GameType gameType) {
+			return randomizeMap(gameType, false);
+		}
+
+		/** A random curated map without an open game of its own (an SCB OG one, or a normal one). */
+		public Maps randomizeMap(GameType gameType, boolean minecadeOG) {
 			Maps randomizedMap;
 			boolean joined = false;
 
@@ -153,7 +162,7 @@ public class GameSelectorGUI implements InventoryProvider {
 				Random random = new Random();
 				int randomizedNumber = random.nextInt(curatedMaps.size());
 				randomizedMap = curatedMaps.get(randomizedNumber);
-				GameInstance gameInstance = main.getGameManager().getInstanceOfMap(randomizedMap);
+				GameInstance gameInstance = main.getGameManager().getInstanceOfMap(randomizedMap, minecadeOG);
 
 				// If gameInstance does not exist
 				if (gameInstance == null) {

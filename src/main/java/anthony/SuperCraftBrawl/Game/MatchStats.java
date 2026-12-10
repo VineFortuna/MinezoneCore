@@ -65,7 +65,7 @@ public class MatchStats {
             Player player = entry.getKey();
             BaseClass bc = entry.getValue();
             if (player == null || bc == null) continue;
-            rows.add(new Row(player.getUniqueId(), player.getName(), bc.getType().getTag(), bc.totalKills,
+            rows.add(new Row(player.getUniqueId(), player.getName(), game.classTag(bc.getType()), bc.totalKills,
                     bc.totalDeaths, game.getWinnerList().contains(player), game.firstBlood == player));
         }
         return rows;

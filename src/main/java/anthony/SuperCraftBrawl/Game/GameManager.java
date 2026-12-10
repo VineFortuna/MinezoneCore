@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -404,6 +405,19 @@ public class GameManager implements Listener, PluginMessageListener {
 		}
 	}
 
+	/** Lets the class of a player know about the hits they make on mobs, like the summons of other players. */
+	@EventHandler(ignoreCancelled = true)
+	public void onMobHit(EntityDamageByEntityEvent event) {
+		if (!(event.getDamager() instanceof Player) || event.getEntity() instanceof Player) return;
+		if (!(event.getEntity() instanceof LivingEntity)) return;
+
+		Player attacker = (Player) event.getDamager();
+		GameInstance instance = this.GetInstanceOfPlayer(attacker);
+		if (instance == null || instance.state != GameState.STARTED || !instance.classes.containsKey(attacker)) return;
+
+		instance.classes.get(attacker).doDamageToMob(event);
+	}
+
 	@EventHandler
 	public void onCaveSpiderPlayerHit(EntityDamageByEntityEvent event) {
 		Entity damager = event.getDamager();
@@ -412,7 +426,7 @@ public class GameManager implements Listener, PluginMessageListener {
 		if (!(damagee instanceof Player)) return;
 		Player playerDamagee = (Player) damagee;
 
-		playerDamagee.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 7 * 20, 0));
+		PotionHelper.give(playerDamagee, new PotionEffect(PotionEffectType.POISON, 7 * 20, 0));
 	}
 
 	@EventHandler
@@ -1848,7 +1862,7 @@ public class GameManager implements Listener, PluginMessageListener {
 					Player hitPlayer = (Player) event.getEntity();
 					GameInstance i = this.GetInstanceOfPlayer(hitPlayer);
 					if (i != null && (i.duosMap == null || !Objects.equals(i.team.get(shooter), i.team.get(hitPlayer))))
-						hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 3 * 20, 1));
+						PotionHelper.give(hitPlayer, new PotionEffect(PotionEffectType.SPEED, 3 * 20, 1));
 				}
 				return;
 			}
@@ -1862,21 +1876,21 @@ public class GameManager implements Listener, PluginMessageListener {
 						if (i.duosMap != null) {
 							if (!(i.team.get(shooter).equals(i.team.get(hitPlayer)))) {
 								if (i.classes.get(shooter).getType() == ClassType.SnowGolem)
-									hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 3 * 20, 2)); // Slowness
+									PotionHelper.give(hitPlayer, new PotionEffect(PotionEffectType.SLOW, 3 * 20, 2)); // Slowness
 								// 3 -
 								// Snowgolem
 								else
-									hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 3 * 20, 0)); // Slowness
+									PotionHelper.give(hitPlayer, new PotionEffect(PotionEffectType.SLOW, 3 * 20, 0)); // Slowness
 								// 1
 							}
 						} else {
 							if (i.classes.get(shooter).getType() == ClassType.SnowGolem)
-								hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 3 * 20, 2)); // Slowness
+								PotionHelper.give(hitPlayer, new PotionEffect(PotionEffectType.SLOW, 3 * 20, 2)); // Slowness
 							// 3
 							// -
 							// Snowgolem
 							else
-								hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 3 * 20, 0)); // Slowness
+								PotionHelper.give(hitPlayer, new PotionEffect(PotionEffectType.SLOW, 3 * 20, 0)); // Slowness
 							// 1
 						}
 					}
@@ -2117,13 +2131,27 @@ public class GameManager implements Listener, PluginMessageListener {
 						player.setLastDamageCause(event);
 					}
 
-					instance.PlayerDeath(player);
+					if (isEffectDamage(event.getCause())) {
+						// The damage of Wither and Poison is dealt while the server ticks the effects of the player. The
+						// death takes all their effects away, which done in the middle of that gets repeated every tick
+						// for good (see PotionHelper#repairEffects), so it waits until the tick is over
+						Bukkit.getScheduler().runTask(main, () -> {
+							if (player.isOnline() && instance.classes.containsKey(player)) instance.PlayerDeath(player);
+						});
+					} else {
+						instance.PlayerDeath(player);
+					}
 
 				} else if (instance.classes.containsKey(player)) {
 					instance.classes.get(player).takeDamage(event);
 				}
 			}
 		}
+	}
+
+	/** Damage dealt by the Wither and Poison effects of the player (while their effects are ticked). */
+	private static boolean isEffectDamage(DamageCause cause) {
+		return cause == DamageCause.WITHER || cause == DamageCause.POISON;
 	}
 
 	// Only creative players can break paintings
@@ -2255,6 +2283,11 @@ public class GameManager implements Listener, PluginMessageListener {
 	}
 
     public void JoinMap(Player player, Maps map) {
+        JoinMap(player, map, false);
+    }
+
+    /** Joins an open game on the map, an SCB OG (Minecade OG) one or a normal one (a new game if there is none). */
+    public void JoinMap(Player player, Maps map, boolean minecadeOG) {
         Party party = getPartyOf(player);
 
         if (party != null) {
@@ -2271,11 +2304,11 @@ public class GameManager implements Listener, PluginMessageListener {
                 return;
             }
 
-            joinPartyToGame(player, party, map, null);
+            joinPartyToGame(player, party, map, null, minecadeOG);
             return;
         }
 
-        joinSinglePlayerToGame(player, map, null);
+        joinSinglePlayerToGame(player, map, null, minecadeOG);
     }
 
     /*
@@ -2290,7 +2323,7 @@ public class GameManager implements Listener, PluginMessageListener {
         if (party == null) {
             joinSinglePlayerToGame(player, game.getMap(), game);
         } else if (party.isLeader(player.getUniqueId())) {
-            joinPartyToGame(player, party, game.getMap(), game);
+            joinPartyToGame(player, party, game.getMap(), game, game.isMinecadeOG());
         } else if (getPartyLeaderGame(party) == game) {
             joinSinglePlayerToGame(player, game.getMap(), game);
         } else {
@@ -2312,8 +2345,8 @@ public class GameManager implements Listener, PluginMessageListener {
     }
 
     /** The party leader brings the whole party into the given game, or the map's open game (a new one if none). */
-    private void joinPartyToGame(Player leader, Party party, Maps map, GameInstance game) {
-        GameInstance existingInstance = game != null ? game : getInstanceOfMap(map);
+    private void joinPartyToGame(Player leader, Party party, Maps map, GameInstance game, boolean minecadeOG) {
+        GameInstance existingInstance = game != null ? game : getInstanceOfMap(map, minecadeOG);
 
         if (existingInstance != null && existingInstance.isCustomGame() && !existingInstance.canAccessCustomGame(leader)) {
             leader.sendMessage(existingInstance.getCustomGameAccessMessage());
@@ -2342,7 +2375,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
         if (!canAllJoin(leader, partyMembers)) return;
 
-        GameInstance targetInstance = existingInstance != null ? existingInstance : createGame(map);
+        GameInstance targetInstance = existingInstance != null ? existingInstance : createGame(map, minecadeOG);
 
         for (Player member : partyMembers) {
             joinSinglePlayerToGame(member, map, targetInstance);
@@ -2778,7 +2811,11 @@ public class GameManager implements Listener, PluginMessageListener {
 
     /** Joins the given game, or the map's open game (a new one if it has none) when game is null. */
     private void joinSinglePlayerToGame(Player player, Maps map, GameInstance game) {
-        GameReason result = game == null ? AddPlayerToMap(player, map) : AddPlayerToGame(player, game);
+        joinSinglePlayerToGame(player, map, game, game != null && game.isMinecadeOG());
+    }
+
+    private void joinSinglePlayerToGame(Player player, Maps map, GameInstance game, boolean minecadeOG) {
+        GameReason result = game == null ? AddPlayerToMap(player, map, minecadeOG) : AddPlayerToGame(player, game);
         GameInstance instance = this.GetInstanceOfPlayer(player);
         MapInstance mi = map.GetInstance();
 
@@ -2965,6 +3002,10 @@ public class GameManager implements Listener, PluginMessageListener {
 	 * not in another game
 	 */
 	public GameReason AddPlayerToMap(Player player, Maps map) {
+		return AddPlayerToMap(player, map, false);
+	}
+
+	public GameReason AddPlayerToMap(Player player, Maps map, boolean minecadeOG) {
 		GameInstance instance = null;
 
 		// Includes spectators of SCB and Flag Wars games, not just players. A Flag Wars spectator who joined
@@ -2973,8 +3014,8 @@ public class GameManager implements Listener, PluginMessageListener {
 		if (main.isPlayerInAnyGame(player) || getMain().getParkour().hasPlayer(player))
 			return GameReason.IN_ANOTHER;
 
-        instance = getInstanceOfMap(map);
-        if (instance == null) instance = createGame(map); // a new game on its own copy of the map
+        instance = getInstanceOfMap(map, minecadeOG);
+        if (instance == null) instance = createGame(map, minecadeOG); // a new game on its own copy of the map
 
         return AddPlayerToGame(player, instance);
 	}
@@ -3154,6 +3195,21 @@ public class GameManager implements Listener, PluginMessageListener {
 		}
 	}
 
+	/**
+	 * The Minecade Summoner's charged Creeper kills everyone near it instead of exploding. This is the first thing that
+	 * happens when a Creeper goes off, before the explosion and its damage, so nothing of the normal Creeper code is involved.
+	 */
+	@EventHandler(priority = EventPriority.HIGHEST)
+	public void onCreeperPrime(org.bukkit.event.entity.ExplosionPrimeEvent event) {
+		if (!(event.getEntity() instanceof Creeper)) return;
+
+		Creeper creeper = (Creeper) event.getEntity();
+		if (!anthony.SuperCraftBrawl.Game.classes.og.minecade.SummonerClassOG.blowUp(this, creeper)) return;
+
+		event.setCancelled(true);
+		creeper.remove();
+	}
+
 	@EventHandler
 	public void FireballDamage(EntityExplodeEvent event) {
 		// Flag Wars' own Fire Charge/TNT handle their own explosions (FWPlayerListener#onFireChargeExplode/onTntExplode) - skip them here.
@@ -3213,8 +3269,14 @@ public class GameManager implements Listener, PluginMessageListener {
 	 * joining then starts a new game on a new copy of the map, even while other games are playing on it.
 	 */
 	public GameInstance getInstanceOfMap(Maps map) {
+		return getInstanceOfMap(map, false);
+	}
+
+	/** The same, but for SCB OG (Minecade OG) games or for normal games: the two never share a game. */
+	public GameInstance getInstanceOfMap(Maps map, boolean minecadeOG) {
 		for (GameInstance game : games) {
-			if (game.getMap() == map && game.state == GameState.WAITING && !game.isCustomGame()) return game;
+			if (game.getMap() == map && game.state == GameState.WAITING && !game.isCustomGame()
+					&& game.isMinecadeOG() == minecadeOG) return game;
 		}
 		return null;
 	}
@@ -3232,7 +3294,13 @@ public class GameManager implements Listener, PluginMessageListener {
 
 	/** A new game on its own copy of the map. */
 	public GameInstance createGame(Maps map) {
+		return createGame(map, false);
+	}
+
+	/** A new game on its own copy of the map, played as SCB OG (Minecade OG) or as normal. */
+	public GameInstance createGame(Maps map, boolean minecadeOG) {
 		GameInstance game = new GameInstance(this, map);
+		game.setMinecadeOG(minecadeOG);
 		games.add(game);
 		return game;
 	}
@@ -4161,7 +4229,7 @@ public class GameManager implements Listener, PluginMessageListener {
 		mob.setCustomNameVisible(true);
 	}
 
-	private void customizeMob(Creature mob, Player player) {
+	public void customizeMob(Creature mob, Player player) {
 		// Setting Mob to not de-spawn when far away
 		mob.setRemoveWhenFarAway(false);
 		// Setting Mob Name to owner's

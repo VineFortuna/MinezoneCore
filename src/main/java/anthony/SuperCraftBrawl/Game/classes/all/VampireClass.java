@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.util.PotionHelper;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -77,7 +78,7 @@ public class VampireClass extends BaseClass {
 						if (instance.team.get(p).equals(instance.team.get(player)))
 							return;
 
-					p.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 4 * 20, 1));
+					PotionHelper.give(p, new PotionEffect(PotionEffectType.POISON, 4 * 20, 1));
 					player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 4 * 20, 1));
 					this.hitPlayer = true;
 					if (r != null) {

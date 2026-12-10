@@ -59,7 +59,7 @@ public class SpectatorGUI implements InventoryProvider {
 					String formatHealth = decimalFormat.format(health);
 					contents.set(0, count,
 							ClickableItem.of(ItemHelper.setDetails(p, main.color("&fPlayer: &a" + gamePlayer.getName()),
-									main.color("&fClass: &a" + i.classes.get(gamePlayer).getType()),
+									main.color("&fClass: &a" + (i.isMinecadeOG() ? i.classTag(i.classes.get(gamePlayer).getType()) : i.classes.get(gamePlayer).getType())),
 									main.color("&fLives: &a" + i.classes.get(gamePlayer).getLives()),
 									main.color("&fHealth: &a" + formatHealth + "/20")), e -> {
 										player.teleport(gamePlayer);

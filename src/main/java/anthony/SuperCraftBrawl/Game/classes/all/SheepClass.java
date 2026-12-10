@@ -4,6 +4,7 @@ import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.util.ItemHelper;
+import anthony.util.PotionHelper;
 import net.md_5.bungee.api.ChatColor;
 import org.bukkit.DyeColor;
 import org.bukkit.Material;
@@ -124,15 +125,15 @@ public class SheepClass extends BaseClass {
 
 		switch (currentWool) {
 			case GREEN:
-				target.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 70, 0, true));
+				PotionHelper.give(target, new PotionEffect(PotionEffectType.POISON, 70, 0, true));
 				break;
 			case GRAY:
 				if (chance < 3)
-					target.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 65, 1, true));
+					PotionHelper.give(target, new PotionEffect(PotionEffectType.SLOW, 65, 1, true));
 				break;
 			case BLACK:
 				if (chance < 3)
-					target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 55, 1, true));
+					PotionHelper.give(target, new PotionEffect(PotionEffectType.BLINDNESS, 55, 1, true));
 				break;
 			case PINK:
 				if (chance < 2)
@@ -140,7 +141,7 @@ public class SheepClass extends BaseClass {
 				break;
 			case LIME:
 				if (chance < 3)
-					target.addPotionEffect(new PotionEffect(PotionEffectType.CONFUSION, 200, 2, true));
+					PotionHelper.give(target, new PotionEffect(PotionEffectType.CONFUSION, 200, 2, true));
 				break;
 			default:
 				break;
@@ -152,10 +153,7 @@ public class SheepClass extends BaseClass {
 	}
 
 	public void Items() {
-		ItemStack redWool = ItemHelper.addEnchant(
-				ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.RED.getData()),
-						"" + ChatColor.RED + ChatColor.BOLD + "Red Wool"), Enchantment.FIRE_ASPECT, 1),
-				Enchantment.DAMAGE_ALL, 3);
+		ItemStack redWool = createRedWool();
 
 		ItemStack blackWool = ItemHelper
 				.addEnchant(ItemHelper.addEnchant(
@@ -189,24 +187,11 @@ public class SheepClass extends BaseClass {
 										Enchantment.DAMAGE_ALL, 4),
 						Enchantment.KNOCKBACK, 1);
 
-		ItemStack blueWool = ItemHelper.addEnchant(
-				ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.BLUE.getData()),
-						"" + ChatColor.BLUE + ChatColor.BOLD + "Blue Wool"), Enchantment.KNOCKBACK, 3),
-				Enchantment.DAMAGE_ALL, 3);
+		ItemStack blueWool = createBlueWool();
 
-		ItemStack purpleWool = ItemHelper
-				.addEnchant(ItemHelper.addEnchant(
-						ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.PURPLE.getData()),
-								"" + ChatColor.DARK_PURPLE + ChatColor.BOLD + "Purple Wool"),
-						Enchantment.KNOCKBACK, 6), Enchantment.DAMAGE_ALL, 4);
+		ItemStack purpleWool = createPurpleWool();
 
-		ItemStack greenWool = ItemHelper
-				.addEnchant(ItemHelper.addEnchant(
-						ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.GREEN.getData()),
-								"" + ChatColor.DARK_GREEN + ChatColor.BOLD + "Green Wool", "",
-								instance.getGameManager().getMain().color("&7Green Wool ability:"),
-								instance.getGameManager().getMain().color("   &r3 sec Poison I")),
-						Enchantment.KNOCKBACK, 1), Enchantment.DAMAGE_ALL, 3);
+		ItemStack greenWool = createGreenWool();
 
 		ItemStack grayWool = ItemHelper
 				.addEnchant(ItemHelper.addEnchant(
@@ -230,9 +215,6 @@ public class SheepClass extends BaseClass {
 		}
 		lastWool = randomNum;
 
-		BaseClass bc = instance.classes.get(player);
-		bc.score.getScoreboard().resetScores(bc.score.getEntry());
-		player.playSound(player.getLocation(), Sound.SHEEP_IDLE, 1, 1);
 		
 		WoolType type;
 		if (itemList[randomNum] == redWool)
@@ -252,9 +234,58 @@ public class SheepClass extends BaseClass {
 		else
 			type = WoolType.LIME;
 
-		switchWoolType(type, new ItemStack(itemList[randomNum]));
+		giveWool(type, new ItemStack(itemList[randomNum]));
 	}
 	
+	protected ItemStack createRedWool() {
+		return ItemHelper.addEnchant(
+				ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.RED.getData()),
+						"" + ChatColor.RED + ChatColor.BOLD + "Red Wool"), Enchantment.FIRE_ASPECT, 1),
+				Enchantment.DAMAGE_ALL, 3);
+	}
+
+	protected ItemStack createBlueWool() {
+		return ItemHelper.addEnchant(
+				ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.BLUE.getData()),
+						"" + ChatColor.BLUE + ChatColor.BOLD + "Blue Wool"), Enchantment.KNOCKBACK, 3),
+				Enchantment.DAMAGE_ALL, 3);
+	}
+
+	protected ItemStack createPurpleWool() {
+		return ItemHelper
+				.addEnchant(ItemHelper.addEnchant(
+						ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.PURPLE.getData()),
+								"" + ChatColor.DARK_PURPLE + ChatColor.BOLD + "Purple Wool"),
+						Enchantment.KNOCKBACK, 6), Enchantment.DAMAGE_ALL, 4);
+	}
+
+	protected ItemStack createGreenWool() {
+		return ItemHelper
+				.addEnchant(ItemHelper.addEnchant(
+						ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.GREEN.getData()),
+								"" + ChatColor.DARK_GREEN + ChatColor.BOLD + "Green Wool", "",
+								instance.getGameManager().getMain().color("&7Green Wool ability:"),
+								instance.getGameManager().getMain().color("   &r3 sec Poison I")),
+						Enchantment.KNOCKBACK, 1), Enchantment.DAMAGE_ALL, 3);
+	}
+
+	/** Switches to this wool: the scoreboard entry is replaced by the new color's. */
+	protected void giveWool(WoolType type, ItemStack item) {
+		BaseClass bc = instance.classes.get(player);
+		bc.score.getScoreboard().resetScores(bc.score.getEntry());
+		player.playSound(player.getLocation(), Sound.SHEEP_IDLE, 1, 1);
+		switchWoolType(type, item);
+	}
+
+	protected WoolType getCurrentWool() {
+		return currentWool;
+	}
+
+	/** The color of the class name on the scoreboard and above the head, which follows the wool. */
+	protected ChatColor getTagColor(WoolType type) {
+		return type.getChatColor();
+	}
+
 	public void resetArmor() {
 		String color = "FFFFFF";
 		chestplate = ItemHelper.createColoredArmor(Material.LEATHER_CHESTPLATE, color, "&rSheep Chestplate");
@@ -329,7 +360,7 @@ public class SheepClass extends BaseClass {
 	private void updateScoreboard() {
 		BaseClass bc = instance.classes.get(player);
 
-		ChatColor color = currentWool.getChatColor();
+		ChatColor color = getTagColor(currentWool);
 
 		String entry = instance.truncateString(
 				"" + color + ChatColor.BOLD + "Sheep"
@@ -359,7 +390,7 @@ public class SheepClass extends BaseClass {
 		player.getInventory().setLeggings(leggings);
 	}
 
-	private void switchWoolType(WoolType type, ItemStack item) {
+	protected void switchWoolType(WoolType type, ItemStack item) {
 		currentWool = type;
 
 		ChatColor color = type.getChatColor();
@@ -371,7 +402,7 @@ public class SheepClass extends BaseClass {
 		updateArmor();
 		weapon = item;
 
-		player.setDisplayName(instance.getGameManager().getMain().color(player.getName() + " " + color + "&lSheep&r"));
+		player.setDisplayName(instance.getGameManager().getMain().color(player.getName() + " " + getTagColor(type) + "&lSheep&r"));
 
 		player.getInventory().setItem(0, weapon);
 	}
