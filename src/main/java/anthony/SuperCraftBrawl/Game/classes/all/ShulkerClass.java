@@ -117,9 +117,12 @@ public class ShulkerClass extends BaseClass {
 			Player p = (Player) event.getEntity();
 			if (event.getDamager() instanceof Arrow) {
 				event.setCancelled(true);
+				// A cancelled arrow hit makes the arrow bounce back, which at close range lands on the Shulker too.
+				// Removing it stops the bounce; a shot at themselves (a bow boost) still works as usual
+				event.getDamager().remove();
 				if (instance.getGameManager().spawnProt.containsKey(p)) return;
 				Location loc = p.getLocation();
-				Vector v = this.dir;
+				Vector v = this.dir.clone();
 				v.setY(1.5);
 				p.setVelocity(v);
 				for (Player gamePlayer : instance.players)
