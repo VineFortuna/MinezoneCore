@@ -93,7 +93,7 @@ public class BlazeClass extends BaseClass {
 				"&7Shoot up to &e" + FIREBALL_AMOUNT + " &7fireballs before recharging",
 				"&7Fireballs do damage and set fire",
 				"",
-				"&7Left Click or drop the bow to reload,",
+				"&7Left Click to reload,",
 				"&7all &e" + FIREBALL_AMOUNT + " &7fireballs come back after &e"
 						+ ItemHelper.formatDouble(fireballAbility.getCooldownDurationSeconds()) + "s",
 				"&7You can't shoot while reloading",
@@ -201,17 +201,6 @@ public class BlazeClass extends BaseClass {
 
 			if (item.equals(armyItem)) useArmyAbility();
 		}
-	}
-
-	/**
-	 * Dropping the bow reloads too. The drop itself is cancelled by the game, but while this runs the dropped item is
-	 * already out of the inventory, so a bow that isn't in it anymore is the one being dropped.
-	 */
-	@Override
-	public void onItemDropped() {
-		super.onItemDropped();
-		if (!isPlayerAlive()) return;
-		if (!player.getInventory().contains(Material.BOW)) reload();
 	}
 
 	/**

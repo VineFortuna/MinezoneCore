@@ -58,7 +58,7 @@ public class WitherClass extends BaseClass {
 				"&7Shoot up to &e" + SKULL_AMOUNT + " &7skulls before recharging",
 				"&7Skulls explode and apply &8&oWither &e" + (wither.getAmplifier() + 1) + " &7for &e" + wither.getDuration() / 20 + "s",
 				"",
-				"&7Left Click or drop the bow to reload,",
+				"&7Left Click to reload,",
 				"&7all &e" + SKULL_AMOUNT + " &7skulls come back after &e"
 						+ ItemHelper.formatDouble(skullAbility.getCooldownDurationSeconds()) + "s",
 				"&7You can't shoot while reloading",
@@ -133,17 +133,6 @@ public class WitherClass extends BaseClass {
 		ItemStack item = event.getItem();
 		if (item == null || !item.isSimilar(bow)) return;
 		reload();
-	}
-
-	/**
-	 * Dropping the bow reloads too. The drop itself is cancelled by the game, but while this runs the dropped item is
-	 * already out of the inventory, so a bow that isn't in it anymore is the one being dropped.
-	 */
-	@Override
-	public void onItemDropped() {
-		super.onItemDropped();
-		if (!isPlayerAlive()) return;
-		if (!player.getInventory().contains(Material.BOW)) reload();
 	}
 
 	/**
