@@ -39,7 +39,7 @@ public class TNTClass extends BaseClass {
     private static final int TNT_FUSE_TICKS = 40;
     private static final PotionEffect TNT_SLOWNESS = new PotionEffect(PotionEffectType.SLOW, 100, 1);
 
-    private final Ability tntAbility = new Ability("&c&lTNT", TNT_COOLDOWN, player);
+    private final Ability tntAbility = new Ability("&4&lTNT", TNT_COOLDOWN, player);
     private final ItemStack weapon;
     private final ItemStack tntItem;
     /** What the action bar says about the target, kept between the few times a second it is looked for. */
@@ -55,7 +55,10 @@ public class TNTClass extends BaseClass {
                 "Tnt"
         );
 
-        weapon = ItemHelper.setUnbreakable(ItemHelper.addEnchant(new ItemStack(Material.WOOD_SWORD), Enchantment.KNOCKBACK, 1));
+        weapon = ItemHelper.setDetails(
+                ItemHelper.setUnbreakable(ItemHelper.addEnchant(new ItemStack(Material.WOOD_SWORD), Enchantment.KNOCKBACK, 1)),
+                "&c&lTNT's Sword"
+        );
 
         tntItem = ItemHelper.setDetails(
                 new ItemStack(Material.TNT),
