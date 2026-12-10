@@ -680,9 +680,22 @@ public class GameManager implements Listener, PluginMessageListener {
 			event.setCancelled(true);
 	}
 
+	/** Dropped items that are not loot drops but are protected like them (e.g. the Fisherman's Tactical Fish). */
+	private static final Set<Entity> PROTECTED_DROPS = Collections.newSetFromMap(new WeakHashMap<Entity, Boolean>());
+
+	/** Explosions, fire and lava leave this dropped item alone, the same as a lightning drop. */
+	public static void protectDrop(Item item) {
+		PROTECTED_DROPS.add(item);
+	}
+
+	private static boolean isProtectedDrop(Item item) {
+		return PROTECTED_DROPS.contains(item) || GameLootDrops.isLootDropItem(item.getItemStack());
+	}
+
 	/**
 	 * Lightning drops lying on the ground stay where they are when TNT goes off next to them, and when they are in
-	 * fire or lava. Both would remove them, which is a good drop gone for nobody's gain.
+	 * fire or lava. Both would remove them, which is a good drop gone for nobody's gain. The same goes for the
+	 * items given to protectDrop.
 	 */
 	@EventHandler(priority = EventPriority.HIGHEST)
 	public void protectLootDrops(EntityDamageEvent event) {
@@ -692,13 +705,13 @@ public class GameManager implements Listener, PluginMessageListener {
 		switch (event.getCause()) {
 			case BLOCK_EXPLOSION:
 			case ENTITY_EXPLOSION:
-				if (GameLootDrops.isLootDropItem(item.getItemStack()))
+				if (isProtectedDrop(item))
 					event.setCancelled(true);
 				break;
 			case FIRE:
 			case FIRE_TICK:
 			case LAVA:
-				if (GameLootDrops.isLootDropItem(item.getItemStack())) {
+				if (isProtectedDrop(item)) {
 					event.setCancelled(true);
 					pullOutOfFire(item);
 				}
@@ -762,7 +775,7 @@ public class GameManager implements Listener, PluginMessageListener {
 	/** Same for catching fire: a drop that is not set alight never shows burning, and never burns down. */
 	@EventHandler(priority = EventPriority.HIGHEST)
 	public void protectLootDropsFromFire(EntityCombustEvent event) {
-		if (event.getEntity() instanceof Item && GameLootDrops.isLootDropItem(((Item) event.getEntity()).getItemStack()))
+		if (event.getEntity() instanceof Item && isProtectedDrop((Item) event.getEntity()))
 			event.setCancelled(true);
 	}
 

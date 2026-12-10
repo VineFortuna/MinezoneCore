@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.SuperCraftBrawl.Game.GameManager;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -336,6 +337,8 @@ public class FishermanClass extends BaseClass {
                 player.playSound(hitLoc, Sound.SUCCESSFUL_HIT, 1, 1);
                 Item fish = player.getWorld().dropItem(hitLoc, explodingFish);
                 fish.setPickupDelay(Integer.MAX_VALUE);
+                // Like a lightning drop, explosions, fire and lava don't destroy it
+                GameManager.protectDrop(fish);
                 BukkitRunnable runnable = new BukkitRunnable() {
                     @Override
                     public void run() {
