@@ -328,7 +328,7 @@ public class SnowGolemClass extends BaseClass {
         ParticleEffect.BLOCK_CRACK.display(location, 0.3f, 0.3f, 0.3f, 0.05f, amount, new BlockTexture(Material.SNOW_BLOCK));
     }
 
-    /** Puts a pumpkin on the player's head, and takes it off once the duration is over. */
+    /** Puts a pumpkin on the player's head, and takes it off once the duration is over, or right away if they die. */
     private void setPumpkinHead(Player target) {
         BaseClass targetClass = instance.classes.get(target);
         target.playSound(player.getLocation(), Sound.AMBIENCE_CAVE, 1, 2);
@@ -339,9 +339,21 @@ public class SnowGolemClass extends BaseClass {
         pumpkin.addUnsafeEnchantment(Enchantment.PROTECTION_ENVIRONMENTAL, invisibleSpider ? 8 : 6);
         target.getInventory().setHelmet(pumpkin);
 
-        instance.trackClassTask(Bukkit.getScheduler().runTaskLater(instance.getGameManager().getMain(), () -> {
-            if (instance.players.contains(target)) targetClass.resetHead();
-        }, (long) (PUMPKIN_ABILITY_DURATION * 20)));
+        final int durationTicks = (int) (PUMPKIN_ABILITY_DURATION * 20);
+        instance.trackClassTask(new BukkitRunnable() {
+            int ticks = 0;
+
+            @Override
+            public void run() {
+                // Their class now, which Frenzy or Gun Game can change when they die
+                BaseClass current = instance.classes.get(target);
+                boolean died = current == null || current.isDead || target.getGameMode() == GameMode.SPECTATOR;
+                if (!died && ++ticks < durationTicks) return;
+
+                cancel();
+                if (current != null && instance.players.contains(target)) current.resetHead();
+            }
+        }.runTaskTimer(instance.getGameManager().getMain(), 1, 1));
     }
 
     @Override
