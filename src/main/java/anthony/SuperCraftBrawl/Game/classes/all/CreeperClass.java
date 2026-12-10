@@ -56,7 +56,7 @@ public class CreeperClass extends BaseClass {
 	private final Ability potionAbility = new Ability("&a&lDamage Potion", 3, player);
 	private final Ability tntAbility = new Ability("&a&lDestructionators", 10, player);
 	private final Ability suicideAbility = new Ability("&a&lSelf Explode", 1, player);
-	/** They are swelling right now: a right click on the button again cancels it. */
+	/** They are swelling right now: it can't be stopped, it always ends in the blast (unless they die first). */
 	private boolean charging = false;
 	private BukkitTask chargeTask;
 	/** The blast is hurting someone right now, see doDamage. */
@@ -119,7 +119,7 @@ public class CreeperClass extends BaseClass {
 				"&7explode and die, hurting",
 				"&7&oeveryone &7within &a7 &7blocks, more the closer",
 				"",
-				"&7Right Click again while charging to cancel"
+				"&7Once it starts, it can't be stopped"
 		);
 	}
 
@@ -198,11 +198,8 @@ public class CreeperClass extends BaseClass {
 		}
 
 		if (item.equals(suicideItem)) {
-			// Right click again while it charges: the Creeper calms down
-			if (charging) {
-				cancelCharge();
-				return;
-			}
+			// Once it starts charging there is no stopping it
+			if (charging) return;
 			if (instance.getGameManager().spawnProt.containsKey(player)) return;
 			if (!suicideAbility.isReady()) return;
 			useSuicideAbility();
@@ -277,15 +274,6 @@ public class CreeperClass extends BaseClass {
 		if (!charging) return;
 		if (chargeTask != null) chargeTask.cancel();
 		stopCharging(false);
-	}
-
-	/** A second right click: no explosion, the Creeper can move again and nothing happens. */
-	private void cancelCharge() {
-		if (chargeTask != null) chargeTask.cancel();
-		stopCharging(true);
-		for (Player gamePlayer : instance.players)
-			gamePlayer.playSound(player.getLocation(), Sound.FIZZ, 1, 1);
-		suicideAbility.sendCustomMessage("&e&l(!) &rYou calmed down");
 	}
 
 	/** The whole body goes white, the head too. */
