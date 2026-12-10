@@ -130,6 +130,8 @@ public class TNTClass extends BaseClass {
         tnt.setFuseTicks(TNT_FUSE_TICKS);
         // Everyone hears it where it is, so they can see it coming
         SoundManager.playSoundToAll(player, hit.getLocation(), Sound.FUSE, 1, 1);
+        // ...and the user hears it too, even when the target is too far for that one to reach them
+        SoundManager.playSoundToPlayer(player, Sound.FUSE, 1, 1);
 
         tntAbility.sendCustomMessage("&e&l(!) &rSpawning a TNT at &e" + hit.getName() + "'s &rlocation");
         tntAbility.use();
