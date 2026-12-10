@@ -12,6 +12,7 @@ import anthony.util.ItemHelper;
 import anthony.util.SoundManager;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Creature;
 import org.bukkit.entity.Creeper;
@@ -39,19 +40,24 @@ public class SummonerClass extends BaseClass {
 	private static final int SUMMONS_PER_KILL = 1;
 	private static final double SUMMON_SPEED = 2.0;
 
-	/** The mobs a Summons Call can spawn. The color is the one the Summons Call has while it is the next one. */
+	/**
+	 * The mobs a Summons Call can spawn. The color is the one the Summons Call has while it is the next one,
+	 * and the sound is played where the mob spawns.
+	 */
 	private enum SummonMob {
-		ZOMBIE(EntityType.ZOMBIE, "&2", "&7Spawns an armored Zombie"),
-		CREEPER(EntityType.CREEPER, "&a", "&7Spawns a charged Creeper", "&7Be careful!"),
-		SKELETON(EntityType.SKELETON, "&7", "&7Spawns a Skeleton with Flame");
+		ZOMBIE(EntityType.ZOMBIE, "&2", Sound.ZOMBIE_IDLE, "&7Spawns an armored Zombie"),
+		CREEPER(EntityType.CREEPER, "&a", Sound.CREEPER_HISS, "&7Spawns a charged Creeper", "&7Be careful!"),
+		SKELETON(EntityType.SKELETON, "&7", Sound.SKELETON_WALK, "&7Spawns a Skeleton with Flame");
 
 		private final EntityType type;
 		private final String color;
+		private final Sound sound;
 		private final String[] description;
 
-		SummonMob(EntityType type, String color, String... description) {
+		SummonMob(EntityType type, String color, Sound sound, String... description) {
 			this.type = type;
 			this.color = color;
+			this.sound = sound;
 			this.description = description;
 		}
 	}
@@ -205,6 +211,7 @@ public class SummonerClass extends BaseClass {
 					case CREEPER: spawnCreeper(hitLoc); break;
 					case SKELETON: spawnSkeleton(hitLoc); break;
 				}
+				SoundManager.playSoundToAll(player, hitLoc, mob.sound, 1, 1);
 			}
 		}, new ItemStack(Material.MONSTER_EGG));
 
