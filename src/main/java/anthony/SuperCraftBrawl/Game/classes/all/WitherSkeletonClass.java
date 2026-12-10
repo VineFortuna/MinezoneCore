@@ -98,6 +98,7 @@ public class WitherSkeletonClass extends BaseClass {
 				bowAbility.getAbilityNameRightClickMessage(),
 				"&7Apply &8&oWither &e" + (WITHER.getAmplifier() + 1) + " &7for &e" + WITHER.getDuration() / 20 + "s",
 				"",
+				"&7Shoots a big explosive",
 				"&7Has a &e" + RARE_SHOT_CHANCE_PERCENT + "% &7chance of doing double damage",
 				"",
 				"&7Shooting gives you &3&oSlowness&r &e" + (BOW_SLOWNESS.getAmplifier() + 1) + " &7for &e"
