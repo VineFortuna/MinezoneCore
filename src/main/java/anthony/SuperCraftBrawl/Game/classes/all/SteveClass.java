@@ -297,7 +297,7 @@ public class SteveClass extends BaseClass {
 		}
 
 		if (crafted) {
-			player.playSound(player.getLocation(), Sound.ANVIL_USE, 1, 1);
+			SoundManager.playSoundToAll(player, Sound.ANVIL_USE, 1, 1);
 			player.addPotionEffect(CRAFT_SPEED, true);
 			return;
 		}
