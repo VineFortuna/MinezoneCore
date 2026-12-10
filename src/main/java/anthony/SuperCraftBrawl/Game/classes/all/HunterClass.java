@@ -31,7 +31,7 @@ public class HunterClass extends BaseClass {
 	private final ItemStack bloodLustItem;
 	private final ItemStack dashItem;
 	private final ItemStack barrierItem;
-	private static final int MAX_BLOODLUST_AMOUNT = 8;
+	private static final int MAX_BLOODLUST_AMOUNT = 10;
 	private static final int STARTING_DASH_STACKS = 1;
 	private static final double DASH_SPEED = 1.6;
 	private final Ability dashAbility = new Ability("&6&lDash", player);
@@ -124,7 +124,7 @@ public class HunterClass extends BaseClass {
 		bloodLustItem.setAmount(bloodLust);
 		player.getInventory().setItem(8, bloodLustItem);
 
-		if (bloodLust < 8) return;
+		if (bloodLust < MAX_BLOODLUST_AMOUNT) return;
 		player.getInventory().remove(Material.REDSTONE);
 
 		Random rand = new Random();
