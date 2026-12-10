@@ -142,6 +142,8 @@ public class HunterClass extends BaseClass {
 		}
 
 		player.getInventory().addItem(potion);
+		// Same brewing sound as the Brewing Stand's potions, heard by everyone around the Hunter
+		SoundManager.playSoundToAll(player, Sound.SWIM, 1, 0.5f);
 		bloodLust = 0;
 
 		SoundManager.playSuccessfulHit(player);
