@@ -17,6 +17,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
 import anthony.util.ItemHelper;
+import anthony.util.SoundManager;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -190,6 +191,7 @@ public class MelonClass extends BaseClass {
 				event.setCancelled(true);
 			}
 			PermItems();
+			SoundManager.playItemPickup(player);
 		} else if (item != null && item.getType() == Material.MUSHROOM_SOUP
 				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
 			player.playSound(player.getLocation(), Sound.EAT, 1, 2);
