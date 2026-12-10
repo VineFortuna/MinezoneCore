@@ -32,7 +32,7 @@ public class TNTClass extends BaseClass {
 
     private static final double TNT_COOLDOWN = 10;
     /** The nearest enemy this many blocks around the player gets the TNT... */
-    private static final double TNT_RANGE = 20;
+    private static final double TNT_RANGE = 15;
     /** ...and this many blocks up and down. */
     private static final double TNT_RANGE_VERTICAL = 25;
     private static final int TNT_SPAWN_HEIGHT = 5;
