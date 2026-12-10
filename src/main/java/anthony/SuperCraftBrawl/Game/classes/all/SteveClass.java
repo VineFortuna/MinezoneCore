@@ -52,6 +52,9 @@ public class SteveClass extends BaseClass {
 	/** How many blocks high the double jump goes at each emerald tier (1, 2, 3), as the lore and chat show it. */
 	private static final int[] EMERALD_JUMP_BLOCKS = {8, 9, 10};
 
+	/** Crafting an upgrade gives this effect. Not ambient, so its particles show fully (ambient ones are faint). */
+	private static final PotionEffect CRAFT_SPEED = new PotionEffect(PotionEffectType.SPEED, 5 * 20, 1, false, true);
+
 	/** How long a mined ore stays on the ground before it disappears. */
 	private static final long ORE_DROP_TICKS = 20L;
 
@@ -125,7 +128,10 @@ public class SteveClass extends BaseClass {
 				oreLine(Ore.EMERALD, "&oDouble Jump&r " + jumpList() + " &7blocks"),
 				"",
 				"&7Emeralds can only be mined after",
-				"&7maxing out every other ore"
+				"&7maxing out every other ore",
+				"",
+				"&7On crafting, gain &b&o" + ItemHelper.getPotionEffectName(CRAFT_SPEED.getType()) + "&r &e"
+						+ (CRAFT_SPEED.getAmplifier() + 1) + " &7for &e" + CRAFT_SPEED.getDuration() / 20 + "s"
 		);
 	}
 
@@ -292,6 +298,7 @@ public class SteveClass extends BaseClass {
 
 		if (crafted) {
 			player.playSound(player.getLocation(), Sound.ANVIL_USE, 1, 1);
+			player.addPotionEffect(CRAFT_SPEED, true);
 			return;
 		}
 
