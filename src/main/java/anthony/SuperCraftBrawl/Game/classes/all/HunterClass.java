@@ -72,7 +72,7 @@ public class HunterClass extends BaseClass {
 				lore.get(1),
 				lore.get(2)
 		);
-		weapon.addUnsafeEnchantment(Enchantment.KNOCKBACK, 1);
+		weapon.addUnsafeEnchantment(Enchantment.KNOCKBACK, 2);
 		ItemHelper.setUnbreakable(weapon);
 
 		// Dash Item
