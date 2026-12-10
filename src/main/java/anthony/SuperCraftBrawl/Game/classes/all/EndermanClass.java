@@ -59,7 +59,7 @@ public class EndermanClass extends BaseClass {
             Material.STONE, Material.DIRT, Material.WOOD, Material.SAND, Material.SPONGE, Material.SANDSTONE,
             Material.WOOL, Material.STEP, Material.STAINED_GLASS, Material.STAINED_GLASS_PANE, Material.MONSTER_EGG,
             Material.SMOOTH_BRICK, Material.WOOD_STEP, Material.COBBLE_WALL, Material.QUARTZ_BLOCK,
-            Material.PRISMARINE, Material.RED_SANDSTONE
+            Material.PRISMARINE, Material.RED_SANDSTONE, Material.STAINED_CLAY, Material.CARPET
     ));
     /** Same, but only the first 2 bits of the data are the look. The rest is the direction. */
     private static final Set<Material> MASKED_DATA_BLOCKS = new HashSet<>(Arrays.asList(
