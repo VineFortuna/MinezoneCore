@@ -113,7 +113,7 @@ public class TNTClass extends BaseClass {
 
         // Right click: the TNT, on the closest enemy
         if (!tntAbility.isReady()) {
-            long seconds = tntAbility.getCooldownInstance().getRemainingCooldownSeconds() + 1;
+            long seconds = tntAbility.getCooldownInstance().getRemainingCooldownSeconds();
             tntAbility.sendCustomMessage("&c&l(!) &rYour " + tntAbility.getAbilityName()
                     + "&r is still regenerating for &a" + seconds + "s");
             return;
