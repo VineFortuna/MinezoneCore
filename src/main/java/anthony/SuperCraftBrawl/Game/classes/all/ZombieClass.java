@@ -135,7 +135,7 @@ public class ZombieClass extends BaseClass {
 			zombie.setCustomName(ChatColorHelper.color("&c" + player.getName() + "'s &eBaby Zombie"));
 			zombie.setTarget(instance.getNearestPlayer(player, zombie, 150));
 		}
-		player.playSound(player.getLocation(), Sound.ZOMBIE_HURT, 1, 1);
+		player.playSound(player.getLocation(), Sound.ZOMBIE_IDLE, 1, 1);
 	}
 
 	@Override
