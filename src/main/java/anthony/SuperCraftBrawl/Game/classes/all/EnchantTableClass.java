@@ -19,6 +19,9 @@ import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.util.Vector;
+import xyz.xenondevs.particle.ParticleBuilder;
+import xyz.xenondevs.particle.ParticleEffect;
 
 import java.util.*;
 
@@ -27,6 +30,7 @@ public class EnchantTableClass extends BaseClass {
 	private ItemStack weapon;
 	private ItemStack enchantItem;
 	private final Ability enchantAbility = new Ability("&d&lEnchant", player);
+	private static final double LIFESTEAL_HEALING = 0.75;
 	private static final int ON_HIT_EXP = 10;
 	private static final int ON_KILL_EXP = 50;
 	public static final int PER_LEVEL_EXP = 100;
@@ -90,9 +94,55 @@ public class EnchantTableClass extends BaseClass {
 
 		if (!(damageeEntity instanceof LivingEntity)) return;
 		LivingEntity damageeLivingEntity = (LivingEntity) damageeEntity;
+		checkLifesteal(damageeLivingEntity);
 
 		if (!(damageeLivingEntity instanceof Player)) return;
 		addExp(ON_HIT_EXP);
+	}
+
+	private void checkLifesteal(LivingEntity damageeLivingEntity) {
+		if (!hasEnchantment(Enchantment.LIFESTEAL.displayName)) return;
+		onLifesteal(damageeLivingEntity);
+	}
+
+	private void onLifesteal(LivingEntity damageeLivingEntity) {
+		player.setHealth(Math.min(player.getHealth() + LIFESTEAL_HEALING, player.getMaxHealth()));
+		displayLifestealParticles(damageeLivingEntity);
+		SoundManager.playSoundToAll(player, Sound.SILVERFISH_IDLE, 1, 0.5f);
+	}
+
+	private void displayLifestealParticles(LivingEntity damageeLivingEntity) {
+		ParticleBuilder particleBuilder = new ParticleBuilder(ParticleEffect.REDSTONE);
+		particleBuilder.setColor(java.awt.Color.PINK);
+
+		Location initialLocation = damageeLivingEntity.getEyeLocation();
+		Location finalLocation = player.getEyeLocation();
+		Vector direction = finalLocation.toVector().subtract(initialLocation.toVector());
+		double distance = direction.length();
+		direction.normalize();
+
+		for (double j = 0; j <= distance; j+= 0.5) {
+			Vector offset = direction.clone().multiply(j);
+			Location particleLocation = initialLocation.clone().add(offset);
+			particleBuilder.setLocation(particleLocation);
+			particleBuilder.display(instance.players);
+		}
+
+//		// Spawn particles randomly
+//		int particles = 15;
+//		double radius = 1.2;
+//		double yOffset = 2.2;
+//
+//		for (int i = 0; i < particles; i++) {
+//			// Generate random offsets within the radius
+//			double x = (Math.random() - 0.5) * radius;
+//			double z = (Math.random() - 0.5) * radius;
+//
+//			// Calculate location and display
+//			Location particleLocation = initialLocation.clone().add(x, yOffset, z);
+//			particleBuilder.setLocation(particleLocation);
+//			particleBuilder.display(instance.players);
+//		}
 	}
 
 	private boolean hasEnchantment(String searchString) {
@@ -199,6 +249,13 @@ public class EnchantTableClass extends BaseClass {
 
 	public enum Enchantment {
 
+		LIFESTEAL(
+				Material.APPLE,
+				"Lifesteal",
+				"&d&l",
+				1,
+				"&7Your hits heal you for &e" + ItemHelper.formatDouble(LIFESTEAL_HEALING / 2) + " &c❤"
+		),
 		SHARPNESS_2(
 				Material.DIAMOND,
 				"Sharpness II",
