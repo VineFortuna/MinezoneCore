@@ -2339,28 +2339,28 @@ public class Commands implements CommandExecutor, TabCompleter {
 				enchantTableClass.weakness = false;
 				enchantTableClass.weakness2 = false;
 				player.sendMessage(main.color("&eYou have now a Stick with Sharpness 3"));
-				player.sendMessage(main.color("&eWeapon damage: 3.75"));
+				player.sendMessage(main.color("&eWeapon damage: 4.75 &7(1 fist + 3.75 Sharpness)"));
 				break;
 			case 3:
 				weapon = new ItemStack(Material.WOOD_SWORD);
 				enchantTableClass.weakness = true;
 				enchantTableClass.weakness2 = false;
-				player.sendMessage(main.color("&eYou have now permanent Weakness 1 (0.25 damage reduction)"));
-				player.sendMessage(main.color("&eWeapon damage: 3.75"));
+				player.sendMessage(main.color("&eYou have now permanent Weakness 1 (0.5 damage reduction)"));
+				player.sendMessage(main.color("&eWeapon damage: 4.5"));
 				break;
 			case 4:
 				weapon = new ItemStack(Material.WOOD_SWORD);
 				enchantTableClass.weakness = false;
 				enchantTableClass.weakness2 = true;
-				player.sendMessage(main.color("&eYou have now permanent Weakness 2 (0.50 damage reduction)"));
-				player.sendMessage(main.color("&eWeapon damage: 3.5"));
+				player.sendMessage(main.color("&eYou have now permanent Weakness 2 (1 damage reduction)"));
+				player.sendMessage(main.color("&eWeapon damage: 4"));
 				break;
 			default:
 				weapon = new ItemStack(Material.WOOD_SWORD);
 				enchantTableClass.weakness = false;
 				enchantTableClass.weakness2 = false;
 				player.sendMessage(main.color("&eDefault version: Wooden Sword"));
-				player.sendMessage(main.color("&eWeapon damage: 4.0"));
+				player.sendMessage(main.color("&eWeapon damage: 5 &7(1 fist + 4 sword)"));
 				break;
 		}
 
