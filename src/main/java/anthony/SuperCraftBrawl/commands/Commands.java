@@ -2306,7 +2306,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 		enchantTableClass.addExp(levels * EnchantTableClass.PER_LEVEL_EXP);
 	}
 
-	// Testing command for the Enchant Table rework: /etv <version(2-4)>
+	// Testing command for the Enchant Table rework: /etv <version(2-6)>
 	private void enchantTableVersionCommand(Player player, String[] args) {
 		if (!player.hasPermission("scb.admin")) {
 			player.sendMessage(main.color("&c&l(!) &rYou do not have permission for that!"));
@@ -2314,7 +2314,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 		}
 
 		if (args.length < 1) {
-			player.sendMessage(main.color("&c&l(!) &rUsage: &e/etv <version(2-4)>"));
+			player.sendMessage(main.color("&c&l(!) &rUsage: &e/etv <version(2-6)>"));
 			return;
 		}
 
@@ -2331,6 +2331,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 		EnchantTableClass enchantTableClass = (EnchantTableClass) baseClass;
 
 		ItemStack weapon;
+		enchantTableClass.customWeaponDamage = null; // Only versions 5 and 6 set the sword's damage with NBT
 
 		switch (version) {
 			case 2:
@@ -2354,6 +2355,17 @@ public class Commands implements CommandExecutor, TabCompleter {
 				enchantTableClass.weakness2 = true;
 				player.sendMessage(main.color("&eYou have now permanent Weakness 2 (1 damage reduction)"));
 				player.sendMessage(main.color("&eWeapon damage: 4"));
+				break;
+			case 5:
+			case 6:
+				weapon = new ItemStack(Material.WOOD_SWORD);
+				enchantTableClass.weakness = false;
+				enchantTableClass.weakness2 = false;
+				enchantTableClass.customWeaponDamage = version == 5 ? 3.0 : 3.5;
+				String bonus = ItemHelper.formatDouble(enchantTableClass.customWeaponDamage);
+				String hitDamage = ItemHelper.formatDouble(enchantTableClass.customWeaponDamage + 1); // + the fist's 1
+				player.sendMessage(main.color("&eYou have now a Wooden Sword with +" + bonus + " Attack Damage (NBT)"));
+				player.sendMessage(main.color("&eWeapon damage: " + hitDamage + " &7(Boomerang too)"));
 				break;
 			default:
 				weapon = new ItemStack(Material.WOOD_SWORD);

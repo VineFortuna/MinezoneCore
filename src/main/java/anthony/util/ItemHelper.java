@@ -681,6 +681,36 @@ public class ItemHelper {
 	 * @param value The double to be formatted.
 	 * @return A formatted string representation of the double value.
 	 */
+	private static final UUID ATTACK_DAMAGE_MODIFIER_UUID = UUID.fromString("4c7a1f5e-2d3b-4e8a-9f6c-1b2d3e4f5a6b");
+
+	/**
+	 * Replaces the item's attack damage bonus by writing its AttributeModifiers NBT, as 1.8 has no Attribute API.
+	 * The amount is added on top of the player's base damage of 1, like the +4 a wooden sword gives by default
+	 * (5 damage in total). The item is changed in place, and Bukkit's ItemMeta keeps the modifier through later
+	 * name, lore and enchant changes.
+	 */
+	public static ItemStack setAttackDamage(ItemStack item, double amount) {
+		net.minecraft.server.v1_8_R3.ItemStack nmsItem = org.bukkit.craftbukkit.v1_8_R3.inventory.CraftItemStack.asNMSCopy(item);
+		net.minecraft.server.v1_8_R3.NBTTagCompound tag =
+				nmsItem.hasTag() ? nmsItem.getTag() : new net.minecraft.server.v1_8_R3.NBTTagCompound();
+
+		net.minecraft.server.v1_8_R3.NBTTagCompound modifier = new net.minecraft.server.v1_8_R3.NBTTagCompound();
+		modifier.setString("AttributeName", "generic.attackDamage");
+		modifier.setString("Name", "generic.attackDamage");
+		modifier.setDouble("Amount", amount);
+		modifier.setInt("Operation", 0);
+		modifier.setLong("UUIDMost", ATTACK_DAMAGE_MODIFIER_UUID.getMostSignificantBits());
+		modifier.setLong("UUIDLeast", ATTACK_DAMAGE_MODIFIER_UUID.getLeastSignificantBits());
+
+		net.minecraft.server.v1_8_R3.NBTTagList modifiers = new net.minecraft.server.v1_8_R3.NBTTagList();
+		modifiers.add(modifier);
+		tag.set("AttributeModifiers", modifiers);
+		nmsItem.setTag(tag);
+
+		item.setItemMeta(org.bukkit.craftbukkit.v1_8_R3.inventory.CraftItemStack.getItemMeta(nmsItem));
+		return item;
+	}
+
 	public static String formatDouble(double value) {
 		return (value % 1 == 0) ? String.valueOf((int) value) : String.valueOf(value);
 	}

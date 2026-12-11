@@ -111,6 +111,7 @@ public class EnchantTableAbilityGUI implements InventoryProvider {
             ItemHelper.addRightClickMessage(weapon);
         }
         ItemHelper.setGlowing(weapon, true);
+        enchantTableClass.applyCustomWeaponDamage();
         player.getInventory().setItem(0, weapon);
     }
 

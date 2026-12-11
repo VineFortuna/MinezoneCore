@@ -58,6 +58,7 @@ public class EnchantTableClass extends BaseClass {
 	private static final double SHARPNESS_DAMAGE_PER_LEVEL = 1.25;
 	private static final double WEAKNESS_DAMAGE_PER_LEVEL = 0.5;
 	private static final double STRENGTH_MULTIPLIER_PER_LEVEL = 1.3;
+	public Double customWeaponDamage; // testing: the sword's Attack Damage bonus set with NBT by /etv 5 and 6, or null
 
 	public EnchantTableClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -401,6 +402,7 @@ public class EnchantTableClass extends BaseClass {
 	@Override
 	public void setItems(Inventory playerInv) {
 		removeAllEnchantments(weapon);
+		applyCustomWeaponDamage();
 		playerInv.setItem(0, weapon);
 		playerInv.setItem(1, enchantItem);
 		if (weakness) {
@@ -463,8 +465,10 @@ public class EnchantTableClass extends BaseClass {
 		return Math.max(0, attackDamage * strengthMultiplier) + sharpnessLevel * SHARPNESS_DAMAGE_PER_LEVEL;
 	}
 
-	// The weapon's Attack Damage bonus: the item's vanilla default
+	// The weapon's Attack Damage bonus: the NBT one from /etv 5 and 6, otherwise the item's vanilla default
 	private double getWeaponAttackBonus() {
+		if (customWeaponDamage != null) return customWeaponDamage;
+
 		switch (weapon.getType()) {
 			case WOOD_SWORD:
 			case GOLD_SWORD:
@@ -478,6 +482,12 @@ public class EnchantTableClass extends BaseClass {
 			default:
 				return 0; // A stick, or anything else with no Attack Damage bonus
 		}
+	}
+
+	// Rewrites the sword's NBT damage, so it's kept however the sword was rebuilt (enchanting, dying)
+	public void applyCustomWeaponDamage() {
+		if (customWeaponDamage == null) return;
+		ItemHelper.setAttackDamage(weapon, customWeaponDamage);
 	}
 
 	public enum Enchantment {
