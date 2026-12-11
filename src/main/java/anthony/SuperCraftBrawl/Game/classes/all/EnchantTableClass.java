@@ -35,6 +35,7 @@ public class EnchantTableClass extends BaseClass {
 	private static final double BLEEDING_TOTAL_DAMAGE = 2;
 	private static final double BLEEDING_DURATION = 4;
 	private static final double BLEEDING_PROC_INTERVAL_SECONDS = 1;
+	private static final double FIRE_ASPECT_DURATION_SECONDS = 4;
 	private static final int ON_HIT_EXP = 10;
 	private static final int ON_KILL_EXP = 50;
 	public static final int PER_LEVEL_EXP = 100;
@@ -101,6 +102,7 @@ public class EnchantTableClass extends BaseClass {
 		LivingEntity damageeLivingEntity = (LivingEntity) damageeEntity;
 		checkLifesteal(damageeLivingEntity);
 		checkBleeding(damageeLivingEntity);
+		checkFireAspect(damageeLivingEntity);
 
 		if (!(damageeLivingEntity instanceof Player)) return;
 		addExp(ON_HIT_EXP);
@@ -114,6 +116,11 @@ public class EnchantTableClass extends BaseClass {
 	private void checkBleeding(LivingEntity damageeLivingEntity) {
 		if (!hasEnchantment(Enchantment.BLEEDING.displayName)) return;
 		onBleeding(damageeLivingEntity);
+	}
+
+	private void checkFireAspect(LivingEntity damageeLivingEntity) {
+		if (!hasEnchantment(Enchantment.FIRE_ASPECT_1.displayName)) return;
+		onFireAspect(damageeLivingEntity);
 	}
 
 	private void onLifesteal(LivingEntity damageeLivingEntity) {
@@ -227,6 +234,10 @@ public class EnchantTableClass extends BaseClass {
 			particleBuilder.setLocation(particleLocation);
 			particleBuilder.display(instance.players);
 		}
+	}
+
+	private void onFireAspect(Entity damageeEntity) {
+		damageeEntity.setFireTicks((int) (FIRE_ASPECT_DURATION_SECONDS * 20));
 	}
 
 	private boolean hasEnchantment(String searchString) {
@@ -347,6 +358,13 @@ public class EnchantTableClass extends BaseClass {
 				2,
 				"&7Your hits apply Bleeding",
 				"&7Dealing &e" + ItemHelper.formatDouble(BLEEDING_TOTAL_DAMAGE / 2) + " &c❤ &7of damage over &a" + ItemHelper.formatDouble(BLEEDING_DURATION) + "&as"
+		),
+		FIRE_ASPECT_1(
+				Material.BLAZE_POWDER,
+				"Fire Aspect I",
+				"&c&l",
+				2,
+				"&7Your hits set the player on fire for &a" + ItemHelper.formatDouble(FIRE_ASPECT_DURATION_SECONDS) + "&as"
 		),
 		SHARPNESS_2(
 				Material.DIAMOND,
