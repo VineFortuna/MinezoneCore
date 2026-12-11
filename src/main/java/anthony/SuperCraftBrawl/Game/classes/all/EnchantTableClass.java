@@ -103,6 +103,7 @@ public class EnchantTableClass extends BaseClass {
 		checkLifesteal(damageeLivingEntity);
 		checkBleeding(damageeLivingEntity);
 		checkFireAspect(damageeLivingEntity);
+		checkKnockback(damageeEntity);
 
 		if (!(damageeLivingEntity instanceof Player)) return;
 		addExp(ON_HIT_EXP);
@@ -121,6 +122,11 @@ public class EnchantTableClass extends BaseClass {
 	private void checkFireAspect(LivingEntity damageeLivingEntity) {
 		if (!hasEnchantment(Enchantment.FIRE_ASPECT_1.displayName)) return;
 		onFireAspect(damageeLivingEntity);
+	}
+
+	private void checkKnockback(Entity entity) {
+		if (!hasEnchantment(Enchantment.KNOCKBACK_3.displayName)) return;
+		onKnockback(entity);
 	}
 
 	private void onLifesteal(LivingEntity damageeLivingEntity) {
@@ -238,6 +244,17 @@ public class EnchantTableClass extends BaseClass {
 
 	private void onFireAspect(Entity damageeEntity) {
 		damageeEntity.setFireTicks((int) (FIRE_ASPECT_DURATION_SECONDS * 20));
+	}
+
+	private void onKnockback(Entity damageeEntity) {
+		applyKnockback(damageeEntity, player, 3.0);
+	}
+
+	public void applyKnockback(Entity damagee, Player damager, double strength) {
+		Vector direction = damagee.getLocation().toVector().subtract(damager.getLocation().toVector()).normalize();
+		Vector knockback = direction.multiply(strength);
+		knockback.setY(0.2);
+		damagee.setVelocity(knockback);
 	}
 
 	private boolean hasEnchantment(String searchString) {
@@ -365,6 +382,13 @@ public class EnchantTableClass extends BaseClass {
 				"&c&l",
 				2,
 				"&7Your hits set the player on fire for &a" + ItemHelper.formatDouble(FIRE_ASPECT_DURATION_SECONDS) + "&as"
+		),
+		KNOCKBACK_3(
+				Material.GOLD_INGOT,
+				"Knockback III",
+				"&e&l",
+				2,
+				"&7Your hits do a lot of knockback"
 		),
 		SHARPNESS_2(
 				Material.DIAMOND,
