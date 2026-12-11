@@ -19,6 +19,7 @@ import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import xyz.xenondevs.particle.ParticleBuilder;
 import xyz.xenondevs.particle.ParticleEffect;
@@ -31,9 +32,13 @@ public class EnchantTableClass extends BaseClass {
 	private ItemStack enchantItem;
 	private final Ability enchantAbility = new Ability("&d&lEnchant", player);
 	private static final double LIFESTEAL_HEALING = 0.75;
+	private static final double BLEEDING_TOTAL_DAMAGE = 2;
+	private static final double BLEEDING_DURATION = 4;
+	private static final double BLEEDING_PROC_INTERVAL_SECONDS = 1;
 	private static final int ON_HIT_EXP = 10;
 	private static final int ON_KILL_EXP = 50;
 	public static final int PER_LEVEL_EXP = 100;
+	private final Map<LivingEntity, BukkitRunnable> bleedingEntities = new HashMap<>();
 
 	public int totalLevels = 0; // testing
 	public int totalExp = 0; // testing
@@ -95,6 +100,7 @@ public class EnchantTableClass extends BaseClass {
 		if (!(damageeEntity instanceof LivingEntity)) return;
 		LivingEntity damageeLivingEntity = (LivingEntity) damageeEntity;
 		checkLifesteal(damageeLivingEntity);
+		checkBleeding(damageeLivingEntity);
 
 		if (!(damageeLivingEntity instanceof Player)) return;
 		addExp(ON_HIT_EXP);
@@ -103,6 +109,11 @@ public class EnchantTableClass extends BaseClass {
 	private void checkLifesteal(LivingEntity damageeLivingEntity) {
 		if (!hasEnchantment(Enchantment.LIFESTEAL.displayName)) return;
 		onLifesteal(damageeLivingEntity);
+	}
+
+	private void checkBleeding(LivingEntity damageeLivingEntity) {
+		if (!hasEnchantment(Enchantment.BLEEDING.displayName)) return;
+		onBleeding(damageeLivingEntity);
 	}
 
 	private void onLifesteal(LivingEntity damageeLivingEntity) {
@@ -143,6 +154,79 @@ public class EnchantTableClass extends BaseClass {
 //			particleBuilder.setLocation(particleLocation);
 //			particleBuilder.display(instance.players);
 //		}
+	}
+
+	private void onBleeding(LivingEntity damageeLivingEntity) {
+		long ticksPerProc = (long) (BLEEDING_PROC_INTERVAL_SECONDS * 20);
+		double damagePerProc = (BLEEDING_TOTAL_DAMAGE / BLEEDING_DURATION) / ((double) 20 / ticksPerProc);
+		double durationInTicks = BLEEDING_DURATION *  ((double) 20 / ticksPerProc);
+
+		checkIfIsAlreadyBleeding(damageeLivingEntity);
+
+		new BukkitRunnable() {
+			int ticks = 0;
+			@Override
+			public void run() {
+				boolean isDamageeDead;
+				if (damageeLivingEntity instanceof Player) {
+					Player damageePlayer = (Player) damageeLivingEntity;
+					isDamageeDead = checkIfDead(damageePlayer, instance);
+				} else isDamageeDead = damageeLivingEntity.isDead();
+
+				if (ticks > durationInTicks || isDamageeDead) {
+					this.cancel();
+					return;
+				}
+				applyBleed(damageeLivingEntity, damagePerProc);
+				bleedingEntities.put(damageeLivingEntity, this);
+				ticks++;
+			}
+		}.runTaskTimer(instance.getGameManager().getMain(), 0, ticksPerProc);
+	}
+
+	private void checkIfIsAlreadyBleeding(LivingEntity damageeLivingEntity) {
+		if (bleedingEntities.containsKey(damageeLivingEntity)) {
+			bleedingEntities.get(damageeLivingEntity).cancel();
+			bleedingEntities.remove(damageeLivingEntity);
+		}
+	}
+
+	private void applyBleed(LivingEntity damageeLivingEntity, double damage) {
+		double animationDamage = 0;
+		double currentHealth = damageeLivingEntity.getHealth();
+		double newHealth = Math.max(0, currentHealth - damage);
+		if (newHealth == 0) {
+			newHealth = 1;
+			EntityDamageEvent damageEvent = new EntityDamageEvent(damageeLivingEntity, EntityDamageEvent.DamageCause.VOID, 1.0);
+			instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
+			animationDamage = damageEvent.getDamage();
+		}
+		damageeLivingEntity.setHealth(newHealth);
+		damageeLivingEntity.damage(animationDamage);
+		// Particles
+		displayBleedingParticles(damageeLivingEntity);
+	}
+
+	private void displayBleedingParticles(LivingEntity damageeLivingEntity) {
+		ParticleBuilder particleBuilder = new ParticleBuilder(ParticleEffect.REDSTONE);
+
+		Location location = damageeLivingEntity.getLocation();
+
+		// Spawn particles randomly around the player's upper body
+		int particles = 15;
+		double radius = 1.2;
+		double yOffset = 2.2;
+
+		for (int i = 0; i < particles; i++) {
+			// Generate random offsets within the radius
+			double x = (Math.random() - 0.5) * radius;
+			double z = (Math.random() - 0.5) * radius;
+
+			// Calculate location and display
+			Location particleLocation = location.clone().add(x, yOffset, z);
+			particleBuilder.setLocation(particleLocation);
+			particleBuilder.display(instance.players);
+		}
 	}
 
 	private boolean hasEnchantment(String searchString) {
@@ -255,6 +339,14 @@ public class EnchantTableClass extends BaseClass {
 				"&d&l",
 				1,
 				"&7Your hits heal you for &e" + ItemHelper.formatDouble(LIFESTEAL_HEALING / 2) + " &c❤"
+		),
+		BLEEDING(
+				Material.REDSTONE,
+				"Bleeding",
+				"&4&l",
+				2,
+				"&7Your hits apply Bleeding",
+				"&7Dealing &e" + ItemHelper.formatDouble(BLEEDING_TOTAL_DAMAGE / 2) + " &c❤ &7of damage over &a" + ItemHelper.formatDouble(BLEEDING_DURATION) + "&as"
 		),
 		SHARPNESS_2(
 				Material.DIAMOND,
