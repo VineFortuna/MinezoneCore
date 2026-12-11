@@ -2,6 +2,7 @@ package anthony.SuperCraftBrawl.gui.games;
 
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.SuperCraftBrawl.Game.GameSettings;
 import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.bots.BotDifficulty;
 import anthony.bots.BotManager;
@@ -22,11 +23,16 @@ import java.util.Locale;
 /*
  * The Bots item of a custom game's lobby: the host or co-host adds bots to the game, choosing how well each plays, and
  * takes them out again. Bots stay in the game for its next rounds, and go when the game is closed.
+ * It also changes how they behave: AFK Bots (they stand still, as test dummies) and 1vALL (they only go for real
+ * players), which carry over to the next rounds like the Game Modifiers.
  */
 public class BotsGUI implements InventoryProvider {
 
-    private static final int ROWS = 4;
+    private static final int ROWS = 5;
     private static final int DIFFICULTY_ROW = 1;
+    private static final int BEHAVIOR_ROW = 3;
+    private static final int AFK_COLUMN = 3;
+    private static final int ONE_VS_ALL_COLUMN = 5;
     private static final int INFO_COLUMN = 3;
     private static final int CLEAR_COLUMN = 5;
     private static final int SHIFT_CLICK_AMOUNT = 5;
@@ -75,6 +81,23 @@ public class BotsGUI implements InventoryProvider {
                     ClickableItem.of(difficultyItem(difficulty, WOOL[i]), e -> click(player, difficulty, e)));
         }
 
+        GameSettings settings = game.getGameSettings();
+        contents.set(BEHAVIOR_ROW, AFK_COLUMN, ClickableItem.of(toggleItem(Material.ARMOR_STAND, "AFK Bots", settings.botsAfk,
+                "&7Bots don't move or fight: they",
+                "&7spawn and stand still, as test",
+                "&7dummies"), e -> {
+            settings.botsAfk = !settings.botsAfk;
+            toggled(player, "AFK Bots", settings.botsAfk);
+            draw(player, contents);
+        }));
+        contents.set(BEHAVIOR_ROW, ONE_VS_ALL_COLUMN, ClickableItem.of(toggleItem(Material.DIAMOND_SWORD, "1vALL", settings.botsOneVsAll,
+                "&7Bots only go for real players,",
+                "&7never for each other"), e -> {
+            settings.botsOneVsAll = !settings.botsOneVsAll;
+            toggled(player, "1vALL", settings.botsOneVsAll);
+            draw(player, contents);
+        }));
+
         contents.set(ROWS - 1, INFO_COLUMN, ClickableItem.empty(ItemHelper.setDetails(new ItemStack(Material.PAPER),
                 main.color("&6&lBots"),
                 "",
@@ -95,6 +118,24 @@ public class BotsGUI implements InventoryProvider {
                     : "&2&l(!) &rRemoved &e" + removed + " &r" + (removed == 1 ? "bot" : "bots") + "."));
             draw(player, contents);
         }));
+    }
+
+    private ItemStack toggleItem(Material material, String name, boolean enabled, String... description) {
+        String[] lore = new String[description.length + 4];
+        System.arraycopy(description, 0, lore, 0, description.length);
+        lore[description.length] = "";
+        lore[description.length + 1] = "&fStatus: " + (enabled ? "&aEnabled" : "&cDisabled");
+        lore[description.length + 2] = "";
+        lore[description.length + 3] = "&eClick &7to " + (enabled ? "disable" : "enable");
+
+        ItemStack item = ItemHelper.setDetails(new ItemStack(material), main.color((enabled ? "&a&l" : "&c&l") + name), lore);
+        ItemHelper.setHideFlags(item, true);
+        return ItemHelper.setGlowing(item, enabled);
+    }
+
+    private void toggled(Player player, String name, boolean enabled) {
+        SoundManager.playClickSound(player);
+        player.sendMessage(main.color("&2&l(!) &r" + name + " is now " + (enabled ? "&aenabled" : "&cdisabled") + "&r."));
     }
 
     private ItemStack difficultyItem(BotDifficulty difficulty, short woolColor) {

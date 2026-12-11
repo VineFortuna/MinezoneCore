@@ -87,7 +87,12 @@ final class Bot {
 
 		applyPush();
 		if (body.isOnGround()) airJumpUsed = false;
-		(game() != null ? fighterBrain : lobbyBrain).tick(this);
+		GameInstance game = game();
+		if (game != null && game.getGameSettings().botsAfk) {
+			body.stopWalking(); // AFK Bots: it stands there like a test dummy, though it still falls and is knocked back
+		} else {
+			(game != null ? fighterBrain : lobbyBrain).tick(this);
+		}
 		body.update();
 		sendMoveEvent();
 
