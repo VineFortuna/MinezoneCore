@@ -5,6 +5,7 @@ import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.christmas.ReindeerFlight;
+import anthony.SuperCraftBrawl.Game.classes.all.EnchantTableClass;
 import anthony.SuperCraftBrawl.Game.classes.all.GrinchClass;
 import anthony.SuperCraftBrawl.Game.classes.all.SantaClass;
 import anthony.SuperCraftBrawl.Game.map.DuosMaps;
@@ -2002,6 +2003,26 @@ public class GameManager implements Listener, PluginMessageListener {
 	@SuppressWarnings("deprecation")
 	@EventHandler(priority = EventPriority.HIGHEST)
 	public void OnEntityDamage(EntityDamageEvent event) {
+		// Non-player LivingEntity doDamage event (EnchantTable only)
+		if (event instanceof EntityDamageByEntityEvent) {
+			EntityDamageByEntityEvent damageEvent = (EntityDamageByEntityEvent) event;
+
+			if (!(damageEvent.getEntity() instanceof Player)) {
+				if (damageEvent.getDamager() instanceof Player) {
+					Player damager = (Player) damageEvent.getDamager();
+					GameInstance instance = GetInstanceOfPlayer(damager);
+					if (instance != null) {
+						BaseClass baseClass = instance.classes.get(damager);
+
+						if (baseClass instanceof EnchantTableClass) {
+							EnchantTableClass enchantTableClass = (EnchantTableClass) baseClass;
+							enchantTableClass.doDamage(damageEvent);
+						}
+					}
+				}
+			}
+		}
+
 		if (event.getEntity() instanceof Player) {
 			Player player = (Player) event.getEntity();
 
