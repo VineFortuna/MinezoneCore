@@ -54,6 +54,11 @@ public class EnchantTableClass extends BaseClass {
 	public boolean weakness; // testing
 	public boolean weakness2; // testing
 
+	private static final double PLAYER_BASE_DAMAGE = 1; // A player's fist, which the weapon's Attack Damage is added on top of
+	private static final double SHARPNESS_DAMAGE_PER_LEVEL = 1.25;
+	private static final double WEAKNESS_DAMAGE_PER_LEVEL = 0.5;
+	private static final double STRENGTH_MULTIPLIER_PER_LEVEL = 1.3;
+
 	public EnchantTableClass(GameInstance instance, Player player) {
 		super(instance, player);
 		createArmor(
@@ -357,21 +362,7 @@ public class EnchantTableClass extends BaseClass {
 					checkLifesteal(playerHit);
 					checkKnockback(playerHit);
 
-					double damage = 4;
-					if (weakness) damage -= 0.25;
-					else if (weakness2) damage -= 0.50;
-
-					int damageEnchants = 0;
-
-					if (hasEnchantment(Enchantment.SHARPNESS_2.displayName)) damage += 2.5;
-//					if (hasEnchantment(Enchantment.BLEEDING.displayName)) damageEnchants++;
-//					if (hasEnchantment(Enchantment.FIRE_ASPECT_1.displayName)) damageEnchants++;
-
-//					damage -= damageEnchants;
-
-//					EntityDamageEvent damageEvent = new EntityDamageEvent(playerHit, EntityDamageEvent.DamageCause.ENTITY_ATTACK, damage);
-//					instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
-					playerHit.damage(damage, player);
+					playerHit.damage(getMeleeDamage(), player);
 					playBoomerangSound(playerHit.getLocation());
 				} else {
 					Location hitLoc = this.getBaseProj().getEntity().getLocation();
@@ -448,6 +439,45 @@ public class EnchantTableClass extends BaseClass {
 
 	public void setWeapon(ItemStack weapon) {
 		this.weapon = weapon;
+	}
+
+	/**
+	 * The damage a melee hit with the weapon deals, before armor and critical hits, worked out the way 1.8 does it:
+	 * the Attack Damage attribute (fist + weapon bonus - Weakness, times Strength), then Sharpness on top.
+	 * The Boomerang throw uses it, so throwing the sword always hits as hard as swinging it.
+	 */
+	private double getMeleeDamage() {
+		double attackDamage = PLAYER_BASE_DAMAGE + getWeaponAttackBonus();
+		double strengthMultiplier = 1;
+
+		for (PotionEffect effect : player.getActivePotionEffects()) {
+			int level = effect.getAmplifier() + 1;
+			if (effect.getType().equals(PotionEffectType.WEAKNESS)) {
+				attackDamage -= WEAKNESS_DAMAGE_PER_LEVEL * level;
+			} else if (effect.getType().equals(PotionEffectType.INCREASE_DAMAGE)) {
+				strengthMultiplier += STRENGTH_MULTIPLIER_PER_LEVEL * level;
+			}
+		}
+
+		double sharpnessLevel = weapon.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.DAMAGE_ALL);
+		return Math.max(0, attackDamage * strengthMultiplier) + sharpnessLevel * SHARPNESS_DAMAGE_PER_LEVEL;
+	}
+
+	// The weapon's Attack Damage bonus: the item's vanilla default
+	private double getWeaponAttackBonus() {
+		switch (weapon.getType()) {
+			case WOOD_SWORD:
+			case GOLD_SWORD:
+				return 4;
+			case STONE_SWORD:
+				return 5;
+			case IRON_SWORD:
+				return 6;
+			case DIAMOND_SWORD:
+				return 7;
+			default:
+				return 0; // A stick, or anything else with no Attack Damage bonus
+		}
 	}
 
 	public enum Enchantment {
