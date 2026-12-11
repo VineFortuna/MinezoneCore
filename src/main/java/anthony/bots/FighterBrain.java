@@ -391,7 +391,9 @@ final class FighterBrain implements BotBrain {
 	// -----------------------------------------------------------------------
 
 	private void updateTarget(GameInstance game, Bot bot, Location me) {
-		boolean stillGood = isValidTarget(game, bot.player(), target);
+		// 1vALL: only real players, as long as one is still alive; after that the bots fight each other
+		boolean humansOnly = game.getGameSettings().botsOneVsAll && isAnyHumanAlive(game);
+		boolean stillGood = isValidTarget(game, bot.player(), target) && !(humansOnly && manager.isBot(target));
 		if (--ticksUntilRetarget > 0 && stillGood) return;
 		ticksUntilRetarget = MIN_RETARGET_TICKS + random.nextInt(RETARGET_SPREAD_TICKS);
 
@@ -399,6 +401,7 @@ final class FighterBrain implements BotBrain {
 		double closestDistance = Double.MAX_VALUE;
 		for (Player candidate : game.players) {
 			if (!isValidTarget(game, bot.player(), candidate)) continue;
+			if (humansOnly && manager.isBot(candidate)) continue;
 			double distance = candidate.getLocation().distanceSquared(me);
 			if (distance < closestDistance) {
 				closest = candidate;
@@ -418,6 +421,19 @@ final class FighterBrain implements BotBrain {
 			aim.reset();
 			navigator.clear();
 		}
+	}
+
+	/**
+	 * Whether a real player is still alive in the game: with lives left, even while waiting to respawn or spawn protected,
+	 * so the bots don't turn on each other every time they die.
+	 */
+	private boolean isAnyHumanAlive(GameInstance game) {
+		for (Player candidate : game.players) {
+			if (manager.isBot(candidate) || !candidate.isOnline()) continue;
+			BaseClass playing = game.classes.get(candidate);
+			if (playing != null && playing.getLives() > 0) return true;
+		}
+		return false;
 	}
 
 	private boolean isValidTarget(GameInstance game, Player me, Player candidate) {

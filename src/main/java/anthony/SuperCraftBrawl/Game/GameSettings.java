@@ -62,6 +62,8 @@ public class GameSettings {
     public int effectRouletteSeconds; // Effect Roulette: how often everyone gets a random effect, 0 = off
     public Set<ClassType> enabledClasses; // classes players may pick in a private game
     public Set<GameLootDrops> enabledDrops; // items lightning drops can be (none = all of them)
+    public boolean botsAfk; // AFK Bots: the bots of a custom game stand still and do nothing (test dummies)
+    public boolean botsOneVsAll; // 1vALL: the bots of a custom game only go for real players, never for each other
 
 	public GameSettings(GameInstance game) {
 		this.game = game;
@@ -88,6 +90,8 @@ public class GameSettings {
             this.enabledClasses.add(type); // default: every non-vaulted class
         }
         this.enabledDrops = EnumSet.allOf(GameLootDrops.class);
+        this.botsAfk = false;
+        this.botsOneVsAll = false;
 	}
 
 	/** Takes over another game's Game Modifiers - a custom game's next round keeps the leader's settings. */
@@ -111,6 +115,8 @@ public class GameSettings {
 		this.enabledClasses.addAll(other.enabledClasses);
 		this.enabledDrops.clear();
 		this.enabledDrops.addAll(other.enabledDrops);
+		this.botsAfk = other.botsAfk;
+		this.botsOneVsAll = other.botsOneVsAll;
 	}
 
 	/** The Class List is untouched: every non-vaulted class (none enabled also falls back to those). */
