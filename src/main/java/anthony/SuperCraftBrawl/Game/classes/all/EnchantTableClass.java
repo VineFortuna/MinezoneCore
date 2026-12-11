@@ -85,8 +85,8 @@ public class EnchantTableClass extends BaseClass {
 				"",
 				"&7You keep your exp on death",
 				"",
-				"&7On hit: &a" + ON_HIT_EXP + "&7exp",
-				"&7On kill: &a" + ON_KILL_EXP + "&7exp",
+				"&7On hit: &a" + ON_HIT_EXP + " &7exp",
+				"&7On kill: &a" + ON_KILL_EXP + " &7exp",
 				"&7Level up amount: &a" + PER_LEVEL_EXP + " &7exp"
 		);
 	}
