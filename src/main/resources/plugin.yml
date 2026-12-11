@@ -149,6 +149,12 @@ commands:
       aliases: sn
    heal:
       description: Fully heals the player
+   enchanttable:
+      description: Adds Xp to enchanttable class
+      aliases: et
+   enchanttableversion:
+      description: Changes enchanttable version for testing
+      aliases: etv
    practice:
       description: SCB Practice Mode (BETA)
    fishing:

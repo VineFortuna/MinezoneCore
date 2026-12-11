@@ -21,6 +21,8 @@ import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import xyz.xenondevs.particle.ParticleBuilder;
@@ -46,6 +48,11 @@ public class EnchantTableClass extends BaseClass {
 
 	public int totalLevels = 0; // testing
 	public int totalExp = 0; // testing
+	private static final PotionEffect weaknessEffect = new PotionEffect(PotionEffectType.WEAKNESS, 999999999, 0, false, true); // testing
+	private static final PotionEffect weaknessEffect2 = new PotionEffect(PotionEffectType.WEAKNESS, 999999999, 1, false, true); // testing
+
+	public boolean weakness; // testing
+	public boolean weakness2; // testing
 
 	public EnchantTableClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -351,6 +358,8 @@ public class EnchantTableClass extends BaseClass {
 					checkKnockback(playerHit);
 
 					double damage = 4;
+					if (weakness) damage -= 0.25;
+					else if (weakness2) damage -= 0.50;
 
 					int damageEnchants = 0;
 
@@ -403,6 +412,11 @@ public class EnchantTableClass extends BaseClass {
 		removeAllEnchantments(weapon);
 		playerInv.setItem(0, weapon);
 		playerInv.setItem(1, enchantItem);
+		if (weakness) {
+			player.addPotionEffect(weaknessEffect);
+		} else if (weakness2) {
+			player.addPotionEffect(weaknessEffect2);
+		}
 	}
 
 	private void removeAllEnchantments(ItemStack item) {
@@ -430,6 +444,10 @@ public class EnchantTableClass extends BaseClass {
 	@Override
 	public ItemStack getAttackWeapon() {
 		return weapon;
+	}
+
+	public void setWeapon(ItemStack weapon) {
+		this.weapon = weapon;
 	}
 
 	public enum Enchantment {

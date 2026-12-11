@@ -943,7 +943,8 @@ public class Core extends JavaPlugin implements Listener {
     private void enableCommands() {
         String[] commandTypes = { "maps", "join", "party", "partychat", "partychatmute", "friends", "token", "cosmetics", "fishing", "server", "fly", "leave", "customgame", "joincustomgame", "joingame", "players",
                 "class", "socials", "spectate", "startgame", "frenzy", "gamestats", "setlives", "purchases", "kit",
-                "items", "color", "sound", "soundnms", "heal", "forceclass", "lactate", "sh", "shr" };
+                "items", "color", "sound", "soundnms", "heal", "forceclass", "lactate", "sh", "shr",
+                "enchanttable", "enchanttableversion" };
 
         for (String command : commandTypes) {
             PluginCommand pluginCommand = this.getCommand(command);

@@ -10,6 +10,7 @@ import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.SuperCraftBrawl.Game.GameType;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.classes.all.EnchantTableClass;
 import anthony.SuperCraftBrawl.Game.map.Maps;
 import anthony.SuperCraftBrawl.Game.map.OGMaps;
 import anthony.SuperCraftBrawl.friends.FriendProfile;
@@ -26,6 +27,7 @@ import anthony.SuperCraftBrawl.practice.Game;
 import anthony.SuperCraftBrawl.practice.SCBPractice;
 import anthony.SuperCraftBrawl.ranks.Rank;
 import anthony.flagwars.FWGameMode;
+import anthony.util.ItemHelper;
 import anthony.util.SoundManager;
 import net.md_5.bungee.api.chat.ClickEvent;
 import net.md_5.bungee.api.chat.TextComponent;
@@ -39,8 +41,11 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scoreboard.Score;
 
 import java.sql.SQLException;
@@ -201,6 +206,14 @@ public class Commands implements CommandExecutor, TabCompleter {
 
 			case "heal":
 				healCommand(player, args);
+				break;
+
+			case "enchanttable":
+				enchantTableCommand(player, args);
+				break;
+
+			case "enchanttableversion":
+				enchantTableVersionCommand(player, args);
 				break;
 
 			case "forceclass":
@@ -2265,6 +2278,107 @@ public class Commands implements CommandExecutor, TabCompleter {
 	private void resetDoubleJump(Player player) {
 		player.setAllowFlight(false);
 		player.setAllowFlight(true);
+	}
+
+	// Testing command for the Enchant Table rework: /et <levels>
+	private void enchantTableCommand(Player player, String[] args) {
+		if (!player.hasPermission("scb.admin")) {
+			player.sendMessage(main.color("&c&l(!) &rYou do not have permission for that!"));
+			return;
+		}
+
+		if (args.length < 1) {
+			player.sendMessage(main.color("&c&l(!) &rUsage: &e/et <levels>"));
+			return;
+		}
+
+		int levels = tryParseInt(args[0], 1);
+
+		GameInstance game = main.getGameManager().GetInstanceOfPlayer(player);
+		if (game == null) {
+			player.sendMessage(main.color("&c&l(!) &rYou are not in a game!"));
+			return;
+		}
+
+		BaseClass baseClass = game.classes.get(player);
+		if (!(baseClass instanceof EnchantTableClass)) return;
+		EnchantTableClass enchantTableClass = (EnchantTableClass) baseClass;
+		enchantTableClass.addExp(levels * EnchantTableClass.PER_LEVEL_EXP);
+	}
+
+	// Testing command for the Enchant Table rework: /etv <version(2-4)>
+	private void enchantTableVersionCommand(Player player, String[] args) {
+		if (!player.hasPermission("scb.admin")) {
+			player.sendMessage(main.color("&c&l(!) &rYou do not have permission for that!"));
+			return;
+		}
+
+		if (args.length < 1) {
+			player.sendMessage(main.color("&c&l(!) &rUsage: &e/etv <version(2-4)>"));
+			return;
+		}
+
+		int version = tryParseInt(args[0], 1);
+
+		GameInstance game = main.getGameManager().GetInstanceOfPlayer(player);
+		if (game == null) {
+			player.sendMessage(main.color("&c&l(!) &rYou are not in a game!"));
+			return;
+		}
+
+		BaseClass baseClass = game.classes.get(player);
+		if (!(baseClass instanceof EnchantTableClass)) return;
+		EnchantTableClass enchantTableClass = (EnchantTableClass) baseClass;
+
+		ItemStack weapon;
+
+		switch (version) {
+			case 2:
+				weapon = new ItemStack(Material.STICK);
+				weapon.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 3);
+				enchantTableClass.weakness = false;
+				enchantTableClass.weakness2 = false;
+				player.sendMessage(main.color("&eYou have now a Stick with Sharpness 3"));
+				player.sendMessage(main.color("&eWeapon damage: 3.75"));
+				break;
+			case 3:
+				weapon = new ItemStack(Material.WOOD_SWORD);
+				enchantTableClass.weakness = true;
+				enchantTableClass.weakness2 = false;
+				player.sendMessage(main.color("&eYou have now permanent Weakness 1 (0.25 damage reduction)"));
+				player.sendMessage(main.color("&eWeapon damage: 3.75"));
+				break;
+			case 4:
+				weapon = new ItemStack(Material.WOOD_SWORD);
+				enchantTableClass.weakness = false;
+				enchantTableClass.weakness2 = true;
+				player.sendMessage(main.color("&eYou have now permanent Weakness 2 (0.50 damage reduction)"));
+				player.sendMessage(main.color("&eWeapon damage: 3.5"));
+				break;
+			default:
+				weapon = new ItemStack(Material.WOOD_SWORD);
+				enchantTableClass.weakness = false;
+				enchantTableClass.weakness2 = false;
+				player.sendMessage(main.color("&eDefault version: Wooden Sword"));
+				player.sendMessage(main.color("&eWeapon damage: 4.0"));
+				break;
+		}
+
+		updateEnchantTableVersion(weapon, enchantTableClass, player);
+	}
+
+	private void updateEnchantTableVersion(ItemStack newWeapon, EnchantTableClass enchantTableClass, Player player) {
+		ItemMeta ogWeapon = enchantTableClass.getAttackWeapon().getItemMeta();
+		ItemStack weapon = ItemHelper.setDetails(
+				newWeapon,
+				ogWeapon.getDisplayName(),
+				ogWeapon.getLore()
+		);
+		ItemHelper.setUnbreakable(weapon);
+
+		player.removePotionEffect(PotionEffectType.WEAKNESS);
+		enchantTableClass.setWeapon(weapon);
+		enchantTableClass.setItems(player.getInventory());
 	}
 
 	private int tryParseInt(String value, int defaultValue) {
