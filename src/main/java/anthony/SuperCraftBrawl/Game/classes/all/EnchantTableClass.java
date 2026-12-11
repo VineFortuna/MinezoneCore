@@ -1,5 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
+import anthony.SuperCraftBrawl.Game.projectile.ProjectileOnHit;
 import anthony.SuperCraftBrawl.gui.EnchantTableAbilityGUI;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.util.SoundManager;
@@ -36,6 +38,7 @@ public class EnchantTableClass extends BaseClass {
 	private static final double BLEEDING_DURATION = 4;
 	private static final double BLEEDING_PROC_INTERVAL_SECONDS = 1;
 	private static final double FIRE_ASPECT_DURATION_SECONDS = 4;
+	private static final long BOOMERANG_RETURN_DELAY = 3;
 	private static final int ON_HIT_EXP = 10;
 	private static final int ON_KILL_EXP = 50;
 	public static final int PER_LEVEL_EXP = 100;
@@ -323,6 +326,76 @@ public class EnchantTableClass extends BaseClass {
 					this
 			).inv.open(player);
 		}
+
+		if (item.equals(weapon)) {
+			if (hasEnchantment(Enchantment.BOOMERANG.displayName)) {
+				event.setCancelled(true);
+				throwSword();
+				removeAndAddBackSword();
+			}
+		}
+	}
+
+	private void throwSword() {
+		ItemProjectile itemProjectile = new ItemProjectile(instance, player, new ProjectileOnHit() {
+			@Override
+			public void onHit(Player playerHit) {
+				if (playerHit != null) {
+					if (checkIfDead(playerHit, instance)) return;
+					if (instance.getGameManager().spawnProt.containsKey(playerHit)) return;
+					if (bedrockInvincibility) return;
+					addExp(ON_HIT_EXP);
+					checkBleeding(playerHit);
+					checkFireAspect(playerHit);
+					checkLifesteal(playerHit);
+					checkKnockback(playerHit);
+
+					double damage = 4;
+
+					int damageEnchants = 0;
+
+					if (hasEnchantment(Enchantment.SHARPNESS_2.displayName)) damage += 2.5;
+//					if (hasEnchantment(Enchantment.BLEEDING.displayName)) damageEnchants++;
+//					if (hasEnchantment(Enchantment.FIRE_ASPECT_1.displayName)) damageEnchants++;
+
+//					damage -= damageEnchants;
+
+//					EntityDamageEvent damageEvent = new EntityDamageEvent(playerHit, EntityDamageEvent.DamageCause.ENTITY_ATTACK, damage);
+//					instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
+					playerHit.damage(damage, player);
+					playBoomerangSound(playerHit.getLocation());
+				} else {
+					Location hitLoc = this.getBaseProj().getEntity().getLocation();
+					playBoomerangSound(hitLoc);
+				}
+			}
+		}, weapon);
+		instance.getGameManager().getProjManager().shootProjectile(itemProjectile, player.getLocation().add(0, 1.5, 0),
+				player.getLocation().getDirection().multiply(2.0D));
+	}
+
+	private void removeAndAddBackSword() {
+		player.getInventory().remove(weapon);
+		Bukkit.getScheduler().runTaskLater(instance.getGameManager().getMain(), this::addSwordBack, BOOMERANG_RETURN_DELAY * 20);
+	}
+
+	private void addSwordBack() {
+		Inventory inventory = player.getInventory();
+		ItemStack item = inventory.getItem(0);
+
+		if (item != null && !item.isSimilar(weapon)) {
+			int emptySlot = inventory.firstEmpty();
+			if (emptySlot != -1) {
+				inventory.setItem(emptySlot, item);
+			}
+		}
+
+		inventory.setItem(0, weapon);
+		SoundManager.playItemPickup(player);
+	}
+
+	private void playBoomerangSound(Location location) {
+		SoundManager.playSoundToAll(player, location, Sound.ANVIL_LAND, 2, 1.5f);
 	}
 
 	@Override
@@ -361,6 +434,14 @@ public class EnchantTableClass extends BaseClass {
 
 	public enum Enchantment {
 
+		BOOMERANG(
+				Material.ARROW,
+				"Boomerang",
+				"&6&l",
+				1,
+				"&7You can throw your sword",
+				"&7Applies all enchantment effects"
+		),
 		LIFESTEAL(
 				Material.APPLE,
 				"Lifesteal",
@@ -426,3 +507,8 @@ public class EnchantTableClass extends BaseClass {
 		}
 	}
 }
+
+// (Right-Click) (Right-Click) (Right-Click)
+
+// Fix boomerang mc killing you
+// Fix Bleeding mc killing you

@@ -107,6 +107,8 @@ public class EnchantTableAbilityGUI implements InventoryProvider {
         weapon.setItemMeta(itemMeta);
         if (enchantment == EnchantTableClass.Enchantment.SHARPNESS_2) {
             weapon.addEnchantment(Enchantment.DAMAGE_ALL, 2);
+        } else if (enchantment == EnchantTableClass.Enchantment.BOOMERANG) {
+            ItemHelper.addRightClickMessage(weapon);
         }
         ItemHelper.setGlowing(weapon, true);
         player.getInventory().setItem(0, weapon);
