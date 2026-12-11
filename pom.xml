@@ -41,6 +41,29 @@
 			</plugin>
 		</plugins>
 	</build>
+	<!-- Set the ARCHIVE_PLUGIN_DIR environment variable to a folder to get the plugin jar built straight into it
+	     (e.g. to upload it to the dev server). Without it the jar stays in target/ as usual. -->
+	<profiles>
+		<profile>
+			<id>local-output</id>
+			<activation>
+				<property>
+					<name>env.ARCHIVE_PLUGIN_DIR</name>
+				</property>
+			</activation>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-shade-plugin</artifactId>
+						<configuration>
+							<outputFile>${env.ARCHIVE_PLUGIN_DIR}/${project.build.finalName}.jar</outputFile>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 	<repositories>
 		<repository>
 			<id>elmmakers</id>
