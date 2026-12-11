@@ -2,7 +2,9 @@ package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.util.ChatColorHelper;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
+import anthony.util.SoundManager;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
@@ -21,8 +23,12 @@ public class EnchantTableClass extends BaseClass {
 
 	private Ability enchantAbility = new Ability("Enchant Ability", 0, player);
 	private ItemStack weapon;
-	private int xpLevelsAmount = 0;
 	int levelEnchanted = 0;
+	private static final int ON_KILL_EXP = 50;
+	public static final int PER_LEVEL_EXP = 100;
+
+	public int totalLevels = 0; // testing
+	public int totalExp = 0; // testing
 
 	public EnchantTableClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -33,6 +39,8 @@ public class EnchantTableClass extends BaseClass {
 				6,
 				"EnchantmentTable"
 		);
+
+		updateExpBar();
 	}
 
 	@Override
@@ -67,18 +75,11 @@ public class EnchantTableClass extends BaseClass {
 		playerInv.setItem(0, weapon);
 		playerInv.setItem(1, enchantItem);
 
-		player.setTotalExperience(0);
-		player.setExp(0);
-
-		if (xpLevelsAmount> 0) {
-			player.giveExpLevels(xpLevelsAmount);
-		}
-
 		levelEnchanted = 0;
 
 		player.sendMessage("" + ChatColor.BOLD + "===============================");
 		player.sendMessage("" + ChatColor.BOLD + "||");
-		player.sendMessage("" + ChatColor.BOLD + "|| " + ChatColor.AQUA + "      Get experience by killing players");
+		player.sendMessage("" + ChatColor.BOLD + "|| " + ChatColor.AQUA + "      Get " + PER_LEVEL_EXP + " exp per level by killing players");
 		player.sendMessage("" + ChatColor.BOLD + "||");
 		player.sendMessage("" + ChatColor.BOLD + "|| " + "        " + ChatColor.YELLOW + ChatColor.BOLD + ChatColor.UNDERLINE + "  Enchantments:");
 		player.sendMessage("" + ChatColor.BOLD + "||");
@@ -97,17 +98,16 @@ public class EnchantTableClass extends BaseClass {
 		ItemStack item = event.getItem();
 		BaseClass bc = instance.classes.get(player);
 		Inventory inventory = player.getInventory();
-		int xpSpent = 0;
 
 		// Enchant Ability
 		if (item != null && item.getType() == Material.ENCHANTMENT_TABLE
 				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
 
 			// Checks if player has experience
-			if (xpLevelsAmount == 0) {
+			if (totalLevels == 0) {
 				enchantAbility.sendCustomMessage("&c&l(!) &rYou do not have enough levels to enchant");
 				// 1 Level
-			} else if (xpLevelsAmount == 1) {
+			} else if (totalLevels == 1) {
 				if (levelEnchanted == 1) {
 					enchantAbility.sendCustomMessage("&a&l(!) &rYou already have that enchantment");
 					return;
@@ -115,12 +115,11 @@ public class EnchantTableClass extends BaseClass {
 					weapon.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 1);
 					enchantAbility.sendCustomMessage("&a&l(!) &rWeapon enchanted with &c&lSharpness 1");
 
-					xpSpent = 1;
-					xpLevelsAmount -= 1;
+					subtractExp(1 * PER_LEVEL_EXP);
 					levelEnchanted = 1;
 				}
 				// 2 Levels
-			} else if (xpLevelsAmount == 2) {
+			} else if (totalLevels == 2) {
 				if (levelEnchanted == 2) {
 					enchantAbility.sendCustomMessage("&a&l(!) &rYou already have that enchantment");
 					return;
@@ -130,13 +129,12 @@ public class EnchantTableClass extends BaseClass {
 					enchantAbility.sendCustomMessage("&a&l(!) &rWeapon enchanted with &c&lSharpness 1");
 					enchantAbility.sendCustomMessage("&a&l(!) &rWeapon enchanted with &b&lKnockback 1");
 
-					xpSpent = 2;
-					xpLevelsAmount -= 2;
+					subtractExp(2 * PER_LEVEL_EXP);
 					levelEnchanted = 2;
 				}
 
 				// 3 and 4 Levels
-			} else if (xpLevelsAmount == 3 || xpLevelsAmount == 4) {
+			} else if (totalLevels == 3 || totalLevels == 4) {
 				if (levelEnchanted == 3) {
 					enchantAbility.sendCustomMessage("&a&l(!) &rYou already have that enchantment");
 					return;
@@ -146,13 +144,12 @@ public class EnchantTableClass extends BaseClass {
 					enchantAbility.sendCustomMessage("&a&l(!) &rWeapon enchanted with &c&lSharpness 1");
 					enchantAbility.sendCustomMessage("&a&l(!) &rWeapon enchanted with &b&lKnockback 2");
 
-					xpSpent = 3;
-					xpLevelsAmount -= 3;
+					subtractExp(3 * PER_LEVEL_EXP);
 					levelEnchanted = 3;
 				}
 
 				// 5, 6 and 7 Levels
-			} else if (xpLevelsAmount == 5 || xpLevelsAmount == 6 || xpLevelsAmount == 7) {
+			} else if (totalLevels == 5 || totalLevels == 6 || totalLevels == 7) {
 				if (levelEnchanted == 5) {
 					enchantAbility.sendCustomMessage("&a&l(!) &rYou already have that enchantment");
 					return;
@@ -164,8 +161,7 @@ public class EnchantTableClass extends BaseClass {
 					enchantAbility.sendCustomMessage("&a&l(!) &rWeapon enchanted with &b&lKnockback 1");
 					enchantAbility.sendCustomMessage("&a&l(!) &rWeapon enchanted with &6&lFire Aspect 1");
 
-					xpSpent = 4;
-					xpLevelsAmount -= 5;
+					subtractExp(5 * PER_LEVEL_EXP);
 					levelEnchanted = 5;
 				}
 
@@ -181,8 +177,7 @@ public class EnchantTableClass extends BaseClass {
 					enchantAbility.sendCustomMessage("&a&l(!) &rWeapon enchanted with &b&lKnockback 1");
 					enchantAbility.sendCustomMessage("&a&l(!) &rWeapon enchanted with &6&lFire Aspect 1");
 
-					xpSpent = 8;
-					xpLevelsAmount -= 8;
+					subtractExp(8 * PER_LEVEL_EXP);
 					levelEnchanted = 8;
 				}
 			}
@@ -191,19 +186,54 @@ public class EnchantTableClass extends BaseClass {
 
 			// Setting Weapon
 			inventory.setItem(0, weapon);
-
-			// Setting updated xp value
-			player.giveExpLevels(-xpSpent);
 		}
 	}
 
 	@Override
 	public void killEvent(Player damagerPlayer) {
 		if (instance.classes.containsKey(damagerPlayer) && !checkIfDead(player, instance)) {
-			xpLevelsAmount++;
-			damagerPlayer.giveExpLevels(1);
-			damagerPlayer.sendMessage(ChatColorHelper.color("&b&l(!) &r&eYou got rewarded with a XP level"));
+			addExp(ON_KILL_EXP);
 		}
+	}
+
+	public void addExp(int amount) {
+		totalExp += amount;
+		checkForLevelChange();
+		updateExpBar();
+	}
+
+	public void subtractExp(int amount) {
+		totalExp = Math.max(0, totalExp - amount);
+		checkForLevelChange();
+		updateExpBar();
+	}
+
+	private void checkForLevelChange() {
+		int newLevels = totalExp / PER_LEVEL_EXP;
+
+		if (newLevels == totalLevels) return;
+
+		if (newLevels > totalLevels) onLevelUp();
+		else onLevelDown();
+		totalLevels = newLevels;
+	}
+
+	private void onLevelDown() {
+	}
+
+	private void updateExpBar() {
+		int currentLevelExp = totalExp % PER_LEVEL_EXP;
+		float levelProgress = (float) currentLevelExp / PER_LEVEL_EXP;
+		player.setLevel(totalLevels);
+		player.setExp(levelProgress);
+	}
+
+	private void onLevelUp() {
+		SoundManager.playSoundToPlayer(player, Sound.LEVEL_UP, 1, 1);
+	}
+
+	public int getTotalLevels() {
+		return totalLevels;
 	}
 
 	@Override

@@ -17,6 +17,7 @@ import anthony.SuperCraftBrawl.Game.GameSettings.OneForAllMode;
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.Game.classes.all.EnchantTableClass;
 import anthony.SuperCraftBrawl.Game.classes.all.LargeFernClass;
 import anthony.SuperCraftBrawl.Game.classes.all.ParrotClass;
 import anthony.SuperCraftBrawl.Game.classes.all.SilverfishClass;
@@ -2807,6 +2808,10 @@ public class GameInstance implements WinEffects.Host {
                             player.setHealth(getMaxHealthPoints());
                             player.setAllowFlight(true);
                             GameInstance.this.getGameManager().addSpawnProtection(player);
+                            if (!(respawnClass instanceof EnchantTableClass)) {
+                                player.setLevel(0);
+                                player.setExp(0);
+                            }
 
                             if (!GameInstance.this.players.contains(player)) {
                                 GameInstance.this.getGameManager().getMain().ResetPlayer(player);
@@ -3660,6 +3665,10 @@ public class GameInstance implements WinEffects.Host {
             player.setMaxHealth(getMaxHealthPoints());
             player.setHealth(getMaxHealthPoints());
             player.setFoodLevel(20);
+            if (!(baseClass instanceof EnchantTableClass)) {
+                player.setLevel(0);
+                player.setExp(0);
+            }
             player.setGameMode(GameMode.ADVENTURE);
             player.setAllowFlight(true);
             baseClass.loadPlayer();
