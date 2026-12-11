@@ -6,8 +6,12 @@ import anthony.util.SoundManager;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.Inventory;
@@ -24,6 +28,7 @@ public class EnchantTableClass extends BaseClass {
 	private Ability enchantAbility = new Ability("Enchant Ability", 0, player);
 	private ItemStack weapon;
 	int levelEnchanted = 0;
+	private static final int ON_HIT_EXP = 10;
 	private static final int ON_KILL_EXP = 50;
 	public static final int PER_LEVEL_EXP = 100;
 
@@ -79,7 +84,7 @@ public class EnchantTableClass extends BaseClass {
 
 		player.sendMessage("" + ChatColor.BOLD + "===============================");
 		player.sendMessage("" + ChatColor.BOLD + "||");
-		player.sendMessage("" + ChatColor.BOLD + "|| " + ChatColor.AQUA + "      Get " + PER_LEVEL_EXP + " exp per level by killing players");
+		player.sendMessage("" + ChatColor.BOLD + "|| " + ChatColor.AQUA + "      Get " + PER_LEVEL_EXP + " exp per level by hitting and killing players");
 		player.sendMessage("" + ChatColor.BOLD + "||");
 		player.sendMessage("" + ChatColor.BOLD + "|| " + "        " + ChatColor.YELLOW + ChatColor.BOLD + ChatColor.UNDERLINE + "  Enchantments:");
 		player.sendMessage("" + ChatColor.BOLD + "||");
@@ -91,6 +96,30 @@ public class EnchantTableClass extends BaseClass {
 		player.sendMessage("" + ChatColor.BOLD + "||");
 		player.sendMessage("" + ChatColor.BOLD + "||");
 		player.sendMessage("" + ChatColor.BOLD + "===============================");
+	}
+
+	@Override
+	public void doDamage(EntityDamageByEntityEvent event) {
+		checkWeaponMeleeDamage(event);
+	}
+
+	private void checkWeaponMeleeDamage(EntityDamageByEntityEvent event) {
+		ItemStack heldItem = player.getInventory().getItem(player.getInventory().getHeldItemSlot());
+
+		boolean isWeaponMelee =
+				event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+						&& heldItem != null
+						&& heldItem.equals(weapon);
+
+		if (!isWeaponMelee) return;
+
+		Entity damageeEntity = event.getEntity();
+
+		if (!(damageeEntity instanceof LivingEntity)) return;
+		LivingEntity damageeLivingEntity = (LivingEntity) damageeEntity;
+
+		if (!(damageeLivingEntity instanceof Player)) return;
+		addExp(ON_HIT_EXP);
 	}
 
 	@Override
