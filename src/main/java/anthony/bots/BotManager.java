@@ -3,15 +3,19 @@ package anthony.bots;
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.GameState;
+import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.SuperCraftBrawl.ranks.Rank;
+import anthony.util.HealthBarDisplay;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import net.minecraft.server.v1_8_R3.EntityPlayer;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.nio.charset.StandardCharsets;
@@ -19,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
@@ -68,6 +73,9 @@ public final class BotManager {
 	private final Map<GameInstance, Integer> pendingForGame = new HashMap<>();
 	/** How long each custom game bot has been without a game. */
 	private final Map<UUID, Integer> ticksWithoutGame = new HashMap<>();
+
+	/** Every bot playing a game has its health above its name, like in Flag Wars, for everyone in that game. */
+	private final HealthBarDisplay healthBars = new HealthBarDisplay();
 
 	private BukkitTask task;
 	/** /bots on: bots join the lobby and the games by themselves. */
@@ -120,6 +128,7 @@ public final class BotManager {
 			task = null;
 		}
 		for (Bot bot : new ArrayList<>(bots.values())) remove(bot);
+		healthBars.clear();
 		matchmaker.clear();
 		pendingForGame.clear();
 	}
@@ -133,6 +142,7 @@ public final class BotManager {
 		if (task != null && !autoJoin && bots.isEmpty() && pendingForGame.isEmpty()) {
 			task.cancel();
 			task = null;
+			healthBars.clear();
 		}
 	}
 
@@ -190,12 +200,41 @@ public final class BotManager {
 			}
 		}
 
+		updateHealthBars();
+
 		if (autoJoin && ticks % POPULATION_INTERVAL_TICKS == 0) fillLobby();
 		if (ticks % MATCHMAKING_INTERVAL_TICKS == 0) {
 			if (autoJoin) matchmaker.tick(bots.values());
 			matchmaker.chooseCustomGameClasses(bots.values());
 		}
 		stopTickingIfIdle();
+	}
+
+	/** Shows the health of each bot that is fighting in a game to the players and spectators of that game. */
+	private void updateHealthBars() {
+		healthBars.beginTick();
+		for (Bot bot : bots.values()) {
+			Player player = bot.player();
+			GameInstance game = bot.game();
+			if (game == null || game.state != GameState.STARTED || !isHealthShown(game, player)) continue;
+
+			List<Player> viewers = new ArrayList<>(game.players.size() + game.spectators.size());
+			for (Player viewer : game.players) {
+				if (!isBot(viewer)) viewers.add(viewer);
+			}
+			for (Player viewer : game.spectators) {
+				if (!isBot(viewer)) viewers.add(viewer);
+			}
+			healthBars.show(player, viewers);
+		}
+		healthBars.endTick();
+	}
+
+	/** Playing, with lives left, not waiting to come back and not invisible. */
+	private static boolean isHealthShown(GameInstance game, Player player) {
+		if (player.isDead() || player.getGameMode() == GameMode.SPECTATOR) return false;
+		BaseClass playing = game.classes.get(player);
+		return playing != null && playing.isPlayerAlive() && !player.hasPotionEffect(PotionEffectType.INVISIBILITY);
 	}
 
 	/** A custom game's bot that has been out of every game for a moment: not just between two games of the same custom game. */
