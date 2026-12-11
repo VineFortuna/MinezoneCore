@@ -533,27 +533,8 @@ public abstract class BaseClass {
     }
 
 	private void handleKillEvent(Player p, Player killer) {
-		if (p.getLastDamageCause() instanceof EntityDamageByEntityEvent) {
-			EntityDamageByEntityEvent entityDamageEvent =
-					(EntityDamageByEntityEvent) p.getLastDamageCause();
-
-			Entity damager = entityDamageEvent.getDamager();
-
-			if (damager instanceof Player) {
-				Player d = (Player) damager;
-
-				if (instance.classes.containsKey(d)) {
-					instance.classes.get(d).killEvent(d);
-				}
-			} else if (killer != null) {
-				if (instance.classes.containsKey(killer)) {
-					instance.classes.get(killer).killEvent(killer);
-				}
-			}
-		} else if (killer != null) {
-			if (instance.classes.containsKey(killer)) {
-				instance.classes.get(killer).killEvent(killer);
-			}
+		if (killer != null && !killer.equals(player) && instance.classes.containsKey(killer)) {
+			instance.classes.get(killer).killEvent(killer);
 		}
 
 		p.setLastDamageCause(null);
