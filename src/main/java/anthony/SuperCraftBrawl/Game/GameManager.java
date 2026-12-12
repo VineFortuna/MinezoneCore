@@ -3388,8 +3388,8 @@ public class GameManager implements Listener, PluginMessageListener {
         GameInstance instance = this.GetInstanceOfPlayer(player);
 
         // Spawn Protection modifier (custom games): 0 turns it off, otherwise it's how many seconds it lasts
-        int duration = instance != null && instance.isCustomGame()
-                ? instance.getGameSettings().spawnProtectionSeconds : SPAWN_PROT_DURATION;
+        // (and none on an OG map)
+        int duration = instance != null ? instance.getSpawnProtectionSeconds(SPAWN_PROT_DURATION) : SPAWN_PROT_DURATION;
 
         if (duration <= 0) {
             if (runnable != null) {

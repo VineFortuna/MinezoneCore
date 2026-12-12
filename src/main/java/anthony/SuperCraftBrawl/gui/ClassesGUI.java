@@ -138,6 +138,9 @@ public class ClassesGUI implements InventoryProvider {
 		List<String> lore = new ArrayList<String>();
 		lore.add(main.color("&7This is an OG map, so only the"));
 		lore.add(main.color("&7original characters can be played."));
+		lore.add(main.color("&7There is no Spawn Protection, no"));
+		lore.add(main.color("&7Health Pots on kills, and you"));
+		lore.add(main.color("&7respawn instantly."));
 		lore.add("");
 		for (ClassType type : OGMaps.getClasses())
 			lore.add(type.getTag());

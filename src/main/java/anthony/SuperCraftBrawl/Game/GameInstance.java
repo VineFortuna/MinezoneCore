@@ -334,6 +334,22 @@ public class GameInstance implements WinEffects.Host {
         return isOGMap() || (customGame && getGameSettings().ogClasses);
     }
 
+    /** Seconds spent waiting to respawn: none on an OG map, otherwise the Respawn Time setting. */
+    public int getRespawnSeconds() {
+        return isOGMap() ? 0 : gameSettings.respawnSeconds;
+    }
+
+    /** Seconds of Spawn Protection: none on an OG map, the Spawn Protection modifier in a private game, otherwise the default. */
+    public int getSpawnProtectionSeconds(int defaultSeconds) {
+        if (isOGMap()) return 0;
+        return customGame ? gameSettings.spawnProtectionSeconds : defaultSeconds;
+    }
+
+    /** What a kill heals: nothing on an OG map, otherwise the Healing on Kill setting. */
+    public GameSettings.HealthPotMode getHealthPotMode() {
+        return isOGMap() ? GameSettings.HealthPotMode.DISABLED : gameSettings.healthPotMode;
+    }
+
     /** Whether some classes can't be picked here: a private game's Class List, or an OG map. */
     public boolean isClassListRestricted() {
         return customGame || isOGMap();
@@ -2738,7 +2754,7 @@ public class GameInstance implements WinEffects.Host {
 
             // Countdown & respawn
             BukkitRunnable runTimer = new BukkitRunnable() {
-                int ticks = gameSettings.respawnSeconds; // 0 = respawn instantly
+                int ticks = getRespawnSeconds(); // 0 = respawn instantly
                 boolean timesSent = false;
 
                 @SuppressWarnings("deprecation")

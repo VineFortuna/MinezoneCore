@@ -624,7 +624,7 @@ public abstract class BaseClass {
 
 	// Giving health potions on kill
 	protected void giveHealthPot(Player killer) {
-		GameSettings.HealthPotMode potMode = instance.getGameSettings().healthPotMode;
+		GameSettings.HealthPotMode potMode = instance.getHealthPotMode();
 		if (potMode == GameSettings.HealthPotMode.DISABLED)
 			return;
 
