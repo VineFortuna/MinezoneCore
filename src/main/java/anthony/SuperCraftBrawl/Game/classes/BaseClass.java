@@ -181,6 +181,11 @@ public abstract class BaseClass {
 
 	public void tick(int gameTicks) {}
 
+	/** Whether the Teleporter ender pearls have the 10 second cooldown. */
+	public boolean hasPearlCooldown() {
+		return true;
+	}
+
 	/** This player just lost a life (a class can clean up what it left around). Runs once per death, after the death is counted. */
 	public void onPlayerDied() {}
 
@@ -619,7 +624,7 @@ public abstract class BaseClass {
 
 	// Giving health potions on kill
 	protected void giveHealthPot(Player killer) {
-		GameSettings.HealthPotMode potMode = instance.getGameSettings().healthPotMode;
+		GameSettings.HealthPotMode potMode = instance.getHealthPotMode();
 		if (potMode == GameSettings.HealthPotMode.DISABLED)
 			return;
 

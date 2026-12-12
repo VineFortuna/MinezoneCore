@@ -67,6 +67,11 @@ public class PiglinBruteClass extends BaseClass {
 		);
 	}
 
+	/** A fresh Gold Balls item (one ball). */
+	protected ItemStack getGoldBalls() {
+		return goldBallsItem.clone();
+	}
+
 	@Override
 	public void setItems(Inventory playerInv) {
 		ItemStack goldBalls = goldBallsItem.clone();

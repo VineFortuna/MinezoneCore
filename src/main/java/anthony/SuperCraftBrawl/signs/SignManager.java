@@ -1,6 +1,9 @@
 package anthony.SuperCraftBrawl.signs;
 
 import anthony.SuperCraftBrawl.Game.GameState;
+import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.gui.ClassesGUI;
+import anthony.SuperCraftBrawl.gui.DonorClassesGUI;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -14,9 +17,23 @@ import net.md_5.bungee.api.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 
 public class SignManager implements Listener {
+
+	// The class signs. A sign is made by typing a class name, PRO CLASSES or CAC on its first line, and works when clicked.
+	/** A class sign's name line starts with this, then the class name. */
+	private static final String CLASS_PREFIX = signText("&9&n");
+	/** Opens the Donor Classes menu. */
+	private static final String[] PRO_SIGN = { "", signText("&9&l&nPRO"), signText("&9&l&nCLASSES"), "" };
+	/** Opens the Class Selector. */
+	private static final String[] CAC_SIGN = { "", signText("&f&l&nCHOOSE A"), signText("&f&l&nCHARACTER"), "" };
+
+	private static String signText(String text) {
+		return ChatColor.translateAlternateColorCodes('&', text);
+	}
 
 	private Core core;
 
@@ -112,5 +129,55 @@ public class SignManager implements Listener {
             }
         }
     }
+
+	/*
+	 * Typing a class name (Bat), PRO CLASSES or CAC on the first line of a new sign fills in the whole sign.
+	 */
+	@EventHandler
+	public void onSignFormat(SignChangeEvent e) {
+		String typed = e.getLine(0).trim();
+		String[] lines;
+		if (typed.equalsIgnoreCase("pro classes")) {
+			lines = PRO_SIGN;
+		} else if (typed.equalsIgnoreCase("cac")) {
+			lines = CAC_SIGN;
+		} else {
+			ClassType type = ClassType.fromName(typed);
+			if (type == null) return;
+			lines = new String[] { "", CLASS_PREFIX + type.name(), "", "" };
+		}
+		for (int i = 0; i < lines.length; i++) e.setLine(i, lines[i]);
+	}
+
+	/*
+	 * Clicking a class sign picks that class (like /class <name>, so every unlock and game rule applies), a PRO
+	 * CLASSES sign opens the Donor Classes and a CAC sign the Class Selector.
+	 */
+	@EventHandler
+	public void onClassSignInteract(PlayerInteractEvent e) {
+		if (e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+		Material material = e.getClickedBlock().getType();
+		if (material != Material.WALL_SIGN && material != Material.SIGN_POST) return;
+
+		Sign sign = (Sign) e.getClickedBlock().getState();
+		String name = sign.getLine(1);
+		Player player = e.getPlayer();
+
+		if (name.startsWith(CLASS_PREFIX)) {
+			ClassType type = ClassType.fromName(name.substring(CLASS_PREFIX.length()));
+			if (type != null) player.performCommand("class " + type.name());
+			return;
+		}
+
+		boolean pro = name.equals(PRO_SIGN[1]) && sign.getLine(2).equals(PRO_SIGN[2]);
+		boolean cac = name.equals(CAC_SIGN[1]) && sign.getLine(2).equals(CAC_SIGN[2]);
+		if (!pro && !cac) return;
+
+		// The menus are only for picking a class: not once the game has started or the class selector is gone
+		GameInstance game = core.getGameManager().GetInstanceOfPlayer(player);
+		if (game != null && (game.state != GameState.WAITING || game.isClassSelectorRemoved())) return;
+		if (pro) new DonorClassesGUI(core).inv.open(player);
+		else new ClassesGUI(core).inv.open(player);
+	}
 
 }

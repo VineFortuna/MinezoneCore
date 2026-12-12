@@ -31,8 +31,8 @@ public class FWChestHologramManager {
 
     public void start() {
         Core main = instance.getManager().getMain();
-        String topLine = main.color("&ePunch to");
-        String bottomLine = main.color("&eDeposit!");
+        String topLine = main.color("&7Punch to");
+        String bottomLine = main.color("&7Deposit!");
 
         Map<Integer, Location> configured = instance.getMapConfig().getChestHolograms();
         main.getLogger().info("[FW] Chest holograms: " + configured.size() + " location(s) in config.");

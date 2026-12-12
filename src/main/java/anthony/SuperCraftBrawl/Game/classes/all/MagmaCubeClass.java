@@ -32,7 +32,16 @@ public class MagmaCubeClass extends BaseClass {
 	private static final int SPAWN_ATTEMPTS = 50;
 
 	private final ItemStack weapon;
-	private final Ability pokeballAbility = new Ability("&4&lPokeball", 5, player);
+	private final Ability pokeballAbility = new Ability("&4&lPokeball", getCooldownMillis() / 1000.0, player);
+
+	/** How long after throwing a Pokeball the next one can be thrown. */
+	protected int getCooldownMillis() {
+		return 5000;
+	}
+
+	/** A magma cube just spawned from a thrown Pokeball. */
+	protected void onCubeSpawned() {
+	}
 
 	public MagmaCubeClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -146,6 +155,7 @@ public class MagmaCubeClass extends BaseClass {
 		magmaCube.setSize(MAGMA_CUBE_SIZE);
 		magmaCube.setCustomName(ChatColorHelper.color("&c" + player.getName() + "'s &eMagmaCube"));
 		magmaCube.setCustomNameVisible(true);
+		onCubeSpawned();
 	}
 
 	@Override

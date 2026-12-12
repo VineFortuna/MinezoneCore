@@ -452,6 +452,11 @@ public class EndermanClass extends BaseClass {
     }
 
     @Override
+    public boolean hasPearlCooldown() {
+        return false;
+    }
+
+    @Override
     public ItemStack getAttackWeapon() {
         return weapon;
     }

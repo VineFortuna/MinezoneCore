@@ -96,6 +96,7 @@ public class GamePreset {
         put(sb, "respawn", settings.respawnSeconds);
         put(sb, "gravity", settings.lowGravity);
         put(sb, "passive", settings.passiveHealing);
+        put(sb, "og", settings.ogClasses);
         put(sb, "roulette", settings.effectRouletteSeconds);
         put(sb, "frenzy", frenzy);
         put(sb, "time", timeOfDay);
@@ -143,6 +144,7 @@ public class GamePreset {
                     case "respawn": s.respawnSeconds = Integer.parseInt(value); break;
                     case "gravity": s.lowGravity = Boolean.parseBoolean(value); break;
                     case "passive": s.passiveHealing = Boolean.parseBoolean(value); break;
+                    case "og": s.ogClasses = Boolean.parseBoolean(value); break;
                     case "roulette": s.effectRouletteSeconds = Integer.parseInt(value); break;
                     case "map": preset.map = Maps.valueOf(value); break; // a removed map is skipped (bad value below)
                     case "frenzy": preset.frenzy = Boolean.parseBoolean(value); break;

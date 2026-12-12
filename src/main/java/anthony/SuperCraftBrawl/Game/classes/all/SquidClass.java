@@ -48,7 +48,7 @@ public class SquidClass extends BaseClass {
 	private static final double INK_TRAIL_DASH_LENGTH = 0.4;
 	private static final double INK_TRAIL_DASH_PERIOD = 3.5;
 	private static final int INK_BURST_PARTICLES = 10;
-	private static final PotionEffect BLINDNESS = new PotionEffect(PotionEffectType.BLINDNESS, 2 * 20, 0, false, true);
+	protected static final PotionEffect BLINDNESS = new PotionEffect(PotionEffectType.BLINDNESS, 2 * 20, 0, false, true);
 
 	/** The weapon is also the Ink ability, and the amount of it is the ink left. */
 	private final ItemStack weapon;
