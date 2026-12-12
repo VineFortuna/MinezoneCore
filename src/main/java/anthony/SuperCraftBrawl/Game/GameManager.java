@@ -440,6 +440,19 @@ public class GameManager implements Listener, PluginMessageListener {
 		playerDamagee.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 7 * 20, 0));
 	}
 
+	/** Right clicking an entity does not fire PlayerInteractEvent, so the class gets it here. */
+	@EventHandler
+	public void onPlayerInteractEntity(PlayerInteractEntityEvent event) {
+		for (GameInstance game : new ArrayList<>(games)) {
+			if (game.PlayerInteractEntity(event))
+				return;
+		}
+		for (Entry<DuosMaps, GameInstance> game : gameMap2.entrySet()) {
+			if (game.getValue().PlayerInteractEntity(event))
+				return;
+		}
+	}
+
 	@EventHandler
 	public void OnPlayerInteract(PlayerInteractEvent event) {
 		for (GameInstance game : new ArrayList<>(games)) {
@@ -1483,6 +1496,8 @@ public class GameManager implements Listener, PluginMessageListener {
 	private static final double SNOWBALL_LAUNCHER_KB_HORIZONTAL = 2.5;
 	private static final double SNOWBALL_LAUNCHER_KB_VERTICAL = 1.0;
 	private static final String SNOWBALL_LAUNCHER_META = "SnowballLauncher";
+	/** A snowball with this does what a snowball does, but never applies the Slowballs' Slowness. */
+	public static final String NO_SLOW_SNOWBALL_META = "NoSlowSnowball";
 	private static final int SNOWBALL_LAUNCHER_TRAIL_MAX_TICKS = 5 * 20; // in case it never lands
 
 	/*
@@ -1903,6 +1918,8 @@ public class GameManager implements Listener, PluginMessageListener {
 			Snowball snowball = (Snowball) event.getDamager();
 			if (snowball.hasMetadata(SNOWBALL_LAUNCHER_META))
 				return; // Snowball Launcher hits are handled by snowballLauncherHit, not Slowballs
+			if (snowball.hasMetadata(NO_SLOW_SNOWBALL_META))
+				return;
 			if (FakeLoot.isMarked(snowball)) {
 				// Fake Slowballs (the Grinch's) give Speed II for 3s instead of slowing
 				if (snowball.getShooter() instanceof Player && event.getEntity() instanceof Player) {

@@ -1,7 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
-import anthony.SuperCraftBrawl.Game.GameLootDrops;
+import anthony.SuperCraftBrawl.Game.GameManager;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -20,6 +20,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -53,12 +54,11 @@ public class CloudClass extends BaseClass {
 	private static final int SNOWBALLS_PER_WAVE = 8;
 	private static final double SNOWBALL_SPEED = 2.0;
 
-	private static final double TNT_RAIN_RANGE = 15;
+	private static final double TNT_RAIN_RANGE = 10;
 	private static final int TNT_RAIN_WAVES = 5;
 	private static final int TNT_RAIN_WAVE_TICKS = 20;
 	private static final int TNT_RAIN_HEIGHT = 20;
 	private static final int TNT_FUSE_TICKS = 60;
-	private static final PotionEffect TNT_RAIN_SLOWNESS = new PotionEffect(PotionEffectType.SLOW, 140, 2);
 
 	private static final double LIGHTNING_RANGE = 20;
 	private static final double LIGHTNING_RADIUS = 3;
@@ -72,9 +72,7 @@ public class CloudClass extends BaseClass {
 	 */
 	private enum Storm {
 		TNT_RAIN("&4&lTNT Rain", DyeColor.RED,
-				"&7Rain TNT on every enemy in range,",
-				"&7applying &3&o" + ItemHelper.getPotionEffectName(TNT_RAIN_SLOWNESS.getType()) + " &e"
-						+ (TNT_RAIN_SLOWNESS.getAmplifier() + 1) + " &7for &e" + TNT_RAIN_SLOWNESS.getDuration() / 20 + "s",
+				"&7Rain TNT on every enemy in range",
 				"",
 				"&7Condition: &eSneaking",
 				"&7Range: &a" + ItemHelper.formatDouble(TNT_RAIN_RANGE) + " &7blocks",
@@ -87,10 +85,8 @@ public class CloudClass extends BaseClass {
 				"&7Condition: &eOn the ground",
 				"&7Range: &a" + ItemHelper.formatDouble(BREEZE_RANGE) + " &7blocks"),
 		BLIZZARD("&f&lBlizzard", DyeColor.WHITE,
-				"&7Throw snowballs all around to help",
-				"&7you combo and apply &3&o" + ItemHelper.getPotionEffectName(GameLootDrops.SLOWBALL_EFFECT.getType()) + " &e"
-						+ (GameLootDrops.SLOWBALL_EFFECT.getAmplifier() + 1),
-				"&7for &e" + GameLootDrops.SLOWBALL_EFFECT.getDuration() / 20 + "s &7on hit",
+				"&7Throw snowballs all around to",
+				"&7help you combo",
 				"",
 				"&7Condition: &eUp to " + ItemHelper.formatDouble(LOW_AIR_HEIGHT) + " blocks above ground",
 				"&7Duration: &a" + ItemHelper.formatDouble(BLIZZARD_TICKS / 20.0) + "&as"),
@@ -127,8 +123,8 @@ public class CloudClass extends BaseClass {
 		baseVerticalJump = 1.0;
 		createArmor(
 				null,
-				"e3RleHR1cmVzOntTS0lOOnt1cmw6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNDQ4Mjg3NzM3MTU0NDZlNDczZjVhMTY0OTMzYTVkODgyM2RmYjg1OGFmOTA0OTAxMzVjNDE3ZWZlMTY1OTgxZCJ9fX0=",
-				"AECBFF",
+				"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNDY2YjEwYmY2ZWUyY2Q3ZTNhYzk2ZDk3NDllYTYxNmFhOWM3MzAzMGJkY2FlZmZhZWQyNDllNTVjODQ5OTRhYyJ9fX0=",
+				"FFFFFF",
 				6,
 				"Cloud"
 		);
@@ -310,7 +306,9 @@ public class CloudClass extends BaseClass {
 			double cos = Math.cos(angle);
 			double sin = Math.sin(angle);
 			Vector direction = new Vector(aim.getX() * cos + aim.getZ() * sin, aim.getY(), aim.getZ() * cos - aim.getX() * sin);
-			player.launchProjectile(Snowball.class, direction.multiply(SNOWBALL_SPEED));
+			Snowball snowball = player.launchProjectile(Snowball.class, direction.multiply(SNOWBALL_SPEED));
+			// These only push, they don't slow like the Slowballs
+			snowball.setMetadata(GameManager.NO_SLOW_SNOWBALL_META, new FixedMetadataValue(instance.getGameManager().getMain(), true));
 		}
 	}
 
@@ -344,7 +342,6 @@ public class CloudClass extends BaseClass {
 
 					TNTPrimed tnt = target.getWorld().spawn(target.getLocation().add(0, TNT_RAIN_HEIGHT, 0), TNTPrimed.class);
 					tnt.setFuseTicks(TNT_FUSE_TICKS);
-					target.addPotionEffect(TNT_RAIN_SLOWNESS);
 					// Only the enemy it falls on hears the fuse, for each TNT
 					target.playSound(target.getLocation(), Sound.FUSE, 1f, 1f);
 				}

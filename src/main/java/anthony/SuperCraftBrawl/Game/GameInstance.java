@@ -46,6 +46,7 @@ import org.bukkit.block.Sign;
 import org.bukkit.entity.*;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
@@ -3802,6 +3803,15 @@ public class GameInstance implements WinEffects.Host {
             return true;
         }
         return false;
+    }
+
+    public boolean PlayerInteractEntity(PlayerInteractEntityEvent event) {
+        Player player = event.getPlayer();
+        if (!players.contains(player)) return false;
+
+        BaseClass baseClass = classes.get(player);
+        if (baseClass != null) baseClass.useItemOnEntity(event);
+        return true;
     }
 
     public Player getNearestPlayer(Player player, LivingEntity entity, double distance) {

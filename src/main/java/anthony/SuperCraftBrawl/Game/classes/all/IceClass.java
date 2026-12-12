@@ -68,7 +68,7 @@ public class IceClass extends BaseClass {
 
         // Freeze Ray Ability
         freezeRayItem = ItemHelper.setDetails(
-                new ItemStack(Material.QUARTZ_BLOCK),
+                new ItemStack(Material.ICE),
                 freezeRayAbility.getAbilityNameRightClickMessage(),
                 "&7Shoot a damaging ray that applies",
                 "&3&o" + ItemHelper.getPotionEffectName(rayFreeze.getType()) + "&r &e" + (rayFreeze.getAmplifier() + 1)
@@ -123,7 +123,7 @@ public class IceClass extends BaseClass {
         if (item == null) return;
         if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
 
-        if (item.getType() == Material.QUARTZ_BLOCK) {
+        if (item.getType() == Material.ICE) {
             event.setCancelled(true);
             if (!freezeRayAbility.isReady()) {
                 freezeRayAbility.sendPlayerRemainingCooldownChatMessage();

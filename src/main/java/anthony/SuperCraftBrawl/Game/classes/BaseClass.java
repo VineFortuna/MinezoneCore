@@ -26,6 +26,7 @@ import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.player.PlayerFishEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -148,6 +149,9 @@ public abstract class BaseClass {
 	public abstract void setItems(Inventory playerInv);
 
 	public void useItem(PlayerInteractEvent event){}
+
+	/** This player right clicked an entity, which does not run useItem. The item in hand is player.getItemInHand(). */
+	public void useItemOnEntity(PlayerInteractEntityEvent event) {}
 
 	public void onConsumingItem(PlayerItemConsumeEvent event) {}
 

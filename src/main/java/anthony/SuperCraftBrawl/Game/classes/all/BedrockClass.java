@@ -13,20 +13,27 @@ import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class BedrockClass extends BaseClass {
@@ -36,11 +43,18 @@ public class BedrockClass extends BaseClass {
 	private static final double INVINCIBILITY_COOLDOWN = 20;
 
 	// Lava
-	/** Seconds until one more lava is back. */
+	/** Seconds until the lava is back. */
 	private static final double LAVA_COOLDOWN = 15;
-	private static final int MAX_LAVA_STACKS = 2;
-	/** Short on purpose: a lava source first updates after 30 ticks, so it is gone before it can turn into anything else. */
-	private static final long LAVA_DURATION_TICKS = 20;
+	private static final int MAX_LAVA_STACKS = 1;
+	/** A lava source first updates after 30 ticks and flows into the blocks next to it, which removeLava cleans up too. */
+	private static final long LAVA_DURATION_TICKS = 40;
+	/** Lava put on a player is gone almost at once. */
+	private static final long PLAYER_LAVA_DURATION_TICKS = 10;
+	/** How far away a player can be for the lava to be put on them. */
+	private static final double PLAYER_LAVA_RANGE = 4;
+
+	/** The sides lava flows to: the four around it and down. */
+	private static final BlockFace[] FLOW_FACES = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST, BlockFace.DOWN};
 
 	private final ItemStack weapon;
 	private final ItemStack lavaItem;
@@ -53,8 +67,10 @@ public class BedrockClass extends BaseClass {
 	private int lavaStacks = MAX_LAVA_STACKS;
 	private ItemStack[] originalArmor;
 	private BukkitRunnable invincibility;
-	/** The air blocks that have lava in them until it is taken away again. */
-	private final Set<Block> lavaBlocks = new HashSet<>();
+	/** The potion effects there already were when the invincibility started, which are the only ones allowed during it. */
+	private final Set<PotionEffectType> effectsBeforeInvincibility = new HashSet<>();
+	/** The air blocks that have lava in them until it is taken away again, with the air blocks next to them the lava could flow into. */
+	private final Map<Block, List<Block>> lavaBlocks = new HashMap<>();
 
 	public BedrockClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -87,10 +103,11 @@ public class BedrockClass extends BaseClass {
 				"&7Place lava on the face of",
 				"&7the block you click",
 				"",
-				"&7Duration: &a" + ItemHelper.formatDouble(LAVA_DURATION_TICKS / 20.0) + "&as",
+				"&7Click a player to place lava",
+				"&7on them instead",
 				"",
-				"&7Stacks up to &a" + MAX_LAVA_STACKS + "&7, one comes back",
-				"&7every &a" + ItemHelper.formatDouble(LAVA_COOLDOWN) + "&as"
+				"&7Duration on blocks: &a" + ItemHelper.formatDouble(LAVA_DURATION_TICKS / 20.0) + "&as",
+				"&7Duration on players: &a" + ItemHelper.formatDouble(PLAYER_LAVA_DURATION_TICKS / 20.0) + "&as"
 		);
 
 		outOfLavaItem = ItemHelper.setDetails(
@@ -134,6 +151,7 @@ public class BedrockClass extends BaseClass {
 		if (!isPlayerAlive()) return;
 
 		regenerateLava();
+		if (bedrockInvincibility) removeNewEffects();
 
 		// Both cooldowns in one action bar
 		ActionBarManager.AbilityActionBar abilityActionBar = new ActionBarManager.AbilityActionBar(this, getActionBarManager());
@@ -168,6 +186,8 @@ public class BedrockClass extends BaseClass {
 		invincibilityAbility.sendCustomMessage("&d&l(!) &rYou are now invincible for &e" + durationDisplay + " &rseconds");
 		invincibilityAbility.sendCustomMessage("&d&l(!) &rYou are also unable to hit players or mobs");
 		bedrockInvincibility = true;
+		effectsBeforeInvincibility.clear();
+		for (PotionEffect effect : player.getActivePotionEffects()) effectsBeforeInvincibility.add(effect.getType());
 		SoundManager.playSoundToAll(player, Sound.ZOMBIE_INFECT, 1, 1);
 
 		invincibility = new BukkitRunnable() {
@@ -180,6 +200,7 @@ public class BedrockClass extends BaseClass {
 					// Invincibility is over
 					invincibility = null;
 					this.cancel();
+					removeNewEffects();
 					bedrockInvincibility = false;
 					if (armorModified) restoreOriginalArmor();
 				} else if (duration == 1) {
@@ -194,6 +215,18 @@ public class BedrockClass extends BaseClass {
 			}
 		};
 		instance.trackClassTask(invincibility.runTaskTimer(instance.getGameManager().getMain(), 0, 20));
+	}
+
+	/**
+	 * Damage is cancelled during the invincibility, but what comes with a hit (a Cave Spider's Poison, a Weakness, a
+	 * thrown potion) is not damage, so it is taken away again: no effect stays that wasn't there when it started. Also
+	 * any fire, which would burn on after it ends.
+	 */
+	private void removeNewEffects() {
+		for (PotionEffect effect : player.getActivePotionEffects()) {
+			if (!effectsBeforeInvincibility.contains(effect.getType())) player.removePotionEffect(effect.getType());
+		}
+		if (player.getFireTicks() > 0) player.setFireTicks(0);
 	}
 
 	private void modifyArmorDuringInvincibility() {
@@ -222,7 +255,33 @@ public class BedrockClass extends BaseClass {
 		}
 
 		// Placed like a lava bucket: in the block next to the face that was clicked, and the clicked block stays
-		Block target = event.getClickedBlock().getRelative(event.getBlockFace());
+		placeLava(event.getClickedBlock().getRelative(event.getBlockFace()), LAVA_DURATION_TICKS);
+	}
+
+	@Override
+	public void useItemOnEntity(PlayerInteractEntityEvent event) {
+		ItemStack item = player.getItemInHand();
+		if (item == null || player.getGameMode() == GameMode.SPECTATOR) return;
+		if (!item.isSimilar(lavaItem) && !item.isSimilar(outOfLavaItem)) return;
+
+		event.setCancelled(true);
+		if (lavaStacks <= 0) return;
+		if (!(event.getRightClicked() instanceof Player)) return;
+
+		Player victim = (Player) event.getRightClicked();
+		BaseClass victimClass = instance.classes.get(victim);
+		if (victim == player || victimClass == null || victimClass.checkIfDead(victim, instance)) return;
+		if (instance.getGameManager().spawnProt.containsKey(player)
+				|| instance.getGameManager().spawnProt.containsKey(victim)) return;
+		if (!player.getWorld().equals(victim.getWorld())
+				|| player.getLocation().distance(victim.getLocation()) > PLAYER_LAVA_RANGE) return;
+
+		// On the player: in the block they stand in, for a very short time
+		placeLava(victim.getLocation().getBlock(), PLAYER_LAVA_DURATION_TICKS);
+	}
+
+	/** Puts one lava in that air block, and takes it away again after that many ticks. */
+	private void placeLava(Block target, long durationTicks) {
 		if (target.getType() != Material.AIR) {
 			lavaAbility.sendCustomMessage("&c&l(!) &rThere is no room to place lava there");
 			return;
@@ -230,9 +289,14 @@ public class BedrockClass extends BaseClass {
 
 		// Every lava is taken away by its own task, so one can never be left behind by another one. The task is made
 		// before anything else can fail
-		lavaBlocks.add(target);
+		List<Block> flowTargets = new ArrayList<>();
+		for (BlockFace face : FLOW_FACES) {
+			Block next = target.getRelative(face);
+			if (next.getType() == Material.AIR) flowTargets.add(next);
+		}
+		lavaBlocks.put(target, flowTargets);
 		BukkitTask removeLater = Bukkit.getScheduler().runTaskLater(
-				instance.getGameManager().getMain(), () -> removeLava(target), LAVA_DURATION_TICKS);
+				instance.getGameManager().getMain(), () -> removeLava(target), durationTicks);
 		instance.trackClassTask(removeLater);
 
 		target.setType(Material.LAVA);
@@ -243,9 +307,15 @@ public class BedrockClass extends BaseClass {
 		SoundManager.playSoundToAll(player, target.getLocation(), Sound.LAVA_POP, 1, 1);
 	}
 
-	/** Takes the lava away from that block, if it is still there. */
+	/** Takes the lava away from that block, and what flowed out of it, if it is still there. */
 	private void removeLava(Block block) {
-		if (!lavaBlocks.remove(block)) return;
+		List<Block> flowTargets = lavaBlocks.remove(block);
+		if (flowTargets == null) return;
+
+		// Lava that flowed out of it was air before, so it can go back to air
+		for (Block next : flowTargets) {
+			if (next.getType() == Material.LAVA || next.getType() == Material.STATIONARY_LAVA) next.setType(Material.AIR);
+		}
 
 		// By now it can have become lava that stands still, or obsidian or cobblestone if there was water next to it
 		Material type = block.getType();
@@ -258,7 +328,7 @@ public class BedrockClass extends BaseClass {
 	@Override
 	public void GameEnd() {
 		bedrockInvincibility = false;
-		for (Block block : new ArrayList<>(lavaBlocks)) removeLava(block);
+		for (Block block : new ArrayList<>(lavaBlocks.keySet())) removeLava(block);
 	}
 
 	@Override
