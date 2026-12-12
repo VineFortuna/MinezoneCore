@@ -124,7 +124,7 @@ public class FireworkClass extends BaseClass {
 
 			@Override
 			public void onGround(Location at, double damage) {
-				blast(at, damage);
+				// Landing does nothing, the shot only does something when it hits a player
 			}
 		});
 	}
@@ -200,17 +200,6 @@ public class FireworkClass extends BaseClass {
 		meta.setPower(0);
 		meta.addEffect(FireworkEffect.builder().withColor(infection.fireworkColor).flicker(true).build());
 		firework.setFireworkMeta(meta);
-	}
-
-	/** It landed: everyone close takes the damage and one of the effects. Just the explosion, no firework. */
-	private void blast(Location at, double damage) {
-		shots.explosionEffect(at);
-		for (Player target : shots.playersNear(at)) {
-			if (shots.isTeammate(target)) continue;
-
-			target.addPotionEffect(randomInfection().effect);
-			target.damage(damage, player);
-		}
 	}
 
 	@Override

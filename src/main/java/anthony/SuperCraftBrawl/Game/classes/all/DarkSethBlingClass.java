@@ -30,7 +30,7 @@ public class DarkSethBlingClass extends BaseClass implements Listener {
 
 	public DarkSethBlingClass(GameInstance instance, Player player) {
 		super(instance, player);
-		this.baseVerticalJump = 1.3;
+		this.baseVerticalJump = 1.35;
 		instance.getGameManager().getMain().getServer().getPluginManager().registerEvents(this,
 				(Plugin) instance.getGameManager().getMain());
 

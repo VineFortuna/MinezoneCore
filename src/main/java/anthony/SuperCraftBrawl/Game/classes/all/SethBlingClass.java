@@ -21,7 +21,7 @@ public class SethBlingClass extends BaseClass {
 
 	public SethBlingClass(GameInstance instance, Player player) {
 		super(instance, player);
-		baseVerticalJump = 1.3;
+		baseVerticalJump = 1.35;
 		createArmor(
 				null,
 				"e3RleHR1cmVzOntTS0lOOnt1cmw6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvM2I4NmI4MjE1YjM2MTBlYWE2NDhjMjNjNGEyMGFkNjc1OWYyNTFlZjg1NDc2ODI5ZGQ2ZDE4NDI4MjNiMTEzIn19fQ==",

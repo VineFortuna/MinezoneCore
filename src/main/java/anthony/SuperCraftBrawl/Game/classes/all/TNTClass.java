@@ -20,8 +20,6 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,8 +34,7 @@ public class TNTClass extends BaseClass {
     /** ...and this many blocks up and down. */
     private static final double TNT_RANGE_VERTICAL = 25;
     private static final int TNT_SPAWN_HEIGHT = 5;
-    private static final int TNT_FUSE_TICKS = 40;
-    private static final PotionEffect TNT_SLOWNESS = new PotionEffect(PotionEffectType.SLOW, 100, 1);
+    private static final int TNT_FUSE_TICKS = 30;
 
     private final Ability tntAbility = new Ability("&4&lTNT", TNT_COOLDOWN, player);
     private final ItemStack weapon;
@@ -63,9 +60,7 @@ public class TNTClass extends BaseClass {
         tntItem = ItemHelper.setDetails(
                 new ItemStack(Material.TNT),
                 tntAbility.getAbilityNameRightClickMessage(),
-                "&7Spawn a TNT on the closest enemy,",
-                "&7applying &3&o" + ItemHelper.getPotionEffectName(TNT_SLOWNESS.getType()) + " &e"
-                        + (TNT_SLOWNESS.getAmplifier() + 1) + " &7for &e" + TNT_SLOWNESS.getDuration() / 20 + "s",
+                "&7Spawn a TNT on the closest enemy",
                 "",
                 "&7Range: &a" + ItemHelper.formatDouble(TNT_RANGE) + " &7blocks"
         );
@@ -125,7 +120,6 @@ public class TNTClass extends BaseClass {
             return;
         }
 
-        hit.addPotionEffect(TNT_SLOWNESS);
         TNTPrimed tnt = hit.getWorld().spawn(hit.getLocation().add(0, TNT_SPAWN_HEIGHT, 0), TNTPrimed.class);
         tnt.setFuseTicks(TNT_FUSE_TICKS);
         // Everyone hears it where it is, so they can see it coming

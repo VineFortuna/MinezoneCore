@@ -46,7 +46,7 @@ public class PiglinBruteClass extends BaseClass {
 
 		// Weapon
 		weapon = ItemHelper.setDetails(new ItemStack(Material.GOLD_AXE), "&e&lAxe");
-		weapon.addUnsafeEnchantment(Enchantment.KNOCKBACK, 3);
+		weapon.addUnsafeEnchantment(Enchantment.KNOCKBACK, 2);
 		ItemHelper.setUnbreakable(weapon);
 
 		// Gold Balls

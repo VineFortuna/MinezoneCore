@@ -42,8 +42,8 @@ public class BlazeClass extends BaseClass {
 	private static final int FIREBALL_AMOUNT = 10;
 	/** Rise: the blaze powders fly this many ticks after the launch, when the player is already up in the air. */
 	private static final long RISE_POWDER_DELAY_TICKS = 6;
-	/** The gap between neighbouring blaze powders of the H, in blocks. */
-	private static final double H_SPACING = 0.7;
+	/** The gap between neighbouring blaze powders of the star, in blocks. */
+	private static final double STAR_SPACING = 0.6;
 	private static final double RISE_POWDER_SPEED = 0.9;
 	/** A blaze powder that hasn't hit anything is gone after this many ticks. */
 	private static final int RISE_POWDER_LIFETIME_TICKS = 60;
@@ -51,13 +51,24 @@ public class BlazeClass extends BaseClass {
 	private static final int RISE_POWDER_FIRE_TICKS = 100;
 	/** A powder that went less than this part of its speed in a tick has hit a block. */
 	private static final double RISE_POWDER_BLOCK_HIT_FRACTION = 0.5;
-	/** A flame is drawn behind each powder this often (every 3rd tick), more would be too many with seven of them. */
+	/** A flame is drawn behind each powder this often (every 3rd tick), more would be too many with thirteen of them. */
 	private static final int RISE_POWDER_TRAIL_INTERVAL_TICKS = 3;
-	/** The H as (column, row) cells: two bars with the crossbar's middle between them. Row 1 is the top. */
-	private static final int[][] H_CELLS = {
-			{-1, 1}, {1, 1},
-			{-1, 0}, {0, 0}, {1, 0},
-			{-1, -1}, {1, -1}
+	/**
+	 * The star as (column, row) cells, shaped like a nether star: a small diamond in the middle with a point sticking
+	 * out each way. Row 2 is the top.
+	 *
+	 *         .  .  X  .  .
+	 *         .  X  X  X  .
+	 *         X  X  X  X  X
+	 *         .  X  X  X  .
+	 *         .  .  X  .  .
+	 */
+	private static final int[][] STAR_CELLS = {
+			{0, 2},
+			{-1, 1}, {0, 1}, {1, 1},
+			{-2, 0}, {-1, 0}, {0, 0}, {1, 0}, {2, 0},
+			{-1, -1}, {0, -1}, {1, -1},
+			{0, -2}
 	};
 	/** The blazes of the army that is out, and the task that despawns them. */
 	private final List<Blaze> armyBlazes = new ArrayList<>();
@@ -224,12 +235,12 @@ public class BlazeClass extends BaseClass {
 		fireballCounter = FIREBALL_AMOUNT;
 	}
 
-	/** The player is launched first, and the H of blaze powders flies a moment later, from up in the air. */
+	/** The player is launched first, and the star of blaze powders flies a moment later, from up in the air. */
 	private void useRiseAbility() {
 		launchPlayerUp();
 		instance.trackClassTask(Bukkit.getScheduler().runTaskLater(instance.getGameManager().getMain(), () -> {
 			if (!isPlayerAlive()) return;
-			launchHPowders();
+			launchStarPowders();
 			playBlazeEffect();
 		}, RISE_POWDER_DELAY_TICKS));
 	}
@@ -239,24 +250,24 @@ public class BlazeClass extends BaseClass {
 	}
 
 	/**
-	 * Seven blaze powders in the shape of an H, in the plane across where the player is looking, all flying the way
-	 * they look at this moment. They are the game's item projectiles (the Wizard's fireballs are the same), so they hit
+	 * Thirteen blaze powders in the shape of a nether star, in the plane across where the player is looking, all flying
+	 * the way they look at this moment. They are the game's item projectiles (the Wizard's fireballs are the same), so they hit
 	 * players and stop at blocks like every other projectile.
 	 */
-	private void launchHPowders() {
+	private void launchStarPowders() {
 		Location eye = player.getEyeLocation();
 		Vector forward = eye.getDirection().normalize();
-		// Across the view, level with the ground, so the H stays upright however they are looking up or down
+		// Across the view, level with the ground, so the star stays upright however they are looking up or down
 		double yaw = Math.toRadians(eye.getYaw());
 		Vector right = new Vector(-Math.cos(yaw), 0, -Math.sin(yaw));
 		Vector up = right.clone().crossProduct(forward).normalize();
 		Vector origin = eye.toVector().add(forward.clone().multiply(1.0));
 		Vector velocity = forward.clone().multiply(RISE_POWDER_SPEED);
 
-		for (int[] cell : H_CELLS) {
+		for (int[] cell : STAR_CELLS) {
 			Vector position = origin.clone()
-					.add(right.clone().multiply(cell[0] * H_SPACING))
-					.add(up.clone().multiply(cell[1] * H_SPACING));
+					.add(right.clone().multiply(cell[0] * STAR_SPACING))
+					.add(up.clone().multiply(cell[1] * STAR_SPACING));
 			Location from = new Location(player.getWorld(), position.getX(), position.getY(), position.getZ());
 
 			ItemProjectile powder = new ItemProjectile(instance, player, new ProjectileOnHit() {
@@ -320,7 +331,7 @@ public class BlazeClass extends BaseClass {
 
 				projectile.getEntity().setVelocity(velocity.clone());
 
-				// A light trail of flames behind it: a single one every few ticks, there are seven powders at once
+				// A light trail of flames behind it: a single one every few ticks, there are thirteen powders at once
 				if (ticks % RISE_POWDER_TRAIL_INTERVAL_TICKS == 0) {
 					ParticleBuilder flame = new ParticleBuilder(ParticleEffect.FLAME);
 					flame.setLocation(projectile.getEntity().getLocation());
