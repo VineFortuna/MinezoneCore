@@ -235,6 +235,12 @@ public final class OGClasses {
 		@Override
 		public void killEvent(Player damagerPlayer) {
 		}
+
+		/** No barrier: nothing comes back, so the slot just stays empty. */
+		@Override
+		protected void onOutOfGoldBalls() {
+			player.getInventory().clear(1);
+		}
 	}
 
 	/** 7 Pokeballs with no cooldown, but every magma cube that spawns costs the thrower a heart. */

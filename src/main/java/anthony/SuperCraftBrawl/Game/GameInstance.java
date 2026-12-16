@@ -94,6 +94,7 @@ public class GameInstance implements WinEffects.Host {
 
     // Tag Team (UUID keys, so nothing holds on to a player)
     private final Map<UUID, ClassType> secondClassSelection = new HashMap<>(); // the lobby's 2nd class picks
+    private final Set<UUID> tickErrorReported = new HashSet<>(); // players whose class tick already failed in this game
     private final Set<UUID> randomClassPickers = new HashSet<>(); // players whose class is a hidden pick, shown as Random
     private final Map<UUID, ClassType[]> tagTeamClasses = new HashMap<>(); // in the game: {1st class, 2nd class}
     private final Map<UUID, Long> tagTeamSwapReadyAt = new HashMap<>(); // when each player may swap classes again
@@ -2411,8 +2412,18 @@ public class GameInstance implements WinEffects.Host {
                     gameTime++;
                 }
 
-                for (Entry<Player, BaseClass> playerClass : classes.entrySet())
-                    playerClass.getValue().tick(gameTicks);
+                for (Entry<Player, BaseClass> playerClass : classes.entrySet()) {
+                    try {
+                        playerClass.getValue().tick(gameTicks);
+                    } catch (Exception e) {
+                        // One class failing must not stop everyone after it in this loop, or the game clock below.
+                        // Reported once per player, since it would happen every tick.
+                        if (tickErrorReported.add(playerClass.getKey().getUniqueId()))
+                            gameManager.getMain().getLogger().log(java.util.logging.Level.SEVERE,
+                                    "The tick of " + playerClass.getKey().getName() + "'s class "
+                                            + playerClass.getValue().getType() + " failed (shown once)", e);
+                    }
+                }
 
                 for (Entity e : mapWorld.getEntities()) {
                     if (e instanceof Arrow) {
