@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.util.ItemHelper;
@@ -91,6 +92,7 @@ public class WolfClass extends BaseClass {
 					if (target != player && !hitPlayers.contains(target)) {
 						
 						target.setVelocity((new Vector(0, 1, 0)).multiply(0.5D));
+						DamageHelper.creditAttacker(target, player, 5);
 						EntityDamageEvent damageEvent = new EntityDamageEvent(target,
 								EntityDamageEvent.DamageCause.MAGIC, 5);
 						target.damage(5, player);

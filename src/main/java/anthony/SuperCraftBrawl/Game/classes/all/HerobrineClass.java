@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import java.util.ArrayList;
+import anthony.util.DamageHelper;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -531,6 +532,7 @@ public class HerobrineClass extends BaseClass {
                     }
                 }
             } else if (targets.contains(hit) || (!checkIfDead(hit, instance) && !instance.HasSpectator(hit))) {
+                DamageHelper.creditAttacker(hit, caster, RUIN_DAMAGE_ENEMY);
                 EntityDamageEvent dmgEvent = new EntityDamageEvent(hit, DamageCause.CUSTOM, RUIN_DAMAGE_ENEMY);
                 instance.getGameManager().getMain().getServer().getPluginManager().callEvent(dmgEvent);
 

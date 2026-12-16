@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
@@ -361,6 +362,7 @@ public class EndermanClass extends BaseClass {
 
                     Location location = hitPlayer.getLocation();
 
+                    DamageHelper.creditAttacker(hitPlayer, player, BLOCK_DAMAGE);
                     EntityDamageEvent damageEvent = new EntityDamageEvent(hitPlayer, DamageCause.PROJECTILE, BLOCK_DAMAGE);
                     instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
 

@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
@@ -103,6 +104,7 @@ public class ElfClass extends BaseClass {
 								for (Player gamePlayer : this.getNearby(3.0)) {
 									if (instance.duosMap != null) {
 										if (!(instance.team.get(gamePlayer).equals(instance.team.get(player)))) {
+											DamageHelper.creditAttacker(gamePlayer, player, 5.5);
 											@SuppressWarnings("deprecation")
 											EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 													DamageCause.VOID, 5.5);
@@ -114,6 +116,7 @@ public class ElfClass extends BaseClass {
 											gamePlayer.setVelocity(new Vector(0, 0.6, 0).multiply(1.0D));
 										}
 									} else if (gamePlayer != player) {
+										DamageHelper.creditAttacker(gamePlayer, player, 3.0);
 										EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 												DamageCause.VOID, 3.0);
 										instance.getGameManager().getMain().getServer().getPluginManager()
@@ -133,7 +136,7 @@ public class ElfClass extends BaseClass {
 
 					}, new ItemStack(Material.SUGAR));
 					instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-							player.getLocation().getDirection().multiply(2.0D));
+							player.getLocation().getDirection().multiply(1.5D));
 				}
 			}
 		} else if (item != null && item.getType() == Material.CAKE

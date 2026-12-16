@@ -25,7 +25,7 @@ public class MagmaCubeClass extends BaseClass {
 
 	private static final int STARTING_POKEBALLS = 7;
 	private static final int POKEBALLS_PER_KILL = 2;
-	private static final double POKEBALL_SPEED = 2.0;
+	private static final double POKEBALL_SPEED = 1.5;
 	/** The size of the spawned magma cube: 1 is small, 2 is medium and 4 is big, so 3 is in between the last two. */
 	private static final int MAGMA_CUBE_SIZE = 3;
 	/** A spawn can fail, for example when it is cancelled, so it is tried again this many times. */

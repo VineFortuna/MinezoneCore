@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.GameManager;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
@@ -313,6 +314,7 @@ public class FishermanClass extends BaseClass {
                             player.playSound(hit.getLocation(), Sound.SUCCESSFUL_HIT, 1, 1);
 
                             Vector v = player.getLocation().getDirection();
+                            DamageHelper.creditAttacker(hit, player, 5);
                             EntityDamageEvent damageEvent = new EntityDamageEvent(hit, EntityDamageEvent.DamageCause.PROJECTILE, 5);
                             instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
                             hit.damage(5, player);
@@ -399,6 +401,7 @@ public class FishermanClass extends BaseClass {
                 if (instance.duosMap != null && instance.team.get(p).equals(instance.team.get(player))) continue;
 
                 nearby = true;
+                DamageHelper.creditAttacker(p, player, 5);
                 EntityDamageEvent damageEvent = new EntityDamageEvent(p,
                         EntityDamageEvent.DamageCause.ENTITY_ATTACK, 5);
                 instance.getGameManager().getMain().getServer().getPluginManager()

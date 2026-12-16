@@ -123,7 +123,7 @@ public class DoubleJumpManager implements Listener {
                 // Consume the double jump and launch
                 jumpData.canDoubleJump = false;
 
-                double forwardsFactor = 0.0;
+                double forwardsFactor = -0.05;
                 double upFactor = getVerticalVel(player);
 
                 if (player.getWorld().equals(main.getLobbyWorld())) {

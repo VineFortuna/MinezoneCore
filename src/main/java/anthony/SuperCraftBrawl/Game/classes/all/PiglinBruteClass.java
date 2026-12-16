@@ -23,9 +23,9 @@ public class PiglinBruteClass extends BaseClass {
 
 	private static final int STARTING_GOLD_BALLS = 5;
 	private static final int GOLD_BALLS_PER_KILL = 2;
-	private static final double GOLD_BALL_DAMAGE = 4.0;
+	private static final double GOLD_BALL_DAMAGE = 8.0;
 	private static final double GOLD_BALL_RADIUS = 3.0;
-	private static final double GOLD_BALL_SPEED = 2.5;
+	private static final double GOLD_BALL_SPEED = 1.5;
 
 	private final ItemStack weapon;
 	private final ItemStack goldBallsItem;

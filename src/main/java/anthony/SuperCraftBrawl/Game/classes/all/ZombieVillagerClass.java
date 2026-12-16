@@ -26,7 +26,7 @@ public class ZombieVillagerClass extends BaseClass {
 
     private static final int STARTING_POTATOES = 7;
     private static final int POTATOES_PER_KILL = 2;
-    private static final double POTATO_SPEED = 2.0;
+    private static final double POTATO_SPEED = 1.5;
     private static final double POTATO_RADIUS = 2.5;
     /** The green of the dust a thrown potato leaves behind, the same one as the ring of a hit. */
     private static final java.awt.Color POTATO_TRAIL_COLOR = new java.awt.Color(50, 205, 50);

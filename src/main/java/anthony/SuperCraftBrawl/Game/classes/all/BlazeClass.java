@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -277,6 +278,7 @@ public class BlazeClass extends BaseClass {
 					Location hitLoc = this.getBaseProj().getEntity().getLocation();
 					if (hit != null && hit.getGameMode() != GameMode.SPECTATOR && hit != player
 							&& (instance.duosMap == null || !instance.team.get(hit).equals(instance.team.get(player)))) {
+						DamageHelper.creditAttacker(hit, player, RISE_POWDER_DAMAGE);
 						EntityDamageEvent damageEvent = new EntityDamageEvent(hit, DamageCause.PROJECTILE, RISE_POWDER_DAMAGE);
 						instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
 						hit.damage(RISE_POWDER_DAMAGE, player);

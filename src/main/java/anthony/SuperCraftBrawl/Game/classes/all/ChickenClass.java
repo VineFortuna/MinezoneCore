@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
@@ -104,6 +105,7 @@ public class ChickenClass extends BaseClass {
                                 for (Player gamePlayer : this.getNearby(2.0)) {
                                     if (gamePlayer == player) continue; // The eggs don't hurt the one who throws them
 
+                                    DamageHelper.creditAttacker(gamePlayer, player, 4.0);
                                     EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
                                             DamageCause.PROJECTILE, 4.0);
                                     instance.getGameManager().getMain().getServer().getPluginManager()
@@ -123,7 +125,7 @@ public class ChickenClass extends BaseClass {
                         }
                     }, new ItemStack(Material.EGG));
                     instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-                            player.getLocation().getDirection().multiply(2.5D));
+                            player.getLocation().getDirection().multiply(1.5D));
                 }
             }
         }

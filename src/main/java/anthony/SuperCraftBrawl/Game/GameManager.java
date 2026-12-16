@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game;
 
 import anthony.SuperCraftBrawl.Core;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.christmas.ReindeerFlight;
@@ -55,6 +56,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.metadata.FixedMetadataValue;
+import org.bukkit.metadata.MetadataValue;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.potion.PotionEffect;
@@ -241,6 +243,7 @@ public class GameManager implements Listener, PluginMessageListener {
                     Location hitLoc = this.getBaseProj().getEntity().getLocation();
 
                     for (Player gamePlayer : this.getNearby(3.0)) {
+                        DamageHelper.creditAttacker(gamePlayer, player, dmg);
                         EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer, DamageCause.VOID, dmg);
                         instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
                         gamePlayer.damage(dmg, player);
@@ -258,7 +261,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
         }, new ItemStack(mat));
         instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-                player.getLocation().getDirection().multiply(2.0D));
+                player.getLocation().getDirection().multiply(1.5D));
     }
 
     // EVENTS:
@@ -1043,6 +1046,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 									if (i.duosMap != null) {
 										if (!(i.team.get(p).equals(i.team.get(player)))) {
+											DamageHelper.creditAttacker(p, player, damage);
 											@SuppressWarnings("deprecation")
 											EntityDamageEvent damageEvent = new EntityDamageEvent(p, DamageCause.VOID,
 													damage);
@@ -1051,6 +1055,7 @@ public class GameManager implements Listener, PluginMessageListener {
 											p.damage(damage, player);
 										}
 									} else {
+										DamageHelper.creditAttacker(p, player, damage);
 										@SuppressWarnings("deprecation")
 										EntityDamageEvent damageEvent = new EntityDamageEvent(p, DamageCause.VOID,
 												damage);
@@ -1416,6 +1421,7 @@ public class GameManager implements Listener, PluginMessageListener {
 											if (instance.duosMap != null) {
 												if (!(instance.team.get(gamePlayer)
 														.equals(instance.team.get(player)))) {
+													DamageHelper.creditAttacker(gamePlayer, player, 5.5);
 													EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 															DamageCause.VOID, 5.5);
 													instance.getGameManager().getMain().getServer().getPluginManager()
@@ -1423,6 +1429,7 @@ public class GameManager implements Listener, PluginMessageListener {
 													gamePlayer.damage(5.5, player);
 												}
 											} else {
+												DamageHelper.creditAttacker(gamePlayer, player, 5.5);
 												EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 														DamageCause.VOID, 5.5);
 												instance.getGameManager().getMain().getServer().getPluginManager()
@@ -1440,7 +1447,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 							}, new ItemStack(Material.TNT));
 							instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-									player.getLocation().getDirection().multiply(2.0D));
+									player.getLocation().getDirection().multiply(1.5D));
 						}
 						event.setCancelled(true);
 					}
@@ -1476,7 +1483,7 @@ public class GameManager implements Listener, PluginMessageListener {
 			}
 		}, new ItemStack(Material.TNT));
 		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-				player.getLocation().getDirection().multiply(2.0D));
+				player.getLocation().getDirection().multiply(1.5D));
 	}
 
 	/** A fake Fire Flower (the Grinch's): thrown like the real one, but it only plants a poppy where it lands. */
@@ -1488,7 +1495,7 @@ public class GameManager implements Listener, PluginMessageListener {
 			}
 		}, new ItemStack(Material.BLAZE_POWDER));
 		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-				player.getLocation().getDirection().multiply(2.0D));
+				player.getLocation().getDirection().multiply(1.5D));
 	}
 
 	private static final int SNOWBALL_LAUNCHER_SHOTS = 3;
@@ -3124,6 +3131,7 @@ public class GameManager implements Listener, PluginMessageListener {
 										if (instance.getGameManager().spawnProt.containsKey(gamePlayer)) continue;
 										if (instance.duosMap != null) {
 											if (!(instance.team.get(gamePlayer).equals(instance.team.get(player)))) {
+												DamageHelper.creditAttacker(gamePlayer, player, 4.0);
 												@SuppressWarnings("deprecation")
 												EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 														DamageCause.VOID, 4.0);
@@ -3134,6 +3142,7 @@ public class GameManager implements Listener, PluginMessageListener {
 											}
 										} else {
 											if (instance.classes.containsKey(gamePlayer) && instance.classes.get(gamePlayer).getLives() > 0) {
+												DamageHelper.creditAttacker(gamePlayer, player, 4.0);
 												EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 														DamageCause.VOID, 4.0);
 												instance.getGameManager().getMain().getServer().getPluginManager()
@@ -3153,7 +3162,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, new ItemStack(Material.BLAZE_POWDER));
 						instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				}
 			}
@@ -3165,6 +3174,8 @@ public class GameManager implements Listener, PluginMessageListener {
 	 * (if two were picked up they are a stack of 2). It is recognised by its name, since the TNT and Creeper classes
 	 * and the Frenzy vote are TNT items too.
 	 */
+	private static final String NUKE_THROWER_META = "NukeThrower";
+
 	@EventHandler
 	public void nukeItem(PlayerInteractEvent event) {
 		Player player = event.getPlayer();
@@ -3184,15 +3195,9 @@ public class GameManager implements Listener, PluginMessageListener {
 					item.setAmount(item.getAmount() - 1);
 
 				Location loc = player.getTargetBlock((HashSet<Byte>) null, 25).getLocation();
-				TNTPrimed tnt = player.getWorld().spawn(loc.add(0, 1, 0), TNTPrimed.class);
-				if (fakeNuke) FakeLoot.markEntity(tnt);
-				tnt.setFuseTicks(50);
-				tnt = player.getWorld().spawn(loc.add(1, 1, 0), TNTPrimed.class);
-				if (fakeNuke) FakeLoot.markEntity(tnt);
-				tnt.setFuseTicks(50);
-				tnt = player.getWorld().spawn(loc.add(1, 1, 1), TNTPrimed.class);
-				if (fakeNuke) FakeLoot.markEntity(tnt);
-				tnt.setFuseTicks(50);
+				launchNukeTnt(loc.add(0, 1, 0), player, fakeNuke);
+				launchNukeTnt(loc.add(1, 1, 0), player, fakeNuke);
+				launchNukeTnt(loc.add(1, 1, 1), player, fakeNuke);
 
 				// Playing Sound
 				SoundManager.playSoundToAll(player, loc, Sound.FUSE, 1, 1);
@@ -3200,6 +3205,23 @@ public class GameManager implements Listener, PluginMessageListener {
 				SoundManager.playSoundToPlayer(player, Sound.FUSE, 1, 1);
 			}
 		}
+	}
+
+	/** One of the three TNTs of a Nuke. It remembers who threw it, so they get the kill if it kills someone. */
+	private void launchNukeTnt(Location at, Player thrower, boolean fakeNuke) {
+		TNTPrimed tnt = at.getWorld().spawn(at, TNTPrimed.class);
+		if (fakeNuke) FakeLoot.markEntity(tnt);
+		tnt.setFuseTicks(50);
+		// Only their id is kept, not the player, so a thrower who has left is never held on to
+		tnt.setMetadata(NUKE_THROWER_META, new FixedMetadataValue(main, thrower.getUniqueId()));
+	}
+
+	/** Who threw this Nuke TNT, or null if it is not one or they are no longer on the server. */
+	public static Player getNukeThrower(TNTPrimed tnt) {
+		for (MetadataValue meta : tnt.getMetadata(NUKE_THROWER_META))
+			if (meta.value() instanceof UUID)
+				return Bukkit.getPlayer((UUID) meta.value());
+		return null;
 	}
 
 	@EventHandler
@@ -3738,7 +3760,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.ZOMBIE, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 					// Skeleton Monster Egg
 				} else if (meta.getDisplayName().toLowerCase().contains("skeleton")) {
@@ -3778,7 +3800,7 @@ public class GameManager implements Listener, PluginMessageListener {
 							}
 						}, ItemHelper.createMonsterEgg(EntityType.SKELETON, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 					// Witch Monster Egg
 				} else if (meta.getDisplayName().toLowerCase().contains("witch")) {
@@ -3806,7 +3828,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.WITCH, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 					// Creeper Monster Egg
 				} else if (meta.getDisplayName().toLowerCase().contains("creeper")) {
@@ -3842,7 +3864,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.CREEPER, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				} else if (meta.getDisplayName().toLowerCase().contains("slime")) {
 					int amount = item.getAmount();
@@ -3873,7 +3895,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.SLIME, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				} else if (meta.getDisplayName().toLowerCase().contains("silverfish")) {
 					int amount = item.getAmount();
@@ -3900,7 +3922,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.SILVERFISH, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				} else if (meta.getDisplayName().toLowerCase().contains("cave spider")) {
 					int amount = item.getAmount();
@@ -3926,7 +3948,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.CAVE_SPIDER, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				} else if (meta.getDisplayName().toLowerCase().contains("spider")) {
 					int amount = item.getAmount();
@@ -3952,7 +3974,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.SPIDER, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				}
 			}
@@ -4116,7 +4138,7 @@ public class GameManager implements Listener, PluginMessageListener {
 			}
 		}, ItemHelper.createMonsterEgg(type, 1));
 		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-				player.getLocation().getDirection().multiply(2.0D));
+				player.getLocation().getDirection().multiply(1.5D));
 	}
 
 	/**
@@ -4247,7 +4269,7 @@ public class GameManager implements Listener, PluginMessageListener {
 			}
 		}, ItemHelper.createMonsterEgg(type, 1));
 		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-				player.getLocation().getDirection().multiply(2.0D));
+				player.getLocation().getDirection().multiply(1.5D));
 	}
 
 	/** Names a mob that isn't a Creature (a Slime, a Bat) after its owner, like customizeMob does for the others. */

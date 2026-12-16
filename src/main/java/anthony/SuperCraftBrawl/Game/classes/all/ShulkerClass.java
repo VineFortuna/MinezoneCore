@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -136,6 +137,7 @@ public class ShulkerClass extends BaseClass {
 						gamePlayer.playSound(loc, Sound.EXPLODE, 3, 1);
 					}
 
+					DamageHelper.creditAttacker(p, player, 10.0);
 					EntityDamageEvent damageEvent = new EntityDamageEvent(p, DamageCause.VOID, 10.0);
 					instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
 					p.damage(10.0, player);

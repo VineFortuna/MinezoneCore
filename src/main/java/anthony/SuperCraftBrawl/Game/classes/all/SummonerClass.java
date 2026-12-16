@@ -38,7 +38,7 @@ public class SummonerClass extends BaseClass {
 
 	private static final int STARTING_SUMMONS = 7;
 	private static final int SUMMONS_PER_KILL = 1;
-	private static final double SUMMON_SPEED = 2.0;
+	private static final double SUMMON_SPEED = 1.5;
 
 	/**
 	 * The mobs a Summons Call can spawn. The color is the one the Summons Call has while it is the next one,

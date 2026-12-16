@@ -476,6 +476,13 @@ public abstract class BaseClass {
 								killer = mobOwner;
 							}
 						}
+					} else if (damager instanceof TNTPrimed) {
+						// A Nuke: the one who threw it, unless they have left this game since
+						Player thrower = GameManager.getNukeThrower((TNTPrimed) damager);
+
+						if (thrower != null && instance.classes.containsKey(thrower)) {
+							killer = thrower;
+						}
 					}
 				}
 

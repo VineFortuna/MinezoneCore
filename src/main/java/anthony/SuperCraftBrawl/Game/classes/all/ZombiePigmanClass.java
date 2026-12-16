@@ -25,7 +25,7 @@ public class ZombiePigmanClass extends BaseClass {
 
 	private static final int STARTING_POKEBALLS = 5;
 	private static final int POKEBALLS_PER_KILL = 1;
-	private static final double POKEBALL_SPEED = 2.0;
+	private static final double POKEBALL_SPEED = 1.5;
 	private static final int POKEBALL_SLOT = 1;
 
 	private final ItemStack weapon;
