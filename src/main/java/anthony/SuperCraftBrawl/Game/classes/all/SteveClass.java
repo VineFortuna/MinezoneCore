@@ -35,6 +35,9 @@ public class SteveClass extends BaseClass {
 
 	private static final int ORES_PER_UPGRADE = 5;
 	private static final int MAX_UPGRADE_TIER = 3;
+	/** Every ore counts this much when one is picked. While the pickaxe is still wooden a diamond counts the second number instead, a small boost (3 vs 2 is 43% instead of 33% with coal and gold). */
+	private static final int ORE_WEIGHT = 2;
+	private static final int WOOD_PICKAXE_DIAMOND_WEIGHT = 3;
 
 	/** The coal upgrade puts this effect on enemies with every pickaxe hit. Tier 1 is amplifier 0, tier 2 is amplifier 1, and so on. */
 	private static final PotionEffectType COAL_EFFECT = PotionEffectType.SLOW;
@@ -246,9 +249,27 @@ public class SteveClass extends BaseClass {
 				minable.add(ore);
 		if (minable.isEmpty()) return;
 
-		Ore ore = minable.get(random.nextInt(minable.size()));
+		Ore ore = pickOre(minable);
 		ores[ore.ordinal()]++;
 		playMineAnimation(victim.getLocation().add(0, 1, 0), ore);
+	}
+
+	/** A random one of the given ores. Diamonds count extra while the pickaxe is still wooden. */
+	private Ore pickOre(List<Ore> minable) {
+		boolean wood = tier(Ore.DIAMOND) == 0;
+		int total = 0;
+		for (Ore ore : minable)
+			total += weight(ore, wood);
+		int roll = random.nextInt(total);
+		for (Ore ore : minable) {
+			roll -= weight(ore, wood);
+			if (roll < 0) return ore;
+		}
+		return minable.get(minable.size() - 1);
+	}
+
+	private int weight(Ore ore, boolean wood) {
+		return wood && ore == Ore.DIAMOND ? WOOD_PICKAXE_DIAMOND_WEIGHT : ORE_WEIGHT;
 	}
 
 	/** Stone breaking particles, and the ore pops out of the enemy for a moment, but can't be picked up. */

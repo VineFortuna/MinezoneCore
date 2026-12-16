@@ -6,6 +6,7 @@ import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.christmas.ReindeerFlight;
 import anthony.SuperCraftBrawl.Game.classes.all.GrinchClass;
 import anthony.SuperCraftBrawl.Game.classes.all.SantaClass;
+import anthony.SuperCraftBrawl.Game.classes.all.TNTClass;
 import anthony.SuperCraftBrawl.Game.map.DuosMaps;
 import anthony.SuperCraftBrawl.Game.map.MapInstance;
 import anthony.SuperCraftBrawl.Game.map.Maps;
@@ -2183,13 +2184,27 @@ public class GameManager implements Listener, PluginMessageListener {
 						player.setLastDamageCause(event);
 					}
 
-					instance.PlayerDeath(player);
+					if (isEffectDamage(event.getCause())) {
+						// The damage of Wither and Poison is dealt while the server ticks the effects of the player. The
+						// death takes all their effects away, which done in the middle of that gets repeated every tick
+						// for good (see PotionHelper#repairEffects), so it waits until the tick is over
+						Bukkit.getScheduler().runTask(main, () -> {
+							if (player.isOnline() && instance.classes.containsKey(player)) instance.PlayerDeath(player);
+						});
+					} else {
+						instance.PlayerDeath(player);
+					}
 
 				} else if (instance.classes.containsKey(player)) {
 					instance.classes.get(player).takeDamage(event);
 				}
 			}
 		}
+	}
+
+	/** Damage dealt by the Wither and Poison effects of the player (while their effects are ticked). */
+	private static boolean isEffectDamage(DamageCause cause) {
+		return cause == DamageCause.WITHER || cause == DamageCause.POISON;
 	}
 
 	// Only creative players can break paintings
@@ -3565,6 +3580,12 @@ public class GameManager implements Listener, PluginMessageListener {
 			// Cancel the event to prevent armor from breaking
 			event.setCancelled(true);
 		}
+	}
+
+	/** A blast of the TNT class does at most 4 hearts, falling off with distance like Minecraft's does. */
+	@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+	public void onTntClassBlast(EntityDamageByEntityEvent event) {
+		TNTClass.weakenBlast(event);
 	}
 
 	@EventHandler

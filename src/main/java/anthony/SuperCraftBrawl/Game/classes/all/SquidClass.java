@@ -1,11 +1,13 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
 import anthony.SuperCraftBrawl.Game.projectile.ProjectileOnHit;
+import anthony.util.ChatColorHelper;
 import anthony.util.ItemHelper;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -30,7 +32,7 @@ public class SquidClass extends BaseClass {
 
 	// Ink
 	/** Seconds until one more ink is back. */
-	private static final double INK_COOLDOWN = 10;
+	private static final double INK_COOLDOWN = 7;
 	private static final int MAX_INK_AMOUNT = 3;
 	private static final int INK_PELLETS = 8;
 	private static final double INK_PELLET_SPEED = 1.5;
@@ -82,6 +84,7 @@ public class SquidClass extends BaseClass {
 				"",
 				"&7You dash opposite to where you look",
 				"",
+				"&7Holds up to &e" + MAX_INK_AMOUNT + " &7ink",
 				"&7Regenerates &e1 &7every &a" + regenerationDisplay + "&as"
 		);
 		weapon.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 3);
@@ -107,7 +110,8 @@ public class SquidClass extends BaseClass {
 
 	@Override
 	public void tick(int gameTicks) {
-		if (!isPlayerAlive()) return;
+		// Nothing is given back or counted down once the game is over or the player is out and watching
+		if (!isPlayerAlive() || instance.state == GameState.ENDED) return;
 
 		regenerateInk();
 		inkAbility.updateActionBar(player, this);
@@ -123,10 +127,13 @@ public class SquidClass extends BaseClass {
 		player.playSound(player.getLocation(), Sound.ITEM_PICKUP, 0.5f, 1.5f);
 	}
 
-	/** Puts the weapon in the first slot with the ink that is left as its amount, or the one for no ink. */
+	/**
+	 * Puts the weapon in the first slot, or the one for no ink. The amount is one more than the ink left: a stack of one
+	 * shows no number and is what the out of ink item looks like, so with one ink left it has to show 2.
+	 */
 	private void showInk(Inventory inventory) {
 		ItemStack shown = ink > 0 ? weapon.clone() : outOfInkWeapon;
-		if (ink > 0) shown.setAmount(ink);
+		if (ink > 0) shown.setAmount(ink + 1);
 		inventory.setItem(0, shown);
 	}
 
@@ -136,11 +143,16 @@ public class SquidClass extends BaseClass {
 		Action action = event.getAction();
 
 		if (item == null || player.getGameMode() == GameMode.SPECTATOR) return;
+		if (!isPlayerAlive() || instance.state == GameState.ENDED) return;
 		if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
 		if (!item.isSimilar(weapon) && !item.isSimilar(outOfInkWeapon)) return;
 
 		event.setCancelled(true);
-		if (ink <= 0) return;
+		if (ink <= 0) {
+			player.sendMessage(ChatColorHelper.color("&c&l(!) &rOut of &1&lInk! &rWait &e"
+					+ inkAbility.getCooldownInstance().getRemainingCooldownSeconds() + "s"));
+			return;
+		}
 
 		useInkAbility();
 	}

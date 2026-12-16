@@ -19,6 +19,8 @@ import org.bukkit.inventory.ItemStack;
 
 public class SlimeClass extends BaseClass {
 
+	/** How long the Gooey Grenade takes to come back. */
+	private static final int GRENADE_COOLDOWN_MILLIS = 8000;
 	private int cooldownSec;
 
 	public SlimeClass(GameInstance instance, Player player) {
@@ -42,9 +44,9 @@ public class SlimeClass extends BaseClass {
 	public void tick(int gameTicks) {
 		if (instance.classes.containsKey(player) && instance.classes.get(player).getType() == ClassType.Slime
 				&& instance.classes.get(player).getLives() > 0) {
-			this.cooldownSec = (5000 - slimeBall.getTime()) / 1000 + 1;
+			this.cooldownSec = (GRENADE_COOLDOWN_MILLIS - slimeBall.getTime()) / 1000 + 1;
 
-			if (slimeBall.getTime() < 5000) {
+			if (slimeBall.getTime() < GRENADE_COOLDOWN_MILLIS) {
 				String msg = instance.getGameManager().getMain()
 						.color("&a&lGooey Grenade &rregenerates in: &e" + cooldownSec + "s");
 				getActionBarManager().setActionBar(player, "slimeball.cooldown", msg, 2);
@@ -77,8 +79,8 @@ public class SlimeClass extends BaseClass {
 						|| event.getAction() == Action.LEFT_CLICK_AIR
 						|| event.getAction() == Action.LEFT_CLICK_BLOCK)) {
 			if (player.getGameMode() != GameMode.SPECTATOR) {
-				if (slimeBall.getTime() < 5000) {
-					int seconds = (5000 - slimeBall.getTime()) / 1000 + 1;
+				if (slimeBall.getTime() < GRENADE_COOLDOWN_MILLIS) {
+					int seconds = (GRENADE_COOLDOWN_MILLIS - slimeBall.getTime()) / 1000 + 1;
 					event.setCancelled(true);
 					player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET
 							+ "Your goo is still regenerating for " + ChatColor.YELLOW + seconds + " more seconds ");

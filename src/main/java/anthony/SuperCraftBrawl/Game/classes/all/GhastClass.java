@@ -27,8 +27,8 @@ public class GhastClass extends BaseClass {
 
 	private final ItemStack weapon;
 	private final ItemStack bowItem;
-	private static final int MAX_ARROWS_AMOUNT = 4;
-	private static final int ON_KILL_ARROWS_AMOUNT = 2;
+	private static final int MAX_ARROWS_AMOUNT = 6;
+	private static final int ON_KILL_ARROWS_AMOUNT = 4;
 
 	public GhastClass(GameInstance instance, Player player) {
 		super(instance, player);

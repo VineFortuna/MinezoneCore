@@ -42,7 +42,7 @@ public class BrewingStandClass extends BaseClass {
 		SPEED("&b", "Speed", "Speed", new PotionEffect(PotionEffectType.SPEED, 15 * 20, 1, true)),
 		STRENGTH("&4", "Strength", "Strength", new PotionEffect(PotionEffectType.INCREASE_DAMAGE, 10 * 20, 0, true)),
 		RESISTANCE("&f", "Resistance", "Resistance", new PotionEffect(PotionEffectType.DAMAGE_RESISTANCE, 15 * 20, 0, false, true)),
-		REGENERATION("&d", "Regen", "Regeneration", new PotionEffect(PotionEffectType.REGENERATION, 8 * 20, 1, true));
+		REGENERATION("&d", "Regen", "Regeneration", new PotionEffect(PotionEffectType.REGENERATION, 8 * 20, 0, true));
 
 		private final String color;
 		private final String potionName;

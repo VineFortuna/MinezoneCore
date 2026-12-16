@@ -89,6 +89,9 @@ public class VampireClass extends BaseClass {
 		if (event.getDamager() instanceof Arrow) {
 			if (!(event.getEntity() instanceof Player)) return;
 
+			// The same arrow damage nerf as the Skeleton and the Ghast
+			GhastClass.lowerArrowDamage(event);
+
 			Player hit = (Player) event.getEntity();
 			if (instance.duosMap != null && instance.team.get(hit).equals(instance.team.get(player))) return;
 
