@@ -1555,11 +1555,11 @@ public class GameInstance implements WinEffects.Host {
         if (ready) {
             return ItemHelper.setDetails(new ItemStack(Material.INK_SACK, 1, (short) 10),
                     "&aReady &7(Right Click)", "", "&7Start the game early", "", "&7Click to unready",
-                    "&7(require &nall&r&7 votes)");
+                    "&7(requires &nall&r&7 votes)");
         }
         return ItemHelper.setDetails(new ItemStack(Material.INK_SACK, 1, (short) 8),
                 "&7Not Ready &7(Right Click)", "", "&7Start the game early", "", "&7Click to ready up",
-                "&7(require &nall&r&7 votes)");
+                "&7(requires &nall&r&7 votes)");
     }
 
     /** The waiting lobby has no other dyes. */
@@ -1814,11 +1814,11 @@ public class GameInstance implements WinEffects.Host {
         if (voted) {
             return ItemHelper.setGlowing(ItemHelper.setDetails(new ItemStack(Material.TNT),
                     "&aVoted for Frenzy &7(Right Click)", "", "&7Get a random class on each life", "",
-                    "&7Click to unvote for Frenzy", "&7(require &nmajority&r&7 of votes)"), true);
+                    "&7Click to unvote for Frenzy", "&7(requires &nmajority&r&7 of votes)"), true);
         }
         return ItemHelper.setDetails(new ItemStack(Material.TNT),
                 "&eVote for Frenzy &7(Right Click)", "", "&7Get a random class on each life", "",
-                "&7Click to vote for Frenzy", "&7(require &nmajority&r&7 of votes)");
+                "&7Click to vote for Frenzy", "&7(requires &nmajority&r&7 of votes)");
     }
 
     /** The waiting lobby has no other TNT. */
