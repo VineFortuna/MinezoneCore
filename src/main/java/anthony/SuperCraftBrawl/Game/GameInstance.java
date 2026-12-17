@@ -1555,11 +1555,11 @@ public class GameInstance implements WinEffects.Host {
         if (ready) {
             return ItemHelper.setDetails(new ItemStack(Material.INK_SACK, 1, (short) 10),
                     "&aReady &7(Right Click)", "", "&7Start the game early", "", "&7Click to unready",
-                    "&7(require &ntotality&r&7 of votes)");
+                    "&7(require &nall&r&7 votes)");
         }
         return ItemHelper.setDetails(new ItemStack(Material.INK_SACK, 1, (short) 8),
                 "&7Not Ready &7(Right Click)", "", "&7Start the game early", "", "&7Click to ready up",
-                "&7(require &ntotality&r&7 of votes)");
+                "&7(require &nall&r&7 votes)");
     }
 
     /** The waiting lobby has no other dyes. */
