@@ -44,10 +44,10 @@ public class SpiderClass extends BaseClass {
 	private final PotionEffect speed = new PotionEffect(PotionEffectType.SPEED, 6 * 20, 1, false, true);
 	private final PotionEffect strength = new PotionEffect(PotionEffectType.INCREASE_DAMAGE, 6 * 20, 0, false, true);
 	private final PotionEffect regen = new PotionEffect(PotionEffectType.REGENERATION, 5 * 20, 1, false, true);
-	private final PotionEffect poison = new PotionEffect(PotionEffectType.POISON, 4 * 20, 0, false, true);
+	protected final PotionEffect poison = new PotionEffect(PotionEffectType.POISON, 4 * 20, 0, false, true);
 	private static final int VENOM_ABILITY_DURATION = 6;
-	public int invisTaskId;
-	private int venomTaskId;
+	public int invisTaskId = -1;
+	private int venomTaskId = -1;
 
 	public SpiderClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -91,7 +91,7 @@ public class SpiderClass extends BaseClass {
 	}
 
 	@Override
-	public void DoDamage(EntityDamageByEntityEvent event) {
+	public void doDamage(EntityDamageByEntityEvent event) {
 		if (!isPlayerAlive()) return;
 		if (venomTaskId == -1) return;
 
@@ -110,7 +110,7 @@ public class SpiderClass extends BaseClass {
 	}
 
 	@Override
-	public void Tick(int gameTicks) {
+	public void tick(int gameTicks) {
 		if (!isPlayerAlive()) return;
 		handleAddingWebItem();
 		// ActionBar
@@ -146,7 +146,7 @@ public class SpiderClass extends BaseClass {
 	}
 
 	@Override
-	public void SetItems(Inventory playerInv) {
+	public void setItems(Inventory playerInv) {
 		// Resetting Dance Ability CD
 		mutateAbility.getCooldownInstance().reset();
 		webAbility.getCooldownInstance().reset();
@@ -160,7 +160,7 @@ public class SpiderClass extends BaseClass {
 	}
 
 	@Override
-	public void UseItem(PlayerInteractEvent event) {
+	public void useItem(PlayerInteractEvent event) {
 		ItemStack item = event.getItem();
 		Action action = event.getAction();
 		if (item == null) return;
@@ -211,8 +211,8 @@ public class SpiderClass extends BaseClass {
 
 
 	@Override
-	public void Death(PlayerDeathEvent e) {
-		super.Death(e);
+	public void onDeath(PlayerDeathEvent e) {
+		super.onDeath(e);
 		removeInvisibility();
 		removeVenom();
 	}
@@ -245,12 +245,13 @@ public class SpiderClass extends BaseClass {
 	}
 
 	private void addVenom() {
-		venomTaskId = Bukkit.getScheduler().runTaskTimer(
+		removeVenom(); // a previous one still going would otherwise never be cancelled
+		venomTaskId = instance.trackClassTask(Bukkit.getScheduler().runTaskTimer(
 				instance.getGameManager().getMain(),
 				this::spawnVenomParticles,
 				0, // Delay
 				10 // Repeat every x ticks
-		).getTaskId();
+		)).getTaskId();
 
 		Bukkit.getScheduler().runTaskLater(
 				instance.getGameManager().getMain(),
@@ -479,4 +480,16 @@ public class SpiderClass extends BaseClass {
 	public ItemStack getAttackWeapon() {
 		return weapon;
 	}
+
+	@Override
+	public void resetHead() {
+		if (this.invisTaskId != -1) {
+			ItemStack invisHelmet = playerHead.clone();
+			invisHelmet.addUnsafeEnchantment(Enchantment.PROTECTION_ENVIRONMENTAL, 8);
+			player.getEquipment().setHelmet(invisHelmet);
+		} else {
+			player.getEquipment().setHelmet(playerHead);
+		}
+	}
+
 }

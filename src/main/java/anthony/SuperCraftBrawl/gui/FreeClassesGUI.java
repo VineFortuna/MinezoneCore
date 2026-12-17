@@ -2,6 +2,7 @@ package anthony.SuperCraftBrawl.gui;
 
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.mastery.MasteryTier;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.util.ItemHelper;
@@ -36,13 +37,13 @@ public class FreeClassesGUI implements InventoryProvider {
 		
 		PlayerData data = main.getDataManager().getPlayerData(player);
 
-		for (ClassType type : ClassType.sortAlphabetically(ClassType.getFreeClasses(false))) {
+		for (ClassType type : ClassType.sortAlphabetically(main.getGameManager().filterSelectableClasses(player, ClassType.getFreeClasses(true)))) {
 			ItemStack item = type.getItem();
 			
 			if (type == ClassType.Fisherman &&  !main.fishing.hasUnlockedFisherman(player)) {
 				continue;
 			}
-			if (type == ClassType.Freddy &&  !main.getHalloweenManager().hasUnlockedFreddy(player)) {
+			if (!main.getChristmasManager().hasUnlockedChristmasClass(player, type)) {
 				continue;
 			}
 
@@ -51,28 +52,26 @@ public class FreeClassesGUI implements InventoryProvider {
 			lore.add("");
 
 				// Adds Unlocked lore text to Free but not regularly unlocked classes
-			if (type == ClassType.Fisherman || type == ClassType.Freddy) {
+			if (type == ClassType.Fisherman || type == ClassType.Elf || type == ClassType.GingerBreadMan
+					|| type == ClassType.Santa || type == ClassType.Grinch) {
 				lore.addAll(getUnlockedDescriptionText(player, type));
 			}
 
-				// Click Messages
-			String chooseClassString = "&e&nLeft Click&r &eto choose a class";
-			String viewMasteryString = "&e&nRight Click&r &eto view mastery";
+			// Click Messages
 			String favoriteClassString = "&e&nShift Click&r &eto add a favorite class";
-			lore.add(main.color(chooseClassString));
-			lore.add(main.color(viewMasteryString));
+			TagTeamClasses.addChooseLines(main, player, type, lore);
 			lore.add(main.color(favoriteClassString));
 			lore.add("");
 
-				// Class Mastery
+			// Class Mastery
 			ClassDetails details = data.playerClasses.get(type.getID());
-			lore.addAll(getNextRewardAndProgressBar(details));
+			lore.addAll(MasteryTier.getRewardAndProgressBar(details));
 
 			if (item == null) item = new ItemStack(Material.WOOD);
 			contents.set(a, b,
 					ClickableItem.of(
 							ItemHelper.setDetails(
-									ItemHelper.setHideFlags(item, true),
+									TagTeamClasses.glowIfPicked(main, player, type, ItemHelper.setHideFlags(item, true)),
 									type.getTag(),
 									lore
 							),
@@ -89,6 +88,10 @@ public class FreeClassesGUI implements InventoryProvider {
 													main.color("&c&l(!) &r" + type.getTag() + " &ris already one of your favorites!"));
 										}
 									}
+								} else if (e.isLeftClick() && TagTeamClasses.pick(main, player, type, 1)) {
+									inv.open(player); // Tag Team: stays open to pick the 2nd class too
+								} else if (e.isRightClick() && TagTeamClasses.pick(main, player, type, 2)) {
+									inv.open(player);
 								} else if (e.isLeftClick()) {
 									main.getGameManager().playerSelectClass(player, type);
 									player.sendMessage(main.color("&2&l============================================="));
@@ -134,9 +137,12 @@ public class FreeClassesGUI implements InventoryProvider {
 		if (type == ClassType.Fisherman) {
 			isUnlocked = main.getFishing().hasUnlockedFisherman(player);
 			source = "Fishing";
-		} else if (type == ClassType.Freddy) {
-			isUnlocked = main.getHalloweenManager().hasUnlockedFreddy(player);
-			source = "Halloween Hunt";
+		} else if (type == ClassType.Grinch) {
+			isUnlocked = main.getChristmasManager().hasUnlockedChristmasClass(player, type);
+			source = "Present Hunt";
+		} else if (type == ClassType.Elf || type == ClassType.GingerBreadMan || type == ClassType.Santa) {
+			isUnlocked = main.getChristmasManager().hasUnlockedChristmasClass(player, type);
+			source = "Battle Pass";
 		}
 
 		String color = isUnlocked ? "&e" : "&c";
@@ -151,27 +157,6 @@ public class FreeClassesGUI implements InventoryProvider {
 		stringList.add("");
 
 		return stringList;
-	}
-
-	private List<String> getNextRewardAndProgressBar(ClassDetails details) {
-		List<String> rewardLines = new ArrayList<>();
-
-		int played = details.gamesPlayed + 2 * details.gamesWon;
-		int nextLevel = 10;
-
-		if (played >= 75)
-			nextLevel = 100;
-		else if (played >= 50)
-			nextLevel = 75;
-		else if (played >= 25)
-			nextLevel = 50;
-		else if (played >= 10)
-			nextLevel = 25;
-
-		rewardLines.add(main.color("&aNext reward:"));
-		rewardLines.add(main.progressBar(played, nextLevel, 25));
-
-		return rewardLines;
 	}
 
 	@Override

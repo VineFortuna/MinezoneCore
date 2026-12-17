@@ -65,7 +65,7 @@ public class NotchClass extends BaseClass {
     }
 
     @Override
-    public void SetItems(Inventory playerInv) {
+    public void setItems(Inventory playerInv) {
         pullAbility.getCooldownInstance().reset();
         playerInv.setItem(0, weapon);
         playerInv.setItem(1, pullItem);
@@ -73,7 +73,7 @@ public class NotchClass extends BaseClass {
     }
 
     @Override
-    public void Tick(int gameTicks) {
+    public void tick(int gameTicks) {
         if (!isPlayerAlive()) return;
 
         if (!(player.getActivePotionEffects().contains(PotionEffectType.WEAKNESS)))
@@ -88,7 +88,7 @@ public class NotchClass extends BaseClass {
     }
 
     @Override
-    public void UseItem(PlayerInteractEvent event) {
+    public void useItem(PlayerInteractEvent event) {
         ItemStack item = event.getItem();
         Action action = event.getAction();
 
@@ -154,6 +154,8 @@ public class NotchClass extends BaseClass {
 
         for (Player targetPlayer : instance.players) {
             if (targetPlayer == player) continue;
+            // Someone listed in the game can be standing in another world (Location math throws across worlds)
+            if (!targetPlayer.getWorld().equals(player.getWorld())) continue;
             if (instance.getGameManager().spawnProt.containsKey(targetPlayer)) continue;
             Vector playerVector = targetPlayer.getLocation().add(0, 1, 0).subtract(player.getEyeLocation()).toVector();
             double distance = playerVector.dot(direction);

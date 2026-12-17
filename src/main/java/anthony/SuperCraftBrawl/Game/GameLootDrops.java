@@ -1,15 +1,31 @@
 package anthony.SuperCraftBrawl.Game;
 
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
+import org.bukkit.ChatColor;
 import org.bukkit.Material;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftEntity;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.ThrownPotion;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
 
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.util.ItemHelper;
+import net.minecraft.server.v1_8_R3.EntityItem;
 
 public enum GameLootDrops {
 
@@ -18,15 +34,37 @@ public enum GameLootDrops {
 	SKELE_EGG(Rarity.COMMON), MILK(Rarity.COMMON), SLIME_EGG(Rarity.COMMON), SILVERFISH_EGG(Rarity.COMMON),
 
 	// UNCOMMON:
-	NUKE(Rarity.RARE), SPEED2(Rarity.RARE), INSTAGIB(Rarity.RARE), BAZOOKA(Rarity.RARE),
-	WITCH_EGG(Rarity.RARE), CREEPER_EGG(Rarity.RARE), FIRE_FLOWER(Rarity.RARE), CAVE_SPIDER_EGG(Rarity.RARE),
+	NUKE(Rarity.UNCOMMON), SPEED2(Rarity.UNCOMMON), INSTAGIB(Rarity.UNCOMMON), BAZOOKA(Rarity.UNCOMMON),
+	WITCH_EGG(Rarity.UNCOMMON), CREEPER_EGG(Rarity.UNCOMMON), FIRE_FLOWER(Rarity.UNCOMMON),
+	CAVE_SPIDER_EGG(Rarity.UNCOMMON), SNOWBALL_LAUNCHER(Rarity.UNCOMMON),
 
 	// RARE:
-	HEALTH2(Rarity.MYTHIC), BROOMS(Rarity.MYTHIC), HAMMER(Rarity.MYTHIC), ENDER_PEARL(Rarity.MYTHIC),
-	GOLDEN_APPLE(Rarity.MYTHIC),
+	HEALTH2(Rarity.RARE), BROOMS(Rarity.RARE), HAMMER(Rarity.RARE), ENDER_PEARL(Rarity.RARE),
+	GOLDEN_APPLE(Rarity.RARE),
+	PRESENT(Rarity.UNCOMMON), // Christmas, opens into 2 more items (it stays here so the order of the drops doesn't change)
 
 	// LEGENDARY:
 	BOMB(Rarity.LEGENDARY), NOTCH_APPLE(Rarity.LEGENDARY), EXTRA_LIFE(Rarity.LEGENDARY);
+
+	// The Snowball Launcher's item amount is its uses left
+	public static final int SNOWBALL_LAUNCHER_USES = 3;
+
+	// The Present's name (colored &c&l on the item) - what isPresent matches
+	private static final String PRESENT_NAME = "Present";
+
+	// The BOMB is an Instant Damage splash potion with this absurd amplifier - what isBomb matches
+	private static final int BOMB_AMPLIFIER = 1000;
+
+	/** Whether a thrown splash potion is the BOMB loot drop. */
+	public static boolean isBomb(ThrownPotion potion) {
+		for (PotionEffect effect : potion.getEffects()) {
+			if (effect.getType().equals(PotionEffectType.HARM) && effect.getAmplifier() >= BOMB_AMPLIFIER)
+				return true;
+		}
+		return false;
+	}
+
+	private static final Random RANDOM = new Random();
 
 	private Rarity r;
 
@@ -38,37 +76,168 @@ public enum GameLootDrops {
 		return this.r;
 	}
 
-	public static GameLootDrops getDrop() {
-		Random r = new Random();
-		int chance = r.nextInt(100);
-		GameLootDrops[] drops = GameLootDrops.values();
-		GameLootDrops randomDrop = null; // Default value
+	/*
+	 * A random lightning drop out of the enabled ones (all of them when none are enabled). A rarity is rolled
+	 * first, out of the rarities that have an enabled item, so disabling a whole rarity doesn't stop drops.
+	 */
+	public static GameLootDrops getDrop(Set<GameLootDrops> enabled) {
+		if (enabled.isEmpty()) enabled = EnumSet.allOf(GameLootDrops.class);
 
-		if (chance >= 50 && chance <= 100) {
-			randomDrop = helper(Rarity.COMMON, randomDrop, drops, r);
-		} else if (chance < 50 && chance >= 15) {
-			randomDrop = helper(Rarity.RARE, randomDrop, drops, r);
-		} else if (chance < 15 && chance >= 3) {
-			randomDrop = helper(Rarity.MYTHIC, randomDrop, drops, r);
-		} else if (chance >= 0 && chance < 3) {
-			randomDrop = helper(Rarity.LEGENDARY, randomDrop, drops, r);
+		Map<Rarity, List<GameLootDrops>> byRarity = new EnumMap<>(Rarity.class);
+		for (GameLootDrops drop : enabled) {
+			byRarity.computeIfAbsent(drop.r, k -> new ArrayList<>()).add(drop);
 		}
 
-		return randomDrop;
+		int total = 0;
+		for (Rarity rarity : byRarity.keySet()) total += rarity.getChance();
+
+		int roll = RANDOM.nextInt(total);
+		for (Map.Entry<Rarity, List<GameLootDrops>> entry : byRarity.entrySet()) {
+			roll -= entry.getKey().getChance();
+			if (roll < 0) {
+				List<GameLootDrops> drops = entry.getValue();
+				return drops.get(RANDOM.nextInt(drops.size()));
+			}
+		}
+		return values()[0]; // unreachable: roll < total
 	}
 
-	public static GameLootDrops helper(Rarity rarity, GameLootDrops randomDrop, GameLootDrops[] drops, Random r) {
-		boolean found = false;
+	/** Whether this is the Christmas Present (a single-use item that opens into 2 more drops, see openPresent). */
+	public static boolean isPresent(ItemStack item) {
+		if (item == null || item.getType() != Material.TRAPPED_CHEST) return false;
+		if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return false;
+		// Exact name: the Present class' own Defensive Gift is a trapped chest too
+		return ChatColor.stripColor(item.getItemMeta().getDisplayName()).equals(PRESENT_NAME);
+	}
 
-		while (found == false) {
-			randomDrop = drops[r.nextInt(drops.length)];
+	/*
+	 * What opening a Present gives: one COMMON/UNCOMMON drop and one RARE/LEGENDARY drop, each rolled like a normal
+	 * drop (so Common is likelier than Uncommon, Rare than Legendary). They come out of the enabled items, and never
+	 * another Present.
+	 */
+	public static ItemStack[] openPresent(Set<GameLootDrops> enabled) {
+		return openPresent(enabled, EnumSet.noneOf(GameLootDrops.class));
+	}
 
-			if (randomDrop.getRarity() == rarity)
-				found = true;
+	/** Like openPresent, but never gives the excluded drops (the Grinch's fake Present has no fake Witch Pokeball). */
+	public static ItemStack[] openPresent(Set<GameLootDrops> enabled, Set<GameLootDrops> excluded) {
+		return new ItemStack[] {
+				getPresentDrop(enabled, excluded, Rarity.COMMON, Rarity.UNCOMMON).getItem(),
+				getPresentDrop(enabled, excluded, Rarity.RARE, Rarity.LEGENDARY).getItem()
+		};
+	}
+
+	private static GameLootDrops getPresentDrop(Set<GameLootDrops> enabled, Set<GameLootDrops> excluded, Rarity first,
+			Rarity second) {
+		Set<GameLootDrops> pool = EnumSet.noneOf(GameLootDrops.class);
+		Set<GameLootDrops> everything = EnumSet.noneOf(GameLootDrops.class);
+
+		for (GameLootDrops drop : values()) {
+			if (drop == PRESENT || excluded.contains(drop) || (drop.r != first && drop.r != second)) continue;
+			everything.add(drop);
+			if (enabled.isEmpty() || enabled.contains(drop)) pool.add(drop);
 		}
 
-		return randomDrop;
+		// None of these rarities is enabled: like getDrop, the settings don't stop the item from being given
+		return getDrop(pool.isEmpty() ? everything : pool);
 	}
+
+    /** How long a lightning drop (real or the Grinch's fake) lies on the ground before it despawns: 10 minutes. */
+    public static final int DESPAWN_AFTER_TICKS = 10 * 60 * 20;
+
+    private static final Field ITEM_AGE = findItemAge();
+
+    private static Field findItemAge() {
+        try {
+            Field field = EntityItem.class.getDeclaredField("age");
+            field.setAccessible(true);
+            return field;
+        } catch (Throwable t) {
+            return null; // the drop keeps the server's own despawn time then
+        }
+    }
+
+    /**
+     * Makes this dropped item despawn after {@link #DESPAWN_AFTER_TICKS} instead of the server's own time (5 minutes
+     * unless item-despawn-rate was changed). The server removes an item when its age reaches its despawn rate, so
+     * the age is started that far below zero: it is still the server that removes it, with nothing here that could
+     * be left running, and it is the same length whatever the rate is set to.
+     */
+    public static void setDespawnTime(Item item) {
+        if (ITEM_AGE == null || item == null) return;
+        try {
+            EntityItem handle = (EntityItem) ((CraftEntity) item).getHandle();
+            ITEM_AGE.setInt(handle, handle.world.spigotConfig.itemDespawnRate - DESPAWN_AFTER_TICKS);
+        } catch (Throwable ignored) {
+            // The drop keeps the server's own despawn time
+        }
+    }
+
+    public static boolean isLootDropItem(ItemStack item) {
+        if (item == null || item.getType() == Material.AIR) return false;
+        if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return false;
+
+        String itemName = ChatColor.stripColor(item.getItemMeta().getDisplayName());
+
+        for (GameLootDrops drop : GameLootDrops.values()) {
+            ItemStack dropItem = drop.getItem();
+
+            if (dropItem == null) continue;
+            if (!dropItem.hasItemMeta() || !dropItem.getItemMeta().hasDisplayName()) continue;
+
+            String dropName = ChatColor.stripColor(dropItem.getItemMeta().getDisplayName());
+
+            if (item.getType() == dropItem.getType()
+                    && item.getDurability() == dropItem.getDurability()
+                    && itemName.equalsIgnoreCase(dropName)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Which lightning drop this item is (matched like isLootDropItem), or null if it isn't one. */
+    public static GameLootDrops fromItem(ItemStack item) {
+        if (item == null || item.getType() == Material.AIR) return null;
+        if (!item.hasItemMeta() || !item.getItemMeta().hasDisplayName()) return null;
+
+        String itemName = ChatColor.stripColor(item.getItemMeta().getDisplayName());
+
+        for (GameLootDrops drop : GameLootDrops.values()) {
+            ItemStack dropItem = drop.getItem();
+            if (dropItem == null || !dropItem.hasItemMeta() || !dropItem.getItemMeta().hasDisplayName()) continue;
+
+            if (item.getType() == dropItem.getType()
+                    && item.getDurability() == dropItem.getDurability()
+                    && itemName.equalsIgnoreCase(ChatColor.stripColor(dropItem.getItemMeta().getDisplayName()))) {
+                return drop;
+            }
+        }
+        return null;
+    }
+
+    /** Whether this item's amount is more than a slot normally holds (the Snowball Launcher: 3 uses on a 1-stack item). */
+    public static boolean isOversizedStack(ItemStack item) {
+        return item != null && item.getAmount() > item.getMaxStackSize();
+    }
+
+    /*
+     * Gives a drop to the player, false if they have no room. addItem would split an oversized stack into several
+     * single items (the Snowball Launcher's uses are its amount), so those go whole into the first free slot.
+     */
+    public static boolean giveToPlayer(Player player, ItemStack item) {
+        PlayerInventory inventory = player.getInventory();
+        if (!isOversizedStack(item)) return inventory.addItem(item).isEmpty();
+
+        for (int slot = 0; slot < 36; slot++) { // the hotbar, then the rest of the inventory (not the armor slots)
+            if (inventory.getItem(slot) == null) {
+                inventory.setItem(slot, item);
+                return true;
+            }
+        }
+        return false;
+    }
 
 	public ItemStack getItem() {
 	    ItemStack item = null;
@@ -78,6 +247,7 @@ public enum GameLootDrops {
 	        case SLOWNESS:
 	            item = ItemHelper.createPotionItem(PotionType.SLOWNESS, 1, 15, true, true, true);
 	            ItemHelper.setDetails(item, "&8&lSLOWNESS II &7(15 sec)", "", "&7&lCOMMON");
+	            ItemHelper.hidePotionEffectLore(item); // only the drop's own lore, not the vanilla effect line
 	            break;
 
 	        case SLOWBALLS:
@@ -120,7 +290,7 @@ public enum GameLootDrops {
 
 	        // ===== UNCOMMON =====
 			case NUKE:
-				item = ItemHelper.setDetails(new ItemStack(Material.TNT, 3),
+				item = ItemHelper.setDetails(new ItemStack(Material.TNT),
 						"&4&lNUKE",
 						"&7Spawn TNTs where you're looking",
 						"",
@@ -131,6 +301,7 @@ public enum GameLootDrops {
 	        case SPEED2:
 	            item = ItemHelper.createPotionItem(PotionType.SPEED, 1, 30, true, true, true);
 	            ItemHelper.setDetails(item, "&b&lSPEED II &7(30 sec)", "", "&2&lUNCOMMON");
+	            ItemHelper.hidePotionEffectLore(item);
 	            break;
 
 	        case INSTAGIB:
@@ -171,10 +342,17 @@ public enum GameLootDrops {
 						"", "&2&lUNCOMMON");
 				break;
 
+			case SNOWBALL_LAUNCHER:
+				item = ItemHelper.setDetails(new ItemStack(Material.IRON_BARDING, SNOWBALL_LAUNCHER_USES),
+						"&f&lSNOWBALL LAUNCHER",
+						"&7Fire a burst of 3 snowballs that", "&7launch enemies back and up!", "", "&2&lUNCOMMON");
+				break;
+
 	        // ===== RARE =====
 	        case HEALTH2:
 	            item = ItemHelper.createPotionItem(PotionType.INSTANT_HEAL, 1, 0, true, true, true);
 	            ItemHelper.setDetails(item, "&c&lHEALING II", "", "&9&lRARE");
+	            ItemHelper.hidePotionEffectLore(item);
 	            break;
 
 	        case BROOMS:
@@ -199,10 +377,20 @@ public enum GameLootDrops {
 	                    "&6&lGOLDEN APPLE", "", "&9&lRARE");
 	            break;
 
+	        case PRESENT:
+	            item = ItemHelper.setDetails(new ItemStack(Material.TRAPPED_CHEST),
+	                    "&c&l" + PRESENT_NAME,
+	                    "&7Receive 2 items:",
+	                    "&7- 1 Common or &2Uncommon",
+	                    "&7- 1 &9Rare &7or &6Legendary",
+	                    "", "&2&lUNCOMMON");
+	            break;
+
 	        // ===== LEGENDARY =====
 	        case BOMB:
-	            item = ItemHelper.createPotionItem(PotionType.INSTANT_DAMAGE, 1000, 0, true, true, true);
+	            item = ItemHelper.createPotionItem(PotionType.INSTANT_DAMAGE, BOMB_AMPLIFIER, 0, true, true, true);
 	            ItemHelper.setDetails(item, "&4&lBOMB", "&7Be careful!", "&7Instantly kills... anyone", "", "&6&lLEGENDARY");
+	            ItemHelper.hidePotionEffectLore(item);
 	            break;
 
 	        case NOTCH_APPLE:
@@ -223,17 +411,31 @@ public enum GameLootDrops {
 	    return item;
 	}
 
+	// Shown as Common / Uncommon / Rare / Legendary (the item lore names). Chances are out of 100.
 	public enum Rarity {
-		COMMON(60), RARE(25), MYTHIC(12), LEGENDARY(3);
+		COMMON("Common", "&7", 50), UNCOMMON("Uncommon", "&2", 35), RARE("Rare", "&9", 12),
+		LEGENDARY("Legendary", "&6", 3);
 
-		private final int weight;
+		private final String name;
+		private final String color;
+		private final int chance;
 
-		Rarity(int weight) {
-			this.weight = weight;
+		Rarity(String name, String color, int chance) {
+			this.name = name;
+			this.color = color;
+			this.chance = chance;
 		}
 
-		public int weight() {
-			return weight;
+		public String getName() {
+			return name;
+		}
+
+		public String getColor() {
+			return color;
+		}
+
+		public int getChance() {
+			return chance;
 		}
 	}
 }

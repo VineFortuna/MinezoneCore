@@ -46,23 +46,30 @@ public class PiglinBruteClass extends BaseClass {
 	}
 
 	@Override
-	public void Tick(int gameTicks) {
+	public void tick(int gameTicks) {
 		if (!isPlayerAlive()) return;
 		if (instance.state == GameState.ENDED) return;
 
-		if (player.getInventory().getItem(1).getType() != Material.GOLD_BLOCK)
+		// Slot 1 is empty (null) once the last gold ball is thrown
+		ItemStack goldBallSlot = player.getInventory().getItem(1);
+		if (goldBallSlot != null && goldBallSlot.getType() != Material.GOLD_BLOCK)
 			player.getInventory().setItem(1, getBarrier());
+	}
+
+	/** The last gold ball was thrown: the barrier takes the slot until a kill gives one back. */
+	protected void onOutOfGoldBalls() {
+		player.getInventory().setItem(1, getBarrier());
 	}
 
 	private ItemStack getBarrier() {
 		ItemStack barrier = ItemHelper.setDetails(new ItemStack(Material.BARRIER),
 				instance.color("&c&lOut of Gold Balls!"),
-				instance.color("&7Get a kill to regen 2 Gold Balls"));
+				instance.color("&7Each kill regenerates 1 Gold Ball"));
 		return barrier;
 	}
 
 	@Override
-	public void SetItems(Inventory playerInv) {
+	public void setItems(Inventory playerInv) {
 		playerInv.setItem(0, this.getAttackWeapon());
 		ItemStack goldBalls = getGoldBalls();
 		goldBalls.setAmount(5);
@@ -70,7 +77,7 @@ public class PiglinBruteClass extends BaseClass {
 	}
 
 	@Override
-	public void UseItem(PlayerInteractEvent event) {
+	public void useItem(PlayerInteractEvent event) {
 		ItemStack item = event.getItem();
 		if (item != null && item.getType() == Material.GOLD_BLOCK) {
 			if (player.getGameMode() != GameMode.SPECTATOR) {
@@ -78,7 +85,7 @@ public class PiglinBruteClass extends BaseClass {
 				if (amount > 0) {
 					amount--;
 					if (amount == 0)
-						player.getInventory().clear(player.getInventory().getHeldItemSlot());
+						onOutOfGoldBalls();
 					else
 						item.setAmount(amount);
 					ItemProjectile proj = new ItemProjectile(instance, player, new ProjectileOnHit() {
@@ -126,7 +133,7 @@ public class PiglinBruteClass extends BaseClass {
 	}
 
 	@Override
-	public void SetNameTag() {
+	public void setNameTag() {
 		// TODO Auto-generated method stub
 
 	}
@@ -140,6 +147,20 @@ public class PiglinBruteClass extends BaseClass {
 		meta.spigot().setUnbreakable(true);
 		item.setItemMeta(meta);
 		return item;
+	}
+
+	@Override
+	public void killEvent(Player damagerPlayer) {
+		if (instance.classes.containsKey(damagerPlayer) && !checkIfDead(player, instance)) {
+			damagerPlayer.sendMessage(instance.getGameManager().getMain().color("&2&l(!) &rYou got a kill and gained an extra &eGold Ball"));
+
+			// The barrier is in the slot while there are none left, and the ball takes its place
+			ItemStack currentItem = damagerPlayer.getInventory().getItem(1);
+			if (currentItem == null || currentItem.getType() != Material.GOLD_BLOCK)
+				damagerPlayer.getInventory().setItem(1, getGoldBalls());
+			else
+				damagerPlayer.getInventory().addItem(getGoldBalls());
+		}
 	}
 
 }

@@ -2,6 +2,7 @@ package anthony.SuperCraftBrawl.gui;
 
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.mastery.MasteryTier;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.util.ItemHelper;
@@ -38,38 +39,24 @@ public class TokenClassesGUI implements InventoryProvider {
 					new ClassesGUI(main).inv.open(player);
 				}));
 
-		for (ClassType type : ClassType.sortAlphabetically(ClassType.getTokenClasses(false))) {
+		for (ClassType type : ClassType.sortAlphabetically(main.getGameManager().filterSelectableClasses(player, ClassType.getTokenClasses(true)))) {
 			ClassDetails details = data.playerClasses.get(type.getID());
-			int played = details.gamesPlayed + 2 * details.gamesWon;
-			int nextLevel = 10;
 
-			if (played >= 75)
-				nextLevel = 100;
-			else if (played >= 50)
-				nextLevel = 75;
-			else if (played >= 25)
-				nextLevel = 50;
-			else if (played >= 10)
-				nextLevel = 25;
+			List<String> lore = getCostDescription(player, type);
+			lore.add("");
+			TagTeamClasses.addChooseLines(main, player, type, lore);
+			lore.add(main.color("&e&nShift Click&r &eto remove a favorite class"));
+			lore.add("");
+			lore.addAll(MasteryTier.getRewardAndProgressBar(details));
 
 			contents.set(a, b,
-					ClickableItem.of(ItemHelper.setDetails(ItemHelper.setHideFlags(type.getItem(), true),
-									type.getTag(),
-									getCostDescription(player, type),
-									"",
-									"" + ChatColor.YELLOW + ChatColor.UNDERLINE + "Left Click" + ChatColor.RESET
-											+ ChatColor.YELLOW + " to choose a class",
-									"" + ChatColor.YELLOW + ChatColor.UNDERLINE + "Right Click" + ChatColor.RESET
-											+ ChatColor.YELLOW + " to view mastery",
-									"" + ChatColor.YELLOW + ChatColor.UNDERLINE + "Shift Click" + ChatColor.RESET
-											+ ChatColor.YELLOW + " to add a favorite class",
-									"",
-									main.color("&aNext reward:"),
-									main.progressBar(played, nextLevel, 25)),
+					ClickableItem.of(ItemHelper.setDetails(TagTeamClasses.glowIfPicked(main, player, type, ItemHelper.setHideFlags(type.getItem(), true)),
+									type.getTag(), lore),
 							e -> {
 
 								if (data.playerClasses.get(type.getID()) != null
-										&& data.playerClasses.get(type.getID()).purchased) {
+										&& data.playerClasses.get(type.getID()).purchased
+										|| main.getGameManager().ignoresClassRequirements(player, type)) {
 
 									if (e.isShiftClick()) {
 										if (data != null) {
@@ -83,6 +70,10 @@ public class TokenClassesGUI implements InventoryProvider {
 														main.color("&c&l(!) &r" + type.getTag() + " &ris already one of your favorites!"));
 											}
 										}
+									} else if (e.isLeftClick() && TagTeamClasses.pick(main, player, type, 1)) {
+										inv.open(player); // Tag Team: stays open to pick the 2nd class too
+									} else if (e.isRightClick() && TagTeamClasses.pick(main, player, type, 2)) {
+										inv.open(player);
 									} else if (e.isLeftClick()) {
 										main.getGameManager().playerSelectClass(player, type);
 										player.sendMessage(main.color("&2&l============================================="));
@@ -119,7 +110,10 @@ public class TokenClassesGUI implements InventoryProvider {
 		List<String> desc = type.buildDescription();
 		desc.add("");
 		if (data != null) {
-			if (data.isPurchased(type)) {
+			if (main.getGameManager().ignoresClassRequirements(player, type)) {
+				desc.add(main.color("&e&lUnlocked"));
+				desc.add(main.color("&eVaulted class - free to play"));
+			} else if (data.isPurchased(type)) {
 				desc.add(main.color("&e&lPurchased"));
 				desc.add(main.color("&e" + type.getTokenCost() + " Tokens"));
 			} else {

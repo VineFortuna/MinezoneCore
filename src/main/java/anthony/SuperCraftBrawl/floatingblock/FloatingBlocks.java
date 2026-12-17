@@ -42,7 +42,6 @@ public final class FloatingBlocks implements Listener {
         ArmorStand subStand;
         double deg = 0;
         double spinSpeed = 6.0;
-        boolean rewardAnimationRunning = false;
 
         /** Static subtitle. */
         Entry(Location loc, ItemStack item, String title, String subtitle,
@@ -210,20 +209,17 @@ public final class FloatingBlocks implements Listener {
         tickTask.runTaskTimer(plugin, 1L, 1L);
     }
 
-    public void playDailyRewardClaimAnimation(final Entry e) {
-        if (e == null) return;
-        if (e.blockStand == null || e.blockStand.isDead() || !e.blockStand.isValid()) return;
-        if (e.rewardAnimationRunning) return;
+    private boolean claimAnimationRunning = false;
 
-        final World world = e.baseLoc.getWorld();
+    /** The effect of claiming the daily reward (fire ring, then a burst of emeralds), played around this spot. */
+    public void playDailyRewardClaimAnimation(final Location center) {
+        if (center == null) return;
+        if (claimAnimationRunning) return;
+
+        final World world = center.getWorld();
         if (world == null) return;
 
-        e.rewardAnimationRunning = true;
-
-        // Keep normal chest spin speed
-        e.spinSpeed = 6.0;
-
-        final Location center = e.baseLoc.clone().add(0, 1.75, 0);
+        claimAnimationRunning = true;
 
         world.playSound(center, org.bukkit.Sound.CHEST_OPEN, 1.0f, 1.5f);
         world.playSound(center, org.bukkit.Sound.NOTE_PLING, 1.0f, 2.0f);
@@ -236,14 +232,7 @@ public final class FloatingBlocks implements Listener {
             public void run() {
                 ticks++;
 
-                if (e.blockStand == null || e.blockStand.isDead() || !e.blockStand.isValid()) {
-                    e.spinSpeed = 6.0;
-                    e.rewardAnimationRunning = false;
-                    this.cancel();
-                    return;
-                }
-
-                // Light fire particles around the floating block, not too many
+                // Light fire particles around the spot, not too many
                 if (!exploded && ticks % 6 == 0) {
                     double angle = Math.toRadians((ticks * 35) % 360);
                     double radius = 0.55;
@@ -277,8 +266,7 @@ public final class FloatingBlocks implements Listener {
                 }
 
                 if (ticks >= 40) {
-                    e.spinSpeed = 6.0;
-                    e.rewardAnimationRunning = false;
+                    claimAnimationRunning = false;
                     this.cancel();
                 }
             }
@@ -300,7 +288,7 @@ public final class FloatingBlocks implements Listener {
 
             emerald.setPickupDelay(999999);
 
-            // Smaller velocity so emeralds stay close to the floating block
+            // Smaller velocity so emeralds stay close to the spot
             double x = (random.nextDouble() - 0.5) * 0.35;
             double y = 0.18 + random.nextDouble() * 0.22;
             double z = (random.nextDouble() - 0.5) * 0.35;

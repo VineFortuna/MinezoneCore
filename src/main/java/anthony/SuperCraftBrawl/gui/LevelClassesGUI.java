@@ -2,6 +2,7 @@ package anthony.SuperCraftBrawl.gui;
 
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
+import anthony.SuperCraftBrawl.mastery.MasteryTier;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.util.ChatColorHelper;
@@ -40,36 +41,21 @@ public class LevelClassesGUI implements InventoryProvider {
 		int a = 0;
 		int b = 0;
 
-		for (ClassType type : ClassType.getLevelClasses(false)) {
+		for (ClassType type : main.getGameManager().filterSelectableClasses(player, ClassType.getLevelClasses(true))) {
 			ClassDetails details = data.playerClasses.get(type.getID());
-			int played = details.gamesPlayed + 2 * details.gamesWon;
-			int nextLevel = 10;
 
-			if (played >= 75)
-				nextLevel = 100;
-			else if (played >= 50)
-				nextLevel = 75;
-			else if (played >= 25)
-				nextLevel = 50;
-			else if (played >= 10)
-				nextLevel = 25;
+			List<String> lore = getLevelDescription(player, type);
+			lore.add("");
+			TagTeamClasses.addChooseLines(main, player, type, lore);
+			lore.add(main.color("&e&nShift Click&r &eto remove a favorite class"));
+			lore.add("");
+			lore.addAll(MasteryTier.getRewardAndProgressBar(details));
 
 			contents.set(a, b,
-					ClickableItem.of(ItemHelper.setDetails(ItemHelper.setHideFlags(type.getItem(), true),
-									type.getTag(),
-									getLevelDescription(player, type),
-									"",
-									"" + ChatColor.YELLOW + ChatColor.UNDERLINE + "Left Click" + ChatColor.RESET
-											+ ChatColor.YELLOW + " to choose a class",
-									"" + ChatColor.YELLOW + ChatColor.UNDERLINE + "Right Click" + ChatColor.RESET
-											+ ChatColor.YELLOW + " to view mastery",
-									"" + ChatColor.YELLOW + ChatColor.UNDERLINE + "Shift Click" + ChatColor.RESET
-											+ ChatColor.YELLOW + " to add a favorite class",
-									"",
-									main.color("&aNext reward:"),
-									main.progressBar(played, nextLevel, 25)),
-							e -> {
-								if (!(data.level >= type.getLevel())) {
+					ClickableItem.of(ItemHelper.setDetails(TagTeamClasses.glowIfPicked(main, player, type, ItemHelper.setHideFlags(type.getItem(), true)),
+									type.getTag(), lore), e -> {
+								if (!(data.level >= type.getLevel())
+										&& !main.getGameManager().ignoresClassRequirements(player, type)) {
 									player.sendMessage(main.color("&c&l(!) &rYou have not unlocked this class yet!"));
 									return;
 								}
@@ -85,6 +71,10 @@ public class LevelClassesGUI implements InventoryProvider {
 													main.color("&c&l(!) &r" + type.getTag() + " &ris already one of your favorites!"));
 										}
 									}
+								} else if (e.isLeftClick() && TagTeamClasses.pick(main, player, type, 1)) {
+									inv.open(player); // Tag Team: stays open to pick the 2nd class too
+								} else if (e.isRightClick() && TagTeamClasses.pick(main, player, type, 2)) {
+									inv.open(player);
 								} else if (e.isLeftClick()) {
 									main.getGameManager().playerSelectClass(player, type);
 									player.sendMessage(main.color("&2&l============================================="));
@@ -133,7 +123,7 @@ public class LevelClassesGUI implements InventoryProvider {
 		desc.add("");
 
 		if (data != null) {
-			if (data.level >= unlockLevel) {
+			if (data.level >= unlockLevel || main.getGameManager().ignoresClassRequirements(player, type)) {
 				desc.add(main.color("&e&lUnlocked"));
 				desc.add(main.color("&eLevel: " + unlockLevel));
 			} else {

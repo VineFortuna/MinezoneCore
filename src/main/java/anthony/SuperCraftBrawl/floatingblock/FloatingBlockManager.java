@@ -1,7 +1,8 @@
 package anthony.SuperCraftBrawl.floatingblock;
 
 import anthony.SuperCraftBrawl.Core;
-import anthony.SuperCraftBrawl.playerdata.PlayerData;
+import anthony.SuperCraftBrawl.gui.ClassesGUI;
+import anthony.util.ItemHelper;
 import org.bukkit.*;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.EntityType;
@@ -21,7 +22,6 @@ public final class FloatingBlockManager {
     // target
     private static final String WORLD_NAME = "lobby-1";
     private static final double X = 186.5, Y = 116.0, Z = 633.5;
-    private static final long DAILY_REWARD_COOLDOWN = 24 * 60 * 60 * 1000L;
 
     public FloatingBlockManager(Core core) { this.core = core; }
 
@@ -83,7 +83,8 @@ public final class FloatingBlockManager {
                 return;
             }
 
-            Location dailyRewardLoc = new Location(w, 192.5, 108.2, 632.5);
+            // The Daily Reward block stood here until it became an NPC (see NPCManager), now it is SCB CLASSES
+            Location scbClassesLoc  = new Location(w, 192.5, 108.2, 632.5);
             Location socialsLoc     = new Location(w, 186.5, 108.2, 626.5);
             Location storeLoc       = new Location(w, 192.5, 108.2, 626.5);
             Location classesLoc     = new Location(w, 186.5, 108.2, 632.5);
@@ -93,64 +94,35 @@ public final class FloatingBlockManager {
              *
              * /save-all saves the armor stands to the world.
              * On restart, Bukkit metadata is gone, so old title/subtitle stands
-             * like "Click to Claim!" and "Next Reward..." can stay behind.
+             * like the old Daily Reward block's "Click to Claim!" and "Next Reward..." can stay behind.
              *
              * This removes old saved floating-block armor stands around these locations
              * before spawning the fresh plugin-controlled ones.
              */
-            cleanupSavedFloatingBlockStands(w, dailyRewardLoc, socialsLoc, storeLoc, classesLoc);
+            cleanupSavedFloatingBlockStands(w, scbClassesLoc, socialsLoc, storeLoc, classesLoc);
 
-            // 1) DAILY REWARD — subtitle is per-player via NMS metadata packets
-            this.core.dailyRewardEntry = this.core.floatingBlocks.add(
-                    dailyRewardLoc,
-                    new ItemStack(Material.CHEST, 1, (short) 0),
-                    "&e&lDAILY REWARD",
-                    (player) -> {
-                        PlayerData d = this.core.getDataManager().getPlayerData(player);
-                        if (d == null) return "&aClick to Claim!";
-
-                        long elapsed = System.currentTimeMillis() - d.lastDailyReward;
-
-                        if (d.lastDailyReward > 0 && elapsed < DAILY_REWARD_COOLDOWN) {
-                            return "&rNext Reward: &a" + this.core.formatCooldown(DAILY_REWARD_COOLDOWN - elapsed);
-                        }
-
-                        return "&aClick to Claim!";
-                    },
-                    (player) -> {
-                        this.core.getDailyRewards().claimDailyReward(player);
-                    }
-            );
-
-            // 2) SOCIALS
+            // 1) SCB CLASSES, opens the Class Selector (the same menu as the Classes item and /classes). The Daily
+            // Reward is an NPC now (see NPCManager), this block took its spot.
             this.core.floatingBlocks.add(
-                    socialsLoc,
-                    new ItemStack(Material.BOOKSHELF, 1, (short) 0),
-                    "&6&lSOCIALS",
-                    "&aRight Click",
-                    (player) -> {
-                        player.performCommand("socials");
-                    }
-            );
-
-            // 3) STORE
-            this.core.floatingBlocks.add(
-                    storeLoc,
-                    new ItemStack(Material.EMERALD_BLOCK, 1, (short) 0),
-                    "&6&lSTORE",
-                    "&aRight Click",
-                    (player) -> {
-                        player.performCommand("store");
-                    }
-            );
-
-            this.core.floatingBlocks.add(
-                    classesLoc,
+                    scbClassesLoc,
                     new ItemStack(Material.ENCHANTMENT_TABLE, 1, (short) 0),
                     "&6&lSCB CLASSES",
-                    "&aRight Click",
+                    "&eClick to view!",
                     (player) -> {
-                        player.performCommand("classes");
+                        new ClassesGUI(this.core).inv.open(player);
+                    }
+            );
+
+            // 2) SOCIALS & STORE, one block for both. /socials lists the store too. It stands where the Present Hunt
+            // block was (classesLoc); the old Socials and Store spots are empty now, and still in the cleanup above so
+            // the armor stands of those two blocks that were saved in the world are removed.
+            this.core.floatingBlocks.add(
+                    classesLoc,
+                    new ItemStack(Material.EMERALD_BLOCK, 1, (short) 0),
+                    "&6&lSOCIALS & STORE",
+                    "&eRight Click",
+                    (player) -> {
+                        player.performCommand("socials");
                     }
             );
 

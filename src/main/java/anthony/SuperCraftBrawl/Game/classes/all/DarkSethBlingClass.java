@@ -49,7 +49,7 @@ public class DarkSethBlingClass extends BaseClass implements Listener {
 		setArmorNew(playerEquip);
 	}
 
-	public void SetItems(Inventory playerInv) {
+	public void setItems(Inventory playerInv) {
 		this.usedTp = false;
 		playerInv.setItem(0, getAttackWeapon());
 		playerInv.setItem(1,
@@ -63,9 +63,11 @@ public class DarkSethBlingClass extends BaseClass implements Listener {
 	}
 
 	@Override
-	public void Tick(int gameTicks) {
+	public void tick(int gameTicks) {
 		if (instance.classes.get(player).getLives() <= 0) return;
-		String nextItemString = instance.getNextItemToDrop().getItemMeta().getDisplayName();
+		ItemStack nextItem = instance.getNextItemToDrop();
+		if (nextItem == null) return; // lightning drops are disabled in this custom game
+		String nextItemString = nextItem.getItemMeta().getDisplayName();
 		int index = nextItemString.indexOf("§7(");
 		if (index != -1) { // Check if "§7(" exists in the string
 			nextItemString = nextItemString.substring(0, index).trim(); // Trim to remove any trailing spaces
@@ -85,7 +87,7 @@ public class DarkSethBlingClass extends BaseClass implements Listener {
 		return cloned.get(r.nextInt(cloned.size()));
 	}
 
-	public void UseItem(PlayerInteractEvent event) {
+	public void useItem(PlayerInteractEvent event) {
 		ItemStack plItem = event.getItem();
 		if (plItem != null)
 			if (plItem.getType() == Material.COMMAND
@@ -156,7 +158,7 @@ public class DarkSethBlingClass extends BaseClass implements Listener {
 		return ClassType.DarkSethBling;
 	}
 
-	public void SetNameTag() {
+	public void setNameTag() {
 	}
 
 	public ItemStack getAttackWeapon() {

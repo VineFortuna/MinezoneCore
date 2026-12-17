@@ -1,13 +1,20 @@
 package anthony.SuperCraftBrawl.party;
 
 import anthony.SuperCraftBrawl.Core;
+import net.md_5.bungee.api.chat.ClickEvent;
+import net.md_5.bungee.api.chat.ComponentBuilder;
+import net.md_5.bungee.api.chat.HoverEvent;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
 import java.util.HashMap;
+import java.util.List;
+import java.util.Random;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class PartyManager {
@@ -24,6 +31,9 @@ public class PartyManager {
 
     private final HashSet<UUID> partyChatToggled = new HashSet<>();
 
+    // Parties that only exist because their leader sent an invite - disbanded if nobody ends up joining
+    private final Set<Party> waitingForFirstMember = new HashSet<>();
+
     public PartyManager(Core main) {
         this.main = main;
     }
@@ -34,6 +44,12 @@ public class PartyManager {
         }
 
         return partyByMember.get(player.getUniqueId());
+    }
+
+    /** The player's party, or a new party with just them in it. */
+    public Party getOrCreateParty(Player player) {
+        Party party = getParty(player);
+        return party != null ? party : createParty(player);
     }
 
     public boolean isInParty(Player player) {
@@ -68,6 +84,23 @@ public class PartyManager {
         }
     }
 
+    /** /partychatmute: the leader stops (or lets) the other members send party chat messages. */
+    public void togglePartyChatMute(Player player) {
+        // Players without a party can still change it, a party just for them is made on the first change
+        Party party = getOrCreateParty(player);
+        if (!party.isLeader(player.getUniqueId())) {
+            player.sendMessage(main.color("&c&l(!) &rOnly the party leader can do this."));
+            return;
+        }
+
+        party.setPartyChatMuted(!party.isPartyChatMuted());
+        if (party.isPartyChatMuted()) {
+            player.sendMessage(main.color("&a&l(!) &rParty chat has been &cmuted&r."));
+        } else {
+            player.sendMessage(main.color("&a&l(!) &rParty chat has been &aunmuted&r."));
+        }
+    }
+
     public void invite(Player inviter, Player target) {
         cleanupExpiredInvites();
 
@@ -77,7 +110,7 @@ public class PartyManager {
         }
 
         if (inviter.equals(target)) {
-            inviter.sendMessage(main.color("&c&l(!) &rYou cannot invite yourself to a party."));
+            inviter.sendMessage(main.color("&c&l(!) &rYou cannot invite yourself."));
             return;
         }
 
@@ -85,6 +118,7 @@ public class PartyManager {
 
         if (inviterParty == null) {
             inviterParty = createParty(inviter);
+            waitingForFirstMember.add(inviterParty);
         }
 
         if (!inviterParty.isLeader(inviter.getUniqueId())) {
@@ -100,13 +134,85 @@ public class PartyManager {
         Map<UUID, Long> targetInvites = invites.computeIfAbsent(target.getUniqueId(), k -> new HashMap<>());
         targetInvites.put(inviter.getUniqueId(), System.currentTimeMillis() + INVITE_DURATION_MILLIS);
 
-        inviter.sendMessage(main.color("&a&l(!) &rYou invited &e" + target.getName() + " &rto your party."));
+        inviter.sendMessage(main.color("&a&l(!) &rYou invited &a" + target.getName() + " &rto your party"));
 
-        target.sendMessage(main.color("&e&l(!) &e" + inviter.getName() + " &rhas invited you to their party."));
-        target.sendMessage(main.color("&7Type &e/party accept " + inviter.getName() + " &7to join."));
-        target.sendMessage(main.color("&7This invite expires in &e60 seconds&7."));
+        target.sendMessage(main.color("&e&l(!) &a" + inviter.getName() + " &rhas invited you to their party"));
 
+        TextComponent prefix = new TextComponent(main.color("&7["));
+
+        TextComponent accept = new TextComponent(main.color("&a&lACCEPT"));
+        accept.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/party accept " + inviter.getName()));
+        accept.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                new ComponentBuilder(main.color("&aClick to accept " + inviter.getName() + "'s party invite")).create()));
+
+        TextComponent middle = new TextComponent(main.color("&7] ["));
+
+        TextComponent reject = new TextComponent(main.color("&c&lREJECT"));
+        reject.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/party reject " + inviter.getName()));
+        reject.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                new ComponentBuilder(main.color("&cClick to reject " + inviter.getName() + "'s party invite")).create()));
+
+        TextComponent suffix = new TextComponent(main.color("&7]"));
+
+        prefix.addExtra(accept);
+        prefix.addExtra(middle);
+        prefix.addExtra(reject);
+        prefix.addExtra(suffix);
+
+        target.spigot().sendMessage(prefix);
+        target.sendMessage(main.color("&rThis invite expires in &a60 seconds"));
         target.playSound(target.getLocation(), Sound.NOTE_PLING, 1.0F, 1.5F);
+
+        // Once this invite runs out, tell the inviter and disband the party if nobody ever joined
+        final UUID inviterId = inviter.getUniqueId();
+        final UUID targetId = target.getUniqueId();
+        final String targetName = target.getName();
+        final Party party = inviterParty;
+        Bukkit.getScheduler().runTaskLater(main, new Runnable() {
+            @Override
+            public void run() {
+                onInviteExpired(inviterId, targetId, targetName, party);
+            }
+        }, INVITE_DURATION_MILLIS / 50 + 20);
+    }
+
+    private void onInviteExpired(UUID inviterId, UUID targetId, String targetName, Party party) {
+        Map<UUID, Long> targetInvites = invites.get(targetId);
+        Long expiry = targetInvites == null ? null : targetInvites.get(inviterId);
+        Player inviter = Bukkit.getPlayer(inviterId);
+
+        // Still unanswered and past its expiry (a re-sent invite has a later expiry and gets its own check)
+        if (expiry != null && expiry <= System.currentTimeMillis() && inviter != null) {
+            inviter.sendMessage(main.color("&e&l(!) &rYour party invite to &e" + targetName + " &rexpired."));
+        }
+
+        cleanupExpiredInvites();
+        disbandIfNobodyJoined(party);
+    }
+
+    /** Disbands a party made by inviting once every invite it sent has expired or been denied with nobody joining. */
+    private void disbandIfNobodyJoined(Party party) {
+        if (party == null || !waitingForFirstMember.contains(party)) return;
+
+        if (party.size() > 1) {
+            waitingForFirstMember.remove(party);
+            return;
+        }
+        if (partyByLeader.get(party.getLeaderId()) != party) { // already disbanded some other way
+            waitingForFirstMember.remove(party);
+            return;
+        }
+
+        cleanupExpiredInvites();
+        for (Map<UUID, Long> playerInvites : invites.values()) {
+            if (playerInvites.containsKey(party.getLeaderId())) return; // still waiting on someone
+        }
+
+        Player leader = Bukkit.getPlayer(party.getLeaderId());
+        if (leader != null) {
+            leader.sendMessage(main.color("&e&l(!) &rNobody joined your party, so it was disbanded."));
+        }
+        removeParty(party);
     }
 
     public void accept(Player player, Player inviter) {
@@ -120,12 +226,12 @@ public class PartyManager {
         Map<UUID, Long> playerInvites = invites.get(player.getUniqueId());
 
         if (playerInvites == null || !playerInvites.containsKey(inviter.getUniqueId())) {
-            player.sendMessage(main.color("&c&l(!) &rYou do not have a party invite from that player."));
+            player.sendMessage(main.color("&c&l(!) &rNo invite from that player."));
             return;
         }
 
         if (getParty(player) != null) {
-            player.sendMessage(main.color("&c&l(!) &rYou are already in a party. Leave it first with &e/party leave&r."));
+            player.sendMessage(main.color("&c&l(!) &rYou are already in a party."));
             return;
         }
 
@@ -137,14 +243,21 @@ public class PartyManager {
 
         party.addMember(player.getUniqueId());
         partyByMember.put(player.getUniqueId(), party);
+        waitingForFirstMember.remove(party);
 
         playerInvites.remove(inviter.getUniqueId());
 
         broadcast(party, "&a&l(!) &e" + player.getName() + " &rhas joined the party.");
         player.playSound(player.getLocation(), Sound.LEVEL_UP, 1.0F, 1.0F);
+
+        Player partyLeader = Bukkit.getPlayer(party.getLeaderId());
+
+        if (partyLeader != null && partyLeader.isOnline()) {
+            main.getGameManager().sendAcceptedPartyMemberToLeaderGame(partyLeader, player);
+        }
     }
 
-    public void deny(Player player, Player inviter) {
+    public void reject(Player player, Player inviter) {
         cleanupExpiredInvites();
 
         if (inviter == null) {
@@ -155,7 +268,7 @@ public class PartyManager {
         Map<UUID, Long> playerInvites = invites.get(player.getUniqueId());
 
         if (playerInvites == null || !playerInvites.containsKey(inviter.getUniqueId())) {
-            player.sendMessage(main.color("&c&l(!) &rYou do not have a party invite from that player."));
+            player.sendMessage(main.color("&c&l(!) &rNo invite from that player."));
             return;
         }
 
@@ -163,10 +276,12 @@ public class PartyManager {
 
         player.sendMessage(main.color("&c&l(!) &rYou denied &e" + inviter.getName() + "&r's party invite."));
         inviter.sendMessage(main.color("&c&l(!) &e" + player.getName() + " &rdenied your party invite."));
+        disbandIfNobodyJoined(getParty(inviter));
     }
 
     public void leave(Player player) {
         Party party = getParty(player);
+        String message = "&e&l(!) &rYou left the party.";
 
         if (party == null) {
             player.sendMessage(main.color("&c&l(!) &rYou are not in a party."));
@@ -183,7 +298,7 @@ public class PartyManager {
             partyByMember.remove(player.getUniqueId());
             partyChatToggled.remove(player.getUniqueId());
 
-            Player newLeader = party.getOnlineMembers().isEmpty() ? null : party.getOnlineMembers().get(0);
+            Player newLeader = randomOnlineMember(party);
 
             if (newLeader == null) {
                 removeParty(party);
@@ -194,15 +309,31 @@ public class PartyManager {
             party.setLeader(newLeader.getUniqueId());
             partyByLeader.put(newLeader.getUniqueId(), party);
 
-            broadcast(party, "&e&l(!) &e" + player.getName() + " &rhas left the party. &e" + newLeader.getName() + " &ris now the party leader.");
+            broadcast(party, "&e&l(!) &e" + player.getName() + " &rleft the party. &e" + newLeader.getName() + " &ris the new leader.");
+            player.sendMessage(main.color(message));
         } else {
             party.removeMember(player.getUniqueId());
             partyByMember.remove(player.getUniqueId());
             partyChatToggled.remove(player.getUniqueId());
 
-            broadcast(party, "&e&l(!) &e" + player.getName() + " &rhas left the party.");
-            player.sendMessage(main.color("&e&l(!) &rYou left the party."));
+            broadcast(party, "&e&l(!) &e" + player.getName() + " &rleft the party.");
+            player.sendMessage(main.color(message));
         }
+
+        disbandIfAlone(party);
+    }
+
+    private Player randomOnlineMember(Party party) {
+        List<Player> online = party.getOnlineMembers();
+        return online.isEmpty() ? null : online.get(new Random().nextInt(online.size()));
+    }
+
+    /** A party that's down to one player after others leave (or quit, or are kicked) gets disbanded. */
+    private void disbandIfAlone(Party party) {
+        if (party.size() > 1) return;
+
+        broadcast(party, "&e&l(!) &rThe party was disbanded.");
+        removeParty(party);
     }
 
     public void kick(Player leader, Player target) {
@@ -218,7 +349,7 @@ public class PartyManager {
         }
 
         if (leader.equals(target)) {
-            leader.sendMessage(main.color("&c&l(!) &rYou cannot kick yourself. Use &e/party disband &ror &e/party leave&r."));
+            leader.sendMessage(main.color("&c&l(!) &rYou cannot kick yourself."));
             return;
         }
 
@@ -229,10 +360,7 @@ public class PartyManager {
         target.sendMessage(main.color("&c&l(!) &rYou were kicked from the party."));
         broadcast(party, "&c&l(!) &e" + target.getName() + " &rwas kicked from the party.");
 
-        if (party.size() <= 1) {
-            broadcast(party, "&e&l(!) &rThe party was disbanded because only one player was left.");
-            removeParty(party);
-        }
+        disbandIfAlone(party);
     }
 
     public void promote(Player leader, Player target) {
@@ -306,6 +434,11 @@ public class PartyManager {
             return;
         }
 
+        if (party.isPartyChatMuted() && !party.isLeader(sender.getUniqueId())) {
+            sender.sendMessage(main.color("&c&l(!) &rParty chat is currently muted."));
+            return;
+        }
+
         String formatted = main.color("&d&lParty &8> &e" + sender.getName() + "&7: &f" + message);
 
         for (Player member : party.getOnlineMembers()) {
@@ -341,7 +474,7 @@ public class PartyManager {
             partyByMember.remove(player.getUniqueId());
             partyByLeader.remove(player.getUniqueId());
 
-            Player newLeader = party.getOnlineMembers().isEmpty() ? null : party.getOnlineMembers().get(0);
+            Player newLeader = randomOnlineMember(party);
 
             if (newLeader == null) {
                 removeParty(party);
@@ -351,13 +484,15 @@ public class PartyManager {
             party.setLeader(newLeader.getUniqueId());
             partyByLeader.put(newLeader.getUniqueId(), party);
 
-            broadcast(party, "&e&l(!) &e" + player.getName() + " &rleft the server. &e" + newLeader.getName() + " &ris now the party leader.");
+            broadcast(party, "&e&l(!) &e" + player.getName() + " &rleft the server. &e" + newLeader.getName() + " &ris the new leader.");
         } else {
             party.removeMember(player.getUniqueId());
             partyByMember.remove(player.getUniqueId());
 
-            broadcast(party, "&e&l(!) &e" + player.getName() + " &rleft the server and was removed from the party.");
+            broadcast(party, "&e&l(!) &e" + player.getName() + " &rleft the server.");
         }
+
+        disbandIfAlone(party);
     }
 
     private Party createParty(Player leader) {
@@ -365,8 +500,6 @@ public class PartyManager {
 
         partyByLeader.put(leader.getUniqueId(), party);
         partyByMember.put(leader.getUniqueId(), party);
-
-        leader.sendMessage(main.color("&a&l(!) &rParty created. Invite players with &e/party invite <player>&r."));
 
         return party;
     }
@@ -397,6 +530,7 @@ public class PartyManager {
         }
 
         partyByLeader.remove(party.getLeaderId());
+        waitingForFirstMember.remove(party);
 
         for (UUID uuid : party.getMemberIds()) {
             partyByMember.remove(uuid);

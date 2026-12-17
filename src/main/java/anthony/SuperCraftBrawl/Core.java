@@ -9,12 +9,15 @@ import anthony.SuperCraftBrawl.cosmetics.CosmeticManager;
 import anthony.SuperCraftBrawl.cosmetics.CosmeticRegistry;
 import anthony.SuperCraftBrawl.cosmetics.GadgetListener;
 import anthony.SuperCraftBrawl.cosmetics.all.DeathEffectCosmetics;
+import anthony.SuperCraftBrawl.cosmetics.all.DoubleJumpCosmetics;
 import anthony.SuperCraftBrawl.cosmetics.all.GadgetCosmetics;
+import anthony.SuperCraftBrawl.cosmetics.all.HookTrailCosmetics;
 import anthony.SuperCraftBrawl.cosmetics.all.OutfitCosmetics;
 import anthony.SuperCraftBrawl.cosmetics.all.PetCosmetics;
 import anthony.SuperCraftBrawl.cosmetics.all.TitleCosmetics;
 import anthony.SuperCraftBrawl.cosmetics.all.TrailCosmetics;
 import anthony.SuperCraftBrawl.cosmetics.all.WinEffectCosmetics;
+import anthony.SuperCraftBrawl.christmas.ChristmasHuntManager;
 import anthony.SuperCraftBrawl.doublejump.DoubleJumpManager;
 import anthony.SuperCraftBrawl.fishing.FishArea;
 import anthony.SuperCraftBrawl.fishing.Fishing;
@@ -23,6 +26,7 @@ import anthony.SuperCraftBrawl.floatingblock.FloatingBlocks;
 import anthony.SuperCraftBrawl.friends.FriendsManager;
 import anthony.SuperCraftBrawl.gui.*;
 import anthony.SuperCraftBrawl.halloween.CandyAuraManager;
+import anthony.SuperCraftBrawl.halloween.Halloween;
 import anthony.SuperCraftBrawl.halloween.HalloweenHuntManager;
 import anthony.SuperCraftBrawl.halloween.TreatsAdminCommand;
 import anthony.SuperCraftBrawl.halloween.TrickTitleCommand;
@@ -44,6 +48,8 @@ import anthony.SuperCraftBrawl.playerdata.PlayerDataManager;
 import anthony.SuperCraftBrawl.practice.BowPractice;
 import anthony.SuperCraftBrawl.ranks.Rank;
 import anthony.SuperCraftBrawl.ranks.RankManager;
+import anthony.SuperCraftBrawl.ranks.RankSubscriptionCommand;
+import anthony.SuperCraftBrawl.ranks.RankSubscriptionManager;
 import anthony.SuperCraftBrawl.rewards.DailyRewards;
 import anthony.SuperCraftBrawl.signs.SignManager;
 import anthony.SuperCraftBrawl.staffhelp.StaffHelpManager;
@@ -51,12 +57,15 @@ import anthony.SuperCraftBrawl.tablist.TablistAnimationManager;
 import anthony.SuperCraftBrawl.tablist.TablistManager;
 import anthony.parkour.Arenas;
 import anthony.parkour.Parkour;
+import anthony.playermanager.PlayerManager;
 import anthony.util.ItemHelper;
 import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.chat.*;
 import net.minecraft.server.v1_8_R3.*;
 import org.bukkit.Material;
+import org.bukkit.Chunk;
 import org.bukkit.World;
+import org.bukkit.block.Biome;
 import org.bukkit.*;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -66,9 +75,12 @@ import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.server.ServerListPingEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.block.BlockFormEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -96,6 +108,7 @@ public class Core extends JavaPlugin implements Listener {
     public Version version;
     public FreeClassesGUI inventoryGUI;
     public anthony.CrystalWars.game.GameManager gm;
+    public anthony.flagwars.FWGameManager fwGameManager;
     public DonorClassesGUI donorGUI;
     public GameSelectorGUI hubGUI;
     public Commands commands;
@@ -104,6 +117,13 @@ public class Core extends JavaPlugin implements Listener {
     public DoubleJumpManager djManager;
     protected final Cooldown cooldownTime = null;
     public RankManager rankManager;
+    // Store subscriptions (LEGENDARY monthly/yearly); null if it failed to start
+    private RankSubscriptionManager rankSubscriptionManager;
+    private anthony.SuperCraftBrawl.tablist.GameTablistManager gameTablistManager;
+    private anthony.SuperCraftBrawl.lobbybuild.LobbyBuildManager lobbyBuildManager;
+    private anthony.SuperCraftBrawl.Game.map.MapWorldManager mapWorldManager;
+    private anthony.SuperCraftBrawl.Game.map.MapStore mapStore;
+    private anthony.SuperCraftBrawl.Game.MaxHealthGuard maxHealthGuard;
     public List<Player> staffchat;
     public List<Player> globalchat;
     public PlayerDataManager dataManager;
@@ -131,11 +151,14 @@ public class Core extends JavaPlugin implements Listener {
     public anthony.SuperCraftBrawl.lobbyitems.LobbyItems lobbyItems;
     public CandyAuraManager candyAura;
 
+    //PLAYER MANAGER
+    public Map<Player, PlayerManager> playerManager = new HashMap<Player, PlayerManager>();
+
     //GAME SIGNS MANAGER
     public SignManager signManager;
 
     // Player's game stats
-    public Map<Player, GameInstance> gameStats = new HashMap<Player, GameInstance>();
+    public Map<Player, anthony.SuperCraftBrawl.Game.MatchStats> gameStats = new HashMap<>();
 
     public boolean finalEvent = false;
 
@@ -144,6 +167,9 @@ public class Core extends JavaPlugin implements Listener {
     // HALLOWEEN CLASSES:
     private HalloweenHuntManager halloweenHunt;
     private TitleCosmeticPackets trickTitle;
+
+    // CHRISTMAS HUNT:
+    private ChristmasHuntManager christmasHunt;
 
     //PARKOUR VARIABLES:
     public final Set<UUID> sentMysteryHolos = new HashSet<>();
@@ -155,6 +181,8 @@ public class Core extends JavaPlugin implements Listener {
     //LEADERBOARDS:
     public final java.util.Map<java.util.UUID, anthony.SuperCraftBrawl.leaderboards.LeaderboardScope>
             leaderboardScopeByViewer = new java.util.HashMap<>();
+    public final java.util.Map<java.util.UUID, anthony.SuperCraftBrawl.leaderboards.LeaderboardStatsMode>
+            leaderboardModeByViewer = new java.util.HashMap<>();
     public anthony.SuperCraftBrawl.leaderboards.StatSnapshotDAO snapshotDAO;
     public SettingsHologram lbSettingsHolo;
 
@@ -167,8 +195,7 @@ public class Core extends JavaPlugin implements Listener {
     //FLOATING BLOCK:
     public FloatingBlockManager floating;
     public FloatingBlocks floatingBlocks;
-    public FloatingBlocks.Entry dailyRewardEntry; // kept so claimDailyReward can push instant subtitle updates
-    public final Set<UUID> dailyRewardClaimsInProgress = new HashSet<>();// kept so claimDailyReward can push instant subtitle updates
+    public final Set<UUID> dailyRewardClaimsInProgress = new HashSet<>();// stops a double click from claiming the daily reward twice
 
     //ARMOR STANDS
     public ArmorStandManager armorStandManager;
@@ -196,6 +223,11 @@ public class Core extends JavaPlugin implements Listener {
     //REWARDS:
     public DailyRewards dailyRewards;
 
+    //BATTLE PASS (null if it failed to start):
+    private anthony.SuperCraftBrawl.battlepass.BattlePassManager battlePassManager;
+    private anthony.SuperCraftBrawl.sleigh.SleighManager sleighManager;
+    private anthony.SuperCraftBrawl.christmas.LobbyMusic lobbyMusic;
+
     public Core() {
         this.staffchat = new ArrayList<Player>();
         this.globalchat = new ArrayList<Player>();
@@ -213,6 +245,51 @@ public class Core extends JavaPlugin implements Listener {
 
     public DailyRewards getDailyRewards() {
         return dailyRewards;
+    }
+
+    /** May be null if the Battle Pass failed to start - always null-check. */
+    public anthony.SuperCraftBrawl.battlepass.BattlePassManager getBattlePassManager() {
+        return battlePassManager;
+    }
+
+    /** May be null if the sleigh failed to start - always null-check. */
+    public anthony.SuperCraftBrawl.sleigh.SleighManager getSleighManager() {
+        return sleighManager;
+    }
+
+    /** Safe to call from anywhere in game code; does nothing if the Battle Pass is off. */
+    public int giveBattlePassXp(Player player, int amount) {
+        if (battlePassManager != null && player != null)
+            return battlePassManager.addXp(player, amount);
+        return 0;
+    }
+
+    /**
+     * Under a game's "You earned X Tokens and Y EXP!" line: how much Battle Pass XP they got in that game. Says
+     * nothing for 0, which is also what you get once the whole pass is finished (or in a custom game, or out of season).
+     */
+    public void sendBattlePassXpEarned(Player player, int xp) {
+        if (player != null && xp > 0)
+            player.sendMessage(color("&2&l(!) &rYou earned &a" + xp + " &rBattle Pass XP!"));
+    }
+
+    /**
+     * Adds to a Battle Pass quest (catching a fish, finishing a game). Safe to call from anywhere in game code: does
+     * nothing if the Battle Pass or its quests are off, or the player isn't Premium.
+     *
+     * @return the Battle Pass XP it earned (0 unless it finished the quest), which a game adds to its end summary
+     */
+    public int battlePassQuest(Player player, anthony.SuperCraftBrawl.battlepass.BattlePassQuest quest, int amount) {
+        if (battlePassManager != null && battlePassManager.getQuests() != null)
+            return battlePassManager.getQuests().progress(player, quest, amount);
+        return 0;
+    }
+
+    /** Like battlePassQuest, but sets the quest to at least this value (kills in a single game). */
+    public int battlePassQuestReach(Player player, anthony.SuperCraftBrawl.battlepass.BattlePassQuest quest, int value) {
+        if (battlePassManager != null && battlePassManager.getQuests() != null)
+            return battlePassManager.getQuests().reach(player, quest, value);
+        return 0;
     }
 
     public LevelManager getLevelManager() {
@@ -267,6 +344,10 @@ public class Core extends JavaPlugin implements Listener {
         return this.halloweenHunt;
     }
 
+    public ChristmasHuntManager getChristmasManager() {
+        return this.christmasHunt;
+    }
+
     public LevelBoard getLevelBoard() {
         return this.levelBoard;
     }
@@ -297,6 +378,17 @@ public class Core extends JavaPlugin implements Listener {
 
     public anthony.CrystalWars.game.GameManager getCwManager() {
         return gm;
+    }
+
+    public anthony.flagwars.FWGameManager getFwGameManager() {
+        return fwGameManager;
+    }
+
+    public boolean isPlayerInAnyGame(Player player) {
+        return getGameManager().GetInstanceOfPlayer(player) != null
+                || getGameManager().GetInstanceOfSpectator(player) != null
+                || fwGameManager.getInstanceOfPlayer(player) != null
+                || fwGameManager.getInstanceOfSpectator(player) != null;
     }
 
     public FlawlessWinsBoard getFlawlessWinsBoard() {
@@ -345,6 +437,35 @@ public class Core extends JavaPlugin implements Listener {
 
     public String color(String c) {
         return ChatColor.translateAlternateColorCodes('&', c);
+    }
+
+    /** Gets the player's PlayerManager, creating it if missing (e.g. after a /reload with players online). */
+    public PlayerManager getPlayerManager(Player player) {
+        PlayerManager manager = playerManager.get(player);
+        if (manager == null) {
+            manager = new PlayerManager(this, player);
+            playerManager.put(player, manager);
+        }
+        return manager;
+    }
+
+    /** Joins args[from..] with single spaces, no trailing space. */
+    private static String joinArgs(String[] args, int from) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < args.length; i++) {
+            if (i > from) sb.append(' ');
+            sb.append(args[i]);
+        }
+        return sb.toString();
+    }
+
+    /** Drops a quitting player's PlayerManager and any other player's reply target pointing at them. */
+    public void forgetPlayerManager(Player player) {
+        playerManager.remove(player);
+        for (PlayerManager manager : playerManager.values()) {
+            if (player.equals(manager.getRecentMessage()))
+                manager.setRecentMessage(null);
+        }
     }
 
     public NPCManager getNPCManager() {
@@ -403,8 +524,79 @@ public class Core extends JavaPlugin implements Listener {
         return ChatColor.translateAlternateColorCodes('&', string);
     }
 
+    /** Null if rank subscriptions failed to start, so always null-check. */
+    public RankSubscriptionManager getRankSubscriptionManager() {
+        return rankSubscriptionManager;
+    }
+
     public RankManager getRankManager() {
         return rankManager;
+    }
+
+    public anthony.SuperCraftBrawl.lobbybuild.LobbyBuildManager getLobbyBuildManager() {
+        return lobbyBuildManager;
+    }
+
+    public anthony.SuperCraftBrawl.Game.map.MapWorldManager getMapWorldManager() {
+        return mapWorldManager;
+    }
+
+    /** The maps.yml all the Super Craft Bros maps come from. */
+    public anthony.SuperCraftBrawl.Game.map.MapStore getMapStore() {
+        return mapStore;
+    }
+
+    /**
+     * End-of-game rank bonus tokens: 20 for LEGENDARY, 10 for any other rank with the given bonus permission
+     * (scb.rankBonus / scb.rankBonusOne), otherwise 0.
+     */
+    public int getRankBonusTokens(Player player, String permission) {
+        if (getRankManager().getRank(player) == Rank.LEGENDARY) return 20;
+        return player.hasPermission(permission) ? 10 : 0;
+    }
+
+    /**
+     * The EXP a player gets for something they earned in a game (a kill, a win...): double for LEGENDARY, as it is for
+     * everyone else. It is used where the EXP is given, so the "You earned" line says what they really got.
+     */
+    public int gameExp(Player player, int exp) {
+        return getRankManager().getRank(player) == Rank.LEGENDARY ? exp * 2 : exp;
+    }
+
+    /** How long /invite can't be used again after it was. */
+    private static final long INVITE_COOLDOWN_MILLIS = 5000L;
+    /** When each player may /invite again (UUID keys, so nothing here holds on to a player). */
+    private final Map<UUID, Long> inviteCooldownEnds = new HashMap<>();
+
+    /** True (and tells the player how long is left) if they used /invite a moment ago. Otherwise starts the cooldown. */
+    private boolean isOnInviteCooldown(Player player) {
+        long now = System.currentTimeMillis();
+        inviteCooldownEnds.values().removeIf(end -> end <= now); // nothing piles up
+
+        Long end = inviteCooldownEnds.get(player.getUniqueId());
+        if (end != null) {
+            player.sendMessage(color("&c&l(!) &rYou can invite again in &e" + (int) Math.ceil((end - now) / 1000.0) + "s"));
+            return true;
+        }
+
+        inviteCooldownEnds.put(player.getUniqueId(), now + INVITE_COOLDOWN_MILLIS);
+        return false;
+    }
+
+    /** Ranks that can host custom (private) games: LEGENDARY and above, which includes every staff rank. */
+    private static final Set<Rank> CUSTOM_GAME_HOST_RANKS = EnumSet.of(Rank.LEGENDARY, Rank.TRAINEE, Rank.MODERATOR,
+            Rank.SR_MODERATOR, Rank.ADMIN, Rank.DEVELOPER, Rank.SUPERVISOR, Rank.OWNER, Rank.QA);
+
+    /** Whether this player may run custom (private) games as party leader. */
+    public boolean canHostCustomGames(Player player) {
+        if (player == null) return false;
+        if (player.isOp() || player.hasPermission("scb.privategames")) return true;
+        return CUSTOM_GAME_HOST_RANKS.contains(getRankManager().getRank(player));
+    }
+
+    /** Creative while the player's Building Mode is on (see LobbyBuildManager), adventure otherwise. */
+    public GameMode getLobbyGameMode(Player player) {
+        return lobbyBuildManager != null ? lobbyBuildManager.getLobbyGameMode(player) : GameMode.ADVENTURE;
     }
 
     // For tab organization.
@@ -513,13 +705,17 @@ public class Core extends JavaPlugin implements Listener {
         getDatabaseManager().ensureSnapshotTable();
         getDatabaseManager().ensurePeriodWinstreakTable();
         getDatabaseManager().ensurePeriodParkourTable();
+        getDatabaseManager().ensureFwSnapshotTable();
+        getDatabaseManager().ensureFwPeriodWinstreakTable();
 
         this.snapshotDAO = new anthony.SuperCraftBrawl.leaderboards.StatSnapshotDAO(this);
 
         ensureAllLeaderboardSnapshots();
+        ensureAllFlagWarsLeaderboardSnapshots();
 
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> {
             ensureAllLeaderboardSnapshots();
+            ensureAllFlagWarsLeaderboardSnapshots();
 
             try {
                 if (getLeaderboard() != null) {
@@ -694,12 +890,34 @@ public class Core extends JavaPlugin implements Listener {
         }
     }
 
+    /** Flag Wars equivalent of ensureAllLeaderboardSnapshots() above - same idea, fw_stat_snapshots table, FW* columns. */
+    private void ensureAllFlagWarsLeaderboardSnapshots() {
+        if (snapshotDAO == null) {
+            return;
+        }
+
+        try {
+            for (anthony.SuperCraftBrawl.leaderboards.LeaderboardScope scope : new anthony.SuperCraftBrawl.leaderboards.LeaderboardScope[]{
+                    anthony.SuperCraftBrawl.leaderboards.LeaderboardScope.DAILY,
+                    anthony.SuperCraftBrawl.leaderboards.LeaderboardScope.WEEKLY,
+                    anthony.SuperCraftBrawl.leaderboards.LeaderboardScope.MONTHLY
+            }) {
+                snapshotDAO.ensureSnapshotsForAll("FWWins", scope, "FWWins", "fw_stat_snapshots");
+                snapshotDAO.ensureSnapshotsForAll("FWKills", scope, "FWKills", "fw_stat_snapshots");
+                snapshotDAO.ensureSnapshotsForAll("FWFlagsCaptured", scope, "FWFlagsCaptured", "fw_stat_snapshots");
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
     private void enableTitlesCosmetic() {
         this.trickTitle = new TitleCosmeticPackets(this, "lobby-1"); // change world name if needed
         // Title keys are registered with trickTitle by TitleCosmetics.registerAll(), alongside
         // the matching Cosmetic definitions, so there's one place that owns the title list.
 
-        getCommand("tricktitle").setExecutor(new TrickTitleCommand(trickTitle));
+        getCommand("tricktitle").setExecutor(Halloween.ENABLED
+                ? new TrickTitleCommand(trickTitle) : Halloween.offExecutor(this));
     }
 
     private void enableCosmeticsSystem() {
@@ -713,15 +931,17 @@ public class Core extends JavaPlugin implements Listener {
         PetCosmetics.registerAll(this, cosmeticRegistry);
         TrailCosmetics.registerAll(this, cosmeticRegistry);
         TitleCosmetics.registerAll(this, cosmeticRegistry);
+        HookTrailCosmetics.registerAll(this, cosmeticRegistry);
         WinEffectCosmetics.registerAll(this, cosmeticRegistry);
         DeathEffectCosmetics.registerAll(this, cosmeticRegistry);
+        DoubleJumpCosmetics.registerAll(this, cosmeticRegistry);
     }
 
     /*
      * This function registers & enables all commands from Commands.java
      */
     private void enableCommands() {
-        String[] commandTypes = { "maps", "join", /*"party", "partychat",*/ "friends", "token", "cosmetics", "fishing", "server", "fly", "leave", "players",
+        String[] commandTypes = { "maps", "join", "party", "partychat", "partychatmute", "friends", "token", "cosmetics", "fishing", "server", "fly", "leave", "customgame", "joincustomgame", "joingame", "players",
                 "class", "socials", "spectate", "startgame", "frenzy", "gamestats", "setlives", "purchases", "kit",
                 "items", "color", "sound", "soundnms", "heal", "forceclass", "lactate", "sh", "shr" };
 
@@ -734,11 +954,118 @@ public class Core extends JavaPlugin implements Listener {
                 System.out.print(command + " was null!");
         }
 
-        getCommand("treatsadmin").setExecutor(new TreatsAdminCommand(halloweenHunt));
+        getCommand("treatsadmin").setExecutor(Halloween.ENABLED
+                ? new TreatsAdminCommand(halloweenHunt) : Halloween.offExecutor(this));
+        getCommand("setimportantarea").setExecutor(lobbyBuildManager);
+        PluginCommand buildingCommand = getCommand("building");
+        if (buildingCommand != null)
+            buildingCommand.setExecutor(lobbyBuildManager);
+        else
+            System.out.print("building was null!");
+        getCommand("scbsetup").setExecutor(mapWorldManager);
+        getCommand("scbsetup").setTabCompleter(mapWorldManager);
+
+        PluginCommand battlePassCommand = getCommand("battlepass");
+        if (battlePassCommand != null)
+            battlePassCommand.setExecutor(new anthony.SuperCraftBrawl.battlepass.BattlePassCommand(this));
+        else
+            System.out.print("battlepass was null!");
+
+        PluginCommand rankSubscriptionCommand = getCommand("ranksub");
+        if (rankSubscriptionCommand != null)
+            rankSubscriptionCommand.setExecutor(new RankSubscriptionCommand(this));
+        else
+            System.out.print("ranksub was null!");
+
+        PluginCommand sleighCommand = getCommand("sleigh");
+        if (sleighCommand != null)
+            sleighCommand.setExecutor(new anthony.SuperCraftBrawl.sleigh.SleighCommand(this));
+        else
+            System.out.print("sleigh was null!");
+
+        PluginCommand minecadeLobbyCommand = getCommand("minecadelobby");
+        if (minecadeLobbyCommand != null)
+            minecadeLobbyCommand.setExecutor(new anthony.SuperCraftBrawl.commands.MinecadeLobbyCommand(this));
+        else
+            System.out.print("minecadelobby was null!");
+
+        PluginCommand tpCommand = getCommand("tp");
+        if (tpCommand != null) {
+            anthony.SuperCraftBrawl.commands.TpCommand tp = new anthony.SuperCraftBrawl.commands.TpCommand(this);
+            tpCommand.setExecutor(tp);
+            tpCommand.setTabCompleter(tp);
+        } else
+            System.out.print("tp was null!");
+
+        PluginCommand sethBlingCommand = getCommand("sethbling");
+        if (sethBlingCommand != null)
+            sethBlingCommand.setExecutor(new anthony.SuperCraftBrawl.commands.SethBlingCommand(this));
+        else
+            System.out.print("sethbling was null!");
+
+        PluginCommand presentResetCommand = getCommand("presentreset");
+        if (presentResetCommand != null)
+            presentResetCommand.setExecutor(new anthony.SuperCraftBrawl.christmas.PresentResetCommand(this));
+        else
+            System.out.print("presentreset was null!");
+
+        anthony.SuperCraftBrawl.battlepass.BattlePassTierCommand tierCommand =
+                new anthony.SuperCraftBrawl.battlepass.BattlePassTierCommand(this);
+        for (String name : new String[] { "bpupgrade", "bpdowngrade" }) {
+            PluginCommand tierPluginCommand = getCommand(name);
+            if (tierPluginCommand != null)
+                tierPluginCommand.setExecutor(tierCommand);
+            else
+                System.out.print(name + " was null!");
+        }
+
+        claimPartyAlias();
+        // Again once every plugin has finished enabling, in case one registers /p late
+        Bukkit.getScheduler().runTask(this, new Runnable() {
+            @Override
+            public void run() {
+                claimPartyAlias();
+            }
+        });
+
+        anthony.flagwars.FWCommand fwCommand = new anthony.flagwars.FWCommand(fwGameManager);
+        getCommand("fw").setExecutor(fwCommand);
+        getCommand("fw").setTabCompleter(fwCommand);
+
+        anthony.flagwars.setup.FWSetupCommand fwSetupCommand =
+                new anthony.flagwars.setup.FWSetupCommand(fwGameManager);
+        getCommand("fwsetup").setExecutor(fwSetupCommand);
+        getCommand("fwsetup").setTabCompleter(fwSetupCommand);
+    }
+
+    /*
+     * MinezonePunish loads before us (softdepend) and claims the /p alias for its punishment command,
+     * so point /p back at /party in the server's command map.
+     */
+    @SuppressWarnings("unchecked")
+    private void claimPartyAlias() {
+        PluginCommand party = getCommand("party");
+        if (party == null) return;
+
+        try {
+            Object commandMap = Bukkit.getServer().getClass().getMethod("getCommandMap").invoke(Bukkit.getServer());
+            Field knownCommands = org.bukkit.command.SimpleCommandMap.class.getDeclaredField("knownCommands");
+            knownCommands.setAccessible(true);
+            ((Map<String, Command>) knownCommands.get(commandMap)).put("p", party);
+        } catch (Exception e) {
+            getLogger().warning("Couldn't point /p at /party: " + e);
+        }
     }
 
     private void registrations() {
         Bukkit.getServer().getPluginManager().registerEvents(this, this);
+        Bukkit.getServer().getPluginManager().registerEvents(lobbyBuildManager, this);
+        Bukkit.getServer().getPluginManager().registerEvents(maxHealthGuard, this);
+        Bukkit.getServer().getPluginManager().registerEvents(mapWorldManager, this);
+        Bukkit.getServer().getPluginManager().registerEvents(mapWorldManager.getSetupManager(), this);
+        anthony.flagwars.FWPlayerListener fwPlayerListener = new anthony.flagwars.FWPlayerListener(fwGameManager);
+        fwGameManager.setPlayerListener(fwPlayerListener);
+        Bukkit.getServer().getPluginManager().registerEvents(fwPlayerListener, this);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
         Bukkit.getMessenger().registerIncomingPluginChannel(this, "BungeeCord", gameManager);
     }
@@ -746,9 +1073,28 @@ public class Core extends JavaPlugin implements Listener {
     private void initVariables() {
         saveDefaultConfig();
         plugin = this;
+
+        // The maps come from maps.yml, read before anything that looks at them. A failure here must not stop the plugin
+        try {
+            mapStore = new anthony.SuperCraftBrawl.Game.map.MapStore(new java.io.File(getDataFolder(), "maps.yml"),
+                    () -> getResource("maps.yml"), getLogger());
+            mapStore.load();
+        } catch (Throwable t) {
+            getLogger().severe("[Maps] Couldn't load the maps: " + t);
+            t.printStackTrace();
+        }
+
         msg = new ArrayList<>();
         listener = new PlayerListener(this);
         gameManager = new GameManager(this);
+        fwGameManager = new anthony.flagwars.FWGameManager(this);
+        mapWorldManager = new anthony.SuperCraftBrawl.Game.map.MapWorldManager(this);
+        try {
+            mapWorldManager.deleteUnloadedCopies(); // map copies left behind if the server crashed
+            mapWorldManager.deleteAbandonedNewMaps(); // new maps from /scbsetup create that were never saved
+        } catch (Exception e) {
+            getLogger().warning("Couldn't clean up old map copies: " + e);
+        }
         mysteryChestManager = new MysteryChestManager(this);
         gadgetListener = new GadgetListener(this);
         scoreboardManager = new ScoreboardManager(this);
@@ -759,10 +1105,24 @@ public class Core extends JavaPlugin implements Listener {
         djManager = new DoubleJumpManager(this);
         databaseManager = new DatabaseManager(this);
         databaseManager.ensureLastDailyRewardColumn();
+        databaseManager.ensureFlagWarsQuickBuyColumn();
+        databaseManager.ensureFlagWarsStatsColumns();
+        databaseManager.ensurePreferenceColumns();
         packetMain = new PacketMain(this);
         dataManager = new PlayerDataManager(this);
         gameDataManager = new GameDataManager(this);
         rankManager = new RankManager(this);
+
+        // Isolated so a problem with the subscription table can never stop the rest of the plugin from loading
+        try {
+            rankSubscriptionManager = new RankSubscriptionManager(this);
+        } catch (Throwable t) {
+            rankSubscriptionManager = null;
+            getLogger().severe("[RankSubscriptions] Failed to start, rank subscriptions are disabled: " + t);
+            t.printStackTrace();
+        }
+        lobbyBuildManager = new anthony.SuperCraftBrawl.lobbybuild.LobbyBuildManager(this);
+        maxHealthGuard = new anthony.SuperCraftBrawl.Game.MaxHealthGuard(this);
         actionBarManager = new ActionBarManager(this);
         ag = new ActiveGamesGUI(this);
         p = new Parkour(this);
@@ -776,15 +1136,33 @@ public class Core extends JavaPlugin implements Listener {
         fishing = new Fishing(this);
         signManager = new SignManager(this);
         lobbyItems = new anthony.SuperCraftBrawl.lobbyitems.LobbyItems(this);
+        // Both are always created: the hunt manager is where the saved basket progress is read from, and that progress
+        // is what keeps the Halloween 2025 cosmetics unlocked for the players who earned them. The baskets themselves
+        // only become clickable while Halloween is on (HalloweenHuntManager registers its listener only then). The
+        // Candy Aura manager sits idle until somebody who earned the trail equips it.
         halloweenHunt = new HalloweenHuntManager(this);
         candyAura = new CandyAuraManager(this, "lobby-1");
+        christmasHunt = new ChristmasHuntManager(this);
         lobbyWorld = getServer().createWorld(new WorldCreator("lobby-1"));
         if (lobbyWorld != null) {
             lobbyWorld.setAutoSave(false);
+            // Ice Plains so the lobby's client-side downfall renders as snow. New chunks get it in onLobbyChunkLoad
+            for (Chunk chunk : lobbyWorld.getLoadedChunks()) applyLobbyBiome(chunk);
         }
         lobbyScoreBoard = Bukkit.getScoreboardManager().getNewScoreboard();
         explorerManager = new LobbyExplorerManager(this);
         npcManager = new NPCManager(this);
+
+        // Isolated like the Battle Pass: decoration must never stop the plugin from loading
+        if (anthony.SuperCraftBrawl.christmas.LobbyMusic.ENABLED && lobbyWorld != null) {
+            try {
+                lobbyMusic = new anthony.SuperCraftBrawl.christmas.LobbyMusic(this, lobbyWorld);
+            } catch (Throwable t) {
+                lobbyMusic = null;
+                getLogger().severe("[ChristmasMusic] Failed to start, the lobby has no music: " + t);
+                t.printStackTrace();
+            }
+        }
         getDatabaseManager().ensureSnapshotTable();
         getDatabaseManager().ensureGameTables();
         friendsManager = new FriendsManager(this);
@@ -795,12 +1173,44 @@ public class Core extends JavaPlugin implements Listener {
         floatingBlocks = new FloatingBlocks(this);
         armorStandManager = new ArmorStandManager(this);
         lbSettingsHolo = new SettingsHologram(this);
+        getServer().getPluginManager().registerEvents(lbSettingsHolo, this); // removes leftover hologram stands in chunks that load
         staffHelpManager = new StaffHelpManager(this);
         levelManager = new LevelManager(this);
         dailyRewards = new DailyRewards(this);
 
+        // Isolated so a Battle Pass problem can never stop the rest of the plugin from loading
+        try {
+            battlePassManager = new anthony.SuperCraftBrawl.battlepass.BattlePassManager(this);
+        } catch (Throwable t) {
+            battlePassManager = null;
+            getLogger().severe("[BattlePass] Failed to start, Battle Pass is disabled: " + t);
+            t.printStackTrace();
+        }
+
+        // Isolated like the Battle Pass: an experimental feature must never stop the plugin from loading
+        try {
+            sleighManager = new anthony.SuperCraftBrawl.sleigh.SleighManager(this);
+        } catch (Throwable t) {
+            sleighManager = null;
+            getLogger().severe("[Sleigh] Failed to start, the sleigh is disabled: " + t);
+            t.printStackTrace();
+        }
+
         for (Arenas arena : Arenas.values()) {
             parkourBoards.add(new ParkourBoard(this, arena));
+        }
+
+        // Isolated like the Battle Pass: a tab list problem must never stop the plugin from loading
+        try {
+            // Switch: per-game-tablist: false in config.yml turns it off without a new build
+            if (getConfig().getBoolean("per-game-tablist", true))
+                gameTablistManager = new anthony.SuperCraftBrawl.tablist.GameTablistManager(this);
+            else
+                getLogger().info("[Tablist] per-game-tablist is false, everyone sees the full tab list");
+        } catch (Throwable t) {
+            gameTablistManager = null;
+            getLogger().severe("[Tablist] Failed to start, the per-game tab list is disabled: " + t);
+            t.printStackTrace();
         }
 
         getLogger().info("(!) You have enabled Minezone-Core");
@@ -818,7 +1228,7 @@ public class Core extends JavaPlugin implements Listener {
 
     private void spawnSelfStatsNPC() {
         World w = lobbyWorld;
-        Location loc = new Location(w, 180.5, 105, 650.5, 0f, 1f); // where the NPC stands
+        Location loc = new Location(w, 182.5, 105, 675.5, 0f, 1f); // where the NPC stands
 
         NPC selfNPC = new NPC(
                 this,
@@ -946,37 +1356,57 @@ public class Core extends JavaPlugin implements Listener {
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (cmd.getName().equalsIgnoreCase("setrank")) {
             if (sender.hasPermission("scb.setrank")) {
-                if (args.length > 1) {
-                    Rank rank = Rank.getRankFromName(args[1]);
-                    Player target = Bukkit.getServer().getPlayerExact(args[0]);
+                if (args.length > 2) {
+                    // A time on the end (1m, 1y, 28d) makes it a subscription: the rank for that long, then back to the old one
+                    if (rankSubscriptionManager == null)
+                        sender.sendMessage(color("&c&l(!) &rRank subscriptions are unavailable, the database table didn't start."));
+                    else
+                        rankSubscriptionManager.giveFromCommand(sender, args[0], args[1], args[2]);
+                } else if (args.length > 1) {
+                    final Rank rank = Rank.getRankFromName(args[1]);
+                    final String targetName = args[0];
+                    final CommandSender rankSender = sender;
 
-                    if (target != null) {
-                        getRankManager().setRank(target, rank);
-                        String temp = "" + getRankManager().getRank(target);
-                        String temp2 = temp.toUpperCase();
-                        sender.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + target.getName()
-                                + "'s rank was set to " + ChatColor.YELLOW + temp2);
-                        target.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Your rank has been set to "
-                                + ChatColor.YELLOW + temp2);
-                    } else {
-                        boolean success;
-                        try {
-                            success = dataManager.setOfflinePlayerRank(args[0], rank);
-                        } catch (SQLException e) {
-                            throw new RuntimeException(e);
+                    Runnable setRankNow = new Runnable() {
+                        @Override
+                        public void run() {
+                            Player target = Bukkit.getServer().getPlayerExact(targetName);
+
+                            if (target != null) {
+                                getRankManager().setRank(target, rank);
+                                String temp = "" + getRankManager().getRank(target);
+                                String temp2 = temp.toUpperCase();
+                                rankSender.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + target.getName()
+                                        + "'s rank was set to " + ChatColor.YELLOW + temp2);
+                                target.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Your rank has been set to "
+                                        + ChatColor.YELLOW + temp2);
+                            } else {
+                                boolean success;
+                                try {
+                                    success = dataManager.setOfflinePlayerRank(targetName, rank);
+                                } catch (SQLException e) {
+                                    throw new RuntimeException(e);
+                                }
+                                if (success) {
+                                    String temp = rank.name();
+                                    String temp2 = temp.toUpperCase();
+                                    rankSender.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + targetName
+                                            + "'s rank was set to " + ChatColor.YELLOW + temp2);
+                                } else {
+                                    rankSender.sendMessage(color("&c&l(!) &rFailed to update player rank."));
+                                }
+                            }
                         }
-                        if (success) {
-                            String temp = rank.name();
-                            String temp2 = temp.toUpperCase();
-                            sender.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + args[0]
-                                    + "'s rank was set to " + ChatColor.YELLOW + temp2);
-                        } else {
-                            sender.sendMessage(color("&c&l(!) &rFailed to update player rank."));
-                        }
-                    }
+                    };
+
+                    // Someone with a running subscription keeps its rank: VIP/PRO set now becomes the rank they go back to
+                    if (rankSubscriptionManager != null)
+                        rankSubscriptionManager.setRankOrDefer(sender, targetName, rank, setRankNow);
+                    else
+                        setRankNow.run();
                 } else {
                     sender.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Incorrect usage! Try doing: "
-                            + ChatColor.GREEN + "/setrank <player> <rank>");
+                            + ChatColor.GREEN + "/setrank <player> <rank> [1m|1y|28d]");
                 }
             } else {
                 sender.sendMessage(color("&c&l(!) &rYou do not have permission for that!"));
@@ -1061,7 +1491,11 @@ public class Core extends JavaPlugin implements Listener {
                  */
                 if (this.getGameManager().GetInstanceOfPlayer(player) != null
                         || this.getGameManager().GetInstanceOfSpectator(player) != null) {
-                    this.getCommands().leaveGame(player);
+                    if (!this.getCommands().leaveGame(player))
+                        return true;
+                } else if (fwGameManager.getInstanceOfPlayer(player) != null
+                        || fwGameManager.getInstanceOfSpectator(player) != null) {
+                    fwGameManager.leaveGameWithParty(player); // party aware, like the Classic games above
                 } else if (this.getParkour().hasPlayer(player)) {
                     this.getParkour().removePlayer(player);
                     this.ResetPlayer(player);
@@ -1316,9 +1750,10 @@ public class Core extends JavaPlugin implements Listener {
                 player.sendMessage(color("&6&lFISHING COMMANDS"));
                 player.sendMessage(color("&e/fishing -> &rOpens Fishing menu"));
                 player.sendMessage("");
-                player.sendMessage(color("&6&lSOCIAL COMMANDS"));
-                //player.sendMessage(color("&e/party help -> &rShow list of party commands"));
-                player.sendMessage(color("&e/friend help -> &rShow list of friends commands"));
+                getCommands().sendPartyHelp(player);
+                player.sendMessage("");
+                getCommands().sendFriendsHelp(player);
+                player.sendMessage("");
                 player.sendMessage(color("&e/staffhelp -> &rRequest help from a staff member"));
             }
 
@@ -1365,7 +1800,14 @@ public class Core extends JavaPlugin implements Listener {
 
                 if (player.hasPermission("scb.invite")) {
                     if (instance != null) {
-                        if (instance.state == GameState.WAITING) {
+                        if (instance.state == GameState.WAITING && instance.isCustomGame()) {
+                            // Makes the game public and says so, the same as the Visibility button does
+                            if (!instance.canEditCustomGame(player))
+                                player.sendMessage(color("&c&l(!) &rOnly the host can invite players."));
+                            else if (!isOnInviteCooldown(player)) instance.inviteAllToCustomGame(player);
+                        } else if (instance.state == GameState.WAITING) {
+                            if (isOnInviteCooldown(player)) return true;
+
                             String mapName = "";
                             if (instance.getMap() != null)
                                 mapName = "" + instance.getMap();
@@ -1375,18 +1817,37 @@ public class Core extends JavaPlugin implements Listener {
                             Bukkit.broadcastMessage("" + ChatColor.DARK_GREEN + ChatColor.BOLD + "(!) "
                                     + getRankManager().getRank(player).getTagWithSpace() + ChatColor.YELLOW
                                     + player.getName() + " " + ChatColor.RESET
-                                    + "invited all players in the Lobby to join " + ChatColor.YELLOW + mapName);
+                                    + "invited all players to join " + ChatColor.YELLOW + mapName);
                             TextComponent message = new TextComponent(
                                     "" + "     " + ChatColor.GREEN + ChatColor.BOLD + "Click here to join!");
-                            message.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/join " + mapName));
+                            // Joins this exact game - /join <map> could pick another game on the same map
+                            String joinCommand = instance.getMap() != null && instance.getMapWorld() != null
+                                    ? "/joingame " + instance.getMapWorld().getName() : "/join " + mapName;
+                            message.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, joinCommand));
                             Bukkit.spigot().broadcast(message);
                         } else {
                             player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET
                                     + "You must be in a Waiting Lobby to use this command");
                         }
                     } else {
-                        player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET
-                                + "You need to be in a game to use this command");
+                        anthony.flagwars.FWGameInstance fwInstance = getFwGameManager().getInstanceOfPlayer(player);
+
+                        if (fwInstance != null && (fwInstance.getState() == anthony.flagwars.FWGameState.WAITING
+                                || fwInstance.getState() == anthony.flagwars.FWGameState.STARTING)) {
+                            Bukkit.broadcastMessage("" + ChatColor.DARK_GREEN + ChatColor.BOLD + "(!) "
+                                    + getRankManager().getRank(player).getTagWithSpace() + ChatColor.YELLOW
+                                    + player.getName() + " " + ChatColor.RESET
+                                    + "invited all players in the Lobby to join " + ChatColor.GOLD + ChatColor.BOLD
+                                    + "Flag Wars");
+                            TextComponent message = new TextComponent(
+                                    "" + "     " + ChatColor.GREEN + ChatColor.BOLD + "Click here to join!");
+                            message.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
+                                    "/join flagwars " + (fwInstance.getMode() == anthony.flagwars.FWGameMode.SOLO ? "solo" : "duo")));
+                            Bukkit.spigot().broadcast(message);
+                        } else {
+                            player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET
+                                    + "You need to be in a game to use this command");
+                        }
                     }
                 } else {
                     player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "You need the rank "
@@ -1412,40 +1873,6 @@ public class Core extends JavaPlugin implements Listener {
             if (cmd.getName().equalsIgnoreCase("store")) {
                 player.sendMessage(color("&d&l(!) &rWant to help support the server? Purchase a rank" +
                         " at &ahttps://minezone.club/store"));
-            }
-
-            if (cmd.getName().equalsIgnoreCase("tp")) {
-                if (player.hasPermission("scb.tp")) {
-                    if (args.length == 0) {
-                        player.sendMessage(color("&r&l(!) &rList of Teleport Commands:"));
-                        player.sendMessage(color("&r- &e/tp <player>"));
-                        player.sendMessage(color("&r- &e/tp <X> <Y> <Z>"));
-                    } else if (args.length == 1) {
-                        Player target = Bukkit.getServer().getPlayerExact(args[0]);
-
-                        if (target != null) {
-                            player.teleport(target.getLocation());
-                            player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Teleporting to "
-                                    + ChatColor.YELLOW + target.getName());
-                        } else {
-                            player.sendMessage(
-                                    "" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Please enter a player!");
-                        }
-                    } else if (args.length == 2) {
-                        player.sendMessage(color("&r&l(!) &rList of Teleport Commands:"));
-                        player.sendMessage(color("&r- &e/tp <player>"));
-                        player.sendMessage(color("&r- &e/tp <X> <Y> <Z>"));
-                    } else if (args.length == 3) {
-                        double x = Double.parseDouble(args[0]);
-                        double y = Double.parseDouble(args[1]);
-                        double z = Double.parseDouble(args[2]);
-
-                        player.teleport(new Location(player.getWorld(), x, y, z));
-                        player.sendMessage(color("&r&l(!) &rTeleporting to &e" + x + "&r, &e" + y + "&r, &e" + z));
-                    }
-                } else
-                    player.sendMessage(color("&c&l(!) &rYou need the rank " + ChatColor.GOLD + ChatColor.BOLD
-                            + "TRAINEE &rto use this command!"));
             }
 
             if (cmd.getName().equalsIgnoreCase("nick")) {
@@ -1494,34 +1921,53 @@ public class Core extends JavaPlugin implements Listener {
                 }
             }
             if (cmd.getName().equalsIgnoreCase("tell") || cmd.getName().equalsIgnoreCase("msg")) {
-                if (args.length == 0) {
-                    player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Incorrect usage! Try doing: "
-                            + ChatColor.GREEN + "/tell <player> <message>");
+                if (args.length < 2) {
+                    player.sendMessage(color("&c&l(!) &rIncorrect usage! Try doing: &a/tell <player> <message>"));
                     return true;
                 }
                 Player target = Bukkit.getServer().getPlayerExact(args[0]);
+
+                if (target == null) {
+                    player.sendMessage(color("&c&l(!) &rThat player is not online!"));
+                    return true;
+                }
+                if (target.equals(player)) {
+                    player.sendMessage(color("&c&l(!) &rYou can't message yourself!"));
+                    return true;
+                }
+
                 PlayerData data = this.getDataManager().getPlayerData(target);
 
-                if (target != null) {
-                    if (data.pm == 0) {
-                        String message = "";
-
-                        for (int i = 1; i != args.length; i++) {
-                            message += args[i] + " ";
-                        }
-
-                        player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + ChatColor.GRAY + "You --> "
-                                + target.getName() + ChatColor.RESET + ": " + ChatColor.RESET + message);
-                        target.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + ChatColor.GRAY
-                                + player.getName() + " --> You" + ChatColor.RESET + ": " + ChatColor.RESET + message);
-                    } else if (data.pm == 1) {
-                        player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + ChatColor.YELLOW
-                                + target.getName() + ChatColor.LIGHT_PURPLE + " has private messaging disabled!");
-                    }
-
-                } else {
-                    player.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Please specify a player!");
+                if (data != null && data.pm == 1) {
+                    player.sendMessage(color("&c&l(!) &a" + target.getName() + " &chas private messaging disabled!"));
+                    return true;
                 }
+
+                getPlayerManager(player).sendPrivateMsg(player, target, joinArgs(args, 1));
+                return true;
+            }
+            if (cmd.getName().equalsIgnoreCase("r")) {
+                if (args.length == 0) {
+                    player.sendMessage(color("&c&l(!) &rIncorrect usage! Try doing: &a/r <message>"));
+                    return true;
+                }
+
+                PlayerManager senderManager = getPlayerManager(player);
+                Player target = senderManager.getRecentMessage();
+
+                if (target == null || !target.isOnline()) {
+                    player.sendMessage(color("&c&l(!) &rYou have no one to reply to!"));
+                    return true;
+                }
+
+                PlayerData data = this.getDataManager().getPlayerData(target);
+
+                if (data != null && data.pm == 1) {
+                    player.sendMessage(color("&c&l(!) &a" + target.getName() + " &chas private messaging disabled!"));
+                    return true;
+                }
+
+                senderManager.sendPrivateMsg(player, target, joinArgs(args, 0));
                 return true;
             }
 
@@ -1892,21 +2338,11 @@ public class Core extends JavaPlugin implements Listener {
     public void sendScoreboardUpdate(Player trigger) {
         for (Player p : Bukkit.getOnlinePlayers()) {
             try {
-                boolean inGame =
-                        getGameManager().GetInstanceOfPlayer(p) != null
-                                || getGameManager().GetInstanceOfSpectator(p) != null;
-
-                if (!inGame) {
+                if (!isPlayerInAnyGame(p)) {
                     restoreLobbyNameTag(p);
                 }
                 // else: the game scoreboard owns nametag/class; do nothing.
             } catch (Throwable ignored) {}
-        }
-    }
-
-    public void showNPCs(Player player) {
-        for (NPC npc : npcs) {
-            npc.showTo(player);
         }
     }
 
@@ -1919,6 +2355,8 @@ public class Core extends JavaPlugin implements Listener {
             msg = color("&c");
         else if (rank == Rank.DEVELOPER)
             msg = color("&6");
+        else if (rank == Rank.LEGENDARY)
+            msg = color("&6");
         else if (rank == Rank.PRO)
             msg = color("&9");
         else if (rank == Rank.VIP)
@@ -1928,17 +2366,8 @@ public class Core extends JavaPlugin implements Listener {
     }
 
     public void mysteryChestHologram(Player p) {
-        PlayerData data = this.getDataManager().getPlayerData(p);
-
-        if (data != null) {
-            Location loc = new Location(this.getLobbyWorld(), 198.5, 105.5, 650.5);
-            String name = color("&d&lMYSTERY CHEST");
-            this.armorStandManager.addMysteryChestHologram(p, loc, name);
-
-            loc = new Location(this.getLobbyWorld(), 198.5, 105.2, 650.5);
-            name = color("&a" + data.mysteryChests + " &rto open!");
-            this.armorStandManager.addMysteryChestHologram(p, loc, name);
-        }
+        if (mysteryChestManager != null)
+            mysteryChestManager.spawnHologram(p);
     }
 
     public void parkourHolograms(Player p) {
@@ -1999,15 +2428,20 @@ public class Core extends JavaPlugin implements Listener {
         p.setMaxPlayers(1);
     }
 
+    // LOWEST so it runs before the player is taken out of their game - a leaving private game leader's game
+    // still needs to be handed over or cancelled
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void partyQuit(PlayerQuitEvent e) {
+        if (getPartyManager() != null) {
+            getPartyManager().handleQuit(e.getPlayer());
+        }
+    }
+
     @EventHandler
     public void leave(PlayerQuitEvent e) {
         Player player = e.getPlayer();
         Rank rank = getRankManager().getRank(player); // Gets the player's rank
         String tag = rank.getTagWithSpace(); // Gets the player's rank tag
-
-        if (getPartyManager() != null) {
-            getPartyManager().handleQuit(player);
-        }
 
         if (getParkour() != null && getParkour().hasPlayer(player)) {
             try { getParkour().removePlayer(player); } catch (Throwable ignored) {}
@@ -2039,7 +2473,7 @@ public class Core extends JavaPlugin implements Listener {
 
         getGameManager().removePlayerFromVotes(player);
         e.setQuitMessage(color("" + rank.getArrowColor() + "► " + tag
-                + getColorForNames(player, getRankManager().getRank(player)) + " &7has left!"));
+                + getColorForNames(player, getRankManager().getRank(player)) + " &cjingled away!"));
     }
 
     public static <K, V extends Comparable<? super V>> Map<K, V> sortMapByValueDescending(Map<K, V> map) {
@@ -2069,6 +2503,29 @@ public class Core extends JavaPlugin implements Listener {
         return lobbyWorld;
     }
 
+    @EventHandler
+    public void onLobbyChunkLoad(ChunkLoadEvent event) {
+        if (lobbyWorld != null && event.getWorld() == lobbyWorld) applyLobbyBiome(event.getChunk());
+    }
+
+    // Ice Plains freezes still water on its own, so stop new ice forming in the lobby
+    @EventHandler
+    public void onLobbyBlockForm(BlockFormEvent event) {
+        if (lobbyWorld != null && event.getBlock().getWorld() == lobbyWorld
+                && event.getNewState().getType() == Material.ICE) {
+            event.setCancelled(true);
+        }
+    }
+
+    // Runs before the chunk is sent to players, so they receive it already as Ice Plains
+    private void applyLobbyBiome(Chunk chunk) {
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                chunk.getBlock(x, 0, z).setBiome(Biome.ICE_PLAINS);
+            }
+        }
+    }
+
     public boolean isInLobby(Player player) {
         return player.getWorld() == lobbyWorld;
     }
@@ -2082,6 +2539,7 @@ public class Core extends JavaPlugin implements Listener {
     }
 
     public void ResetPlayer(Player player) {
+        if (player != null) anthony.SuperCraftBrawl.Game.MaxHealthGuard.reset(player); // undo the Max Health modifier, always
         PlayerData playerData = this.getDataManager().getPlayerData(player);
 
         if (player != null && playerData != null) {
@@ -2091,7 +2549,7 @@ public class Core extends JavaPlugin implements Listener {
             player.setHealth(20.0f);
             player.setFireTicks(0);
             player.setLevel(playerData.level);
-            player.setGameMode(GameMode.ADVENTURE);
+            player.setGameMode(getLobbyGameMode(player));
             player.setAllowFlight(true);
             mysteryChestHologram(player);
             parkourHolograms(player);
@@ -2169,11 +2627,27 @@ public class Core extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (lobbyMusic != null)
+            lobbyMusic.shutdown();
+        if (sleighManager != null)
+            sleighManager.shutdown(); // remove its horses and stands before the lobby world is saved
+        if (battlePassManager != null)
+            battlePassManager.shutdown();
+        if (rankSubscriptionManager != null)
+            rankSubscriptionManager.shutdown();
+        if (gameTablistManager != null)
+            gameTablistManager.shutdown();
+        if (trickTitle != null)
+            trickTitle.shutdown(); // destroy the title stands and take the packet handlers off
+        if (lobbyBuildManager != null)
+            lobbyBuildManager.clearPlacedBlocks();
+        if (maxHealthGuard != null)
+            maxHealthGuard.resetAll(); // never let a raised max health get saved into anyone's .dat
         disablePacketNPCs();
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(b);
 
-        for (GameInstance instance : gameManager.gameMap.values()) {
+        for (GameInstance instance : gameManager.games) {
             for (Map.Entry<Player, WinEffects> entry : instance.effects.entrySet())
                 entry.getValue().removeWinEffects();
         }
@@ -2207,6 +2681,13 @@ public class Core extends JavaPlugin implements Listener {
         getLogger().info("(!) You have disabled Minezone-Core");
         for (World world : Bukkit.getWorlds()) {
             Bukkit.unloadWorld(world, false);
+        }
+        if (mapWorldManager != null) {
+            try {
+                mapWorldManager.deleteUnloadedCopies(); // every game's map copy
+            } catch (Exception e) {
+                getLogger().warning("Couldn't delete map copies: " + e);
+            }
         }
 
         Bukkit.getScheduler().cancelTasks(this);
@@ -2406,6 +2887,7 @@ public class Core extends JavaPlugin implements Listener {
 
         if (getNPCManager() != null) {
             try { getNPCManager().shutdown(); } catch (Throwable ignored) {}
+            try { if (mysteryChestManager != null) mysteryChestManager.shutdown(); } catch (Throwable ignored) {}
         }
 
         try { if (getParkour() != null) getParkour().cleanupAll(); } catch (Throwable ignored) {}

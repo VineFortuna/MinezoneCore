@@ -2,6 +2,8 @@ package anthony.SuperCraftBrawl.Game.classes;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.all.*;
+import anthony.SuperCraftBrawl.Game.classes.og.OGClasses;
+import anthony.SuperCraftBrawl.halloween.Halloween;
 import anthony.SuperCraftBrawl.ranks.Rank;
 import anthony.util.ItemHelper;
 import net.md_5.bungee.api.ChatColor;
@@ -73,7 +75,6 @@ public enum ClassType {
 	Jeb(56, 0, 20),
 	Shulker(60, 0, 25),
 	Cloud(63, 0, 30),
-	Guardian(69, 0, 30, true),
 
 	// Donor Classes
 	EnderDragon(3, 0, Rank.VIP),
@@ -94,18 +95,29 @@ public enum ClassType {
 	Fade(66, 0, Rank.VIP),
 	Endermite(70, 0, Rank.VIP),
 
-	// Holiday Classes
-	Elf(101, 0, 0, true),
-	GingerBreadMan(102, 0, 0, true),
-	Santa(103, 0, 0, true),
-	GrimReaper(104, 0, 0, true),
-	Freddy(105, 0, 0, true);
+	// Holiday Classes - separate from vaulted. Only playable while Active: set it to true for the
+	// corresponding holiday event, false again afterwards. Inactive ones can't be picked anywhere,
+	// including private games (Class List).
+	Santa(103, true), // Christmas
+	GingerBreadMan(102, true), // Christmas
+	Elf(101, true), // Christmas
+	Grinch(106, true), // Christmas
+	GrimReaper(104, Halloween.ENABLED), // Halloween
+	Freddy(105, Halloween.ENABLED); // Halloween
 
 	private final int id;
 	private int tokenCost = 0;
 	private int level = 0;
 	private Rank donor;
 	private boolean isVaulted = false;
+	private boolean isHoliday = false;
+	private boolean isActive = false;
+
+	ClassType(int id, boolean isActive) {
+		this.id = id;
+		this.isHoliday = true;
+		this.isActive = isActive;
+	}
 
 	ClassType(int id, int tokenCost, int level, boolean isVaulted) {
 		this.id = id;
@@ -141,6 +153,8 @@ public enum ClassType {
 				return "Uh oh, its 5 nights at Freddy's!!!";
 			case Santa:
 				return "HO HO HO! MERRRRRRYYYY CHRISTMASSSSS";
+			case Grinch:
+				return "You're a mean one! Steal your enemies' weapons, then trick them with fake loot drops";
 			case GingerBreadMan:
 				return "DO YOU KNOW? THE GINGERBREADMAN!?!?!";
 			case Elf:
@@ -279,8 +293,6 @@ public enum ClassType {
 				return "Have your pack defend you from enemies!";
 			case Parrot:
 				return "Regenerate health through music!";
-			case Guardian:
-				return "Guard thyself and thy family";
 //		case Fluxty:
 //			return: "We cannot have HATERS in the community... So use your Wood Axe to kick em all out!";
 //		case Snowman:
@@ -297,6 +309,8 @@ public enum ClassType {
 				return "" + ChatColor.ITALIC + color("&6&l&oFreddy&r");
 			case Santa:
 				return "" + ChatColor.RED + ChatColor.BOLD + ChatColor.ITALIC + "Santa" + ChatColor.RESET;
+			case Grinch:
+				return color("&2&l&oGrinch&r");
 			case GingerBreadMan:
 				return color("&6GingerBread&0Man&r");
 			case Elf:
@@ -309,8 +323,6 @@ public enum ClassType {
 				return "" + ChatColor.DARK_GRAY + ChatColor.ITALIC + "Fade" + ChatColor.RESET;
 			case Cloud:
 				return "" + ChatColor.WHITE + ChatColor.ITALIC + "Cloud" + ChatColor.RESET;
-			case Guardian:
-				return "" + ChatColor.DARK_AQUA + ChatColor.BOLD + "Guardian" + ChatColor.RESET;
 			case Firework:
 				return "" + ChatColor.RED + ChatColor.BOLD + "Firework" + ChatColor.RESET;
 			case Bedrock:
@@ -476,6 +488,9 @@ public enum ClassType {
 		case Santa:
 			return ItemHelper.createSkullTexture(
 					"e3RleHR1cmVzOntTS0lOOnt1cmw6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOTExYjFiM2U3NzI4ZWQzZTI2NzMzZGZhYjljNTBhNmM3YzY4OTEzODk3MTU3ZDY4MmY4Njg3NTZkYzY2YWUifX19");
+		case Grinch:
+			return ItemHelper.createSkullTexture(
+					"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNWVkYmRjNDFiZjQ4OWNjMWU5NjhmNDA0YWFjNWYyNDEwZTllZjk1MzViYjBhYWU3ZGEyZDljYTQxYWI1ZmY4MyJ9fX0=");
 		case GingerBreadMan:
 			return new ItemStack(Material.COOKIE);
 		case Elf:
@@ -621,14 +636,16 @@ public enum ClassType {
  			return new ItemStack(Material.BONE);
 		case Parrot:
 			return new ItemStack(Material.FEATHER);
- 		case Guardian:
- 			return new ItemStack(Material.PRISMARINE_SHARD);
 		}
 
 		return null;
 	}
 
 	public BaseClass GetClassInstance(GameInstance instance, Player player) {
+		if (instance.isOGMode()) {
+			BaseClass og = OGClasses.create(this, instance, player);
+			if (og != null) return og;
+		}
 		switch (this) {
 			case Cactus:
 				return new CactusClass(instance, player);
@@ -636,6 +653,8 @@ public enum ClassType {
 				return new FreddyClass(instance, player);
 			case Santa:
 				return new SantaClass(instance, player);
+			case Grinch:
+				return new GrinchClass(instance, player);
 			case GingerBreadMan:
 				return new GingerBreadManClass(instance, player);
 			case Elf:
@@ -774,8 +793,6 @@ public enum ClassType {
 				return new WolfClass(instance, player);
 			case Parrot:
 				return new ParrotClass(instance, player);
-			case Guardian:
-				return new GuardianClass(instance, player);
 //		case Fluxty:
 //			return new FluxtyClass(instance, player);
 //		case Snowman:
@@ -791,27 +808,27 @@ public enum ClassType {
 
 	public static ClassType[] getAvailableClasses() {
 		return Arrays.stream(values())
-				.filter(clazz -> !clazz.isVaulted())
+				.filter(clazz -> !clazz.isVaulted() && clazz.isPlayable())
 				.toArray(ClassType[]::new);
 	}
 	public static ClassType[] getFreeClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.tokenCost == 0 && clazz.level == 0 && clazz.donor == null)
+				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.tokenCost == 0 && clazz.level == 0 && clazz.donor == null)
 				.toArray(ClassType[]::new);
 	}
 	public static ClassType[] getTokenClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.tokenCost > 0)
+				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.tokenCost > 0)
 				.toArray(ClassType[]::new);
 	}
 	public static ClassType[] getLevelClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.level > 0)
+				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.level > 0)
 				.toArray(ClassType[]::new);
 	}
 	public static ClassType[] getDonorClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.donor != null)
+				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.donor != null)
 				.toArray(ClassType[]::new);
 	}
 
@@ -836,6 +853,14 @@ public enum ClassType {
 		if (current.length() > 0)
 			lines.add(ChatColor.GRAY + current.substring(0, current.length() - 1));
 		return lines;
+	}
+
+	/** The class with this name, ignoring case (EnderDragon, enderdragon), or null. */
+	public static ClassType fromName(String name) {
+		for (ClassType type : values()) {
+			if (type.name().equalsIgnoreCase(name)) return type;
+		}
+		return null;
 	}
 
 	public static ClassType getById(int id) {
@@ -863,5 +888,21 @@ public enum ClassType {
 	}
 	public boolean isVaulted() {
 		return isVaulted;
+	}
+
+	public boolean isHoliday() {
+		return isHoliday;
+	}
+
+	/** False for holiday classes outside their holiday event - those can't be picked or given out at all. */
+	public boolean isPlayable() {
+		return !isHoliday || isActive;
+	}
+
+	/** Every class that can currently be played (inactive holiday classes left out), vaulted ones included. */
+	public static ClassType[] getPlayableClasses() {
+		return Arrays.stream(values())
+				.filter(ClassType::isPlayable)
+				.toArray(ClassType[]::new);
 	}
 }

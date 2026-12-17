@@ -11,6 +11,7 @@ import anthony.SuperCraftBrawl.Game.GameType;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.map.Maps;
+import anthony.SuperCraftBrawl.Game.map.OGMaps;
 import anthony.SuperCraftBrawl.friends.FriendProfile;
 import anthony.SuperCraftBrawl.party.Party;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
@@ -24,13 +25,13 @@ import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.SuperCraftBrawl.practice.Game;
 import anthony.SuperCraftBrawl.practice.SCBPractice;
 import anthony.SuperCraftBrawl.ranks.Rank;
+import anthony.flagwars.FWGameMode;
 import anthony.util.SoundManager;
 import net.md_5.bungee.api.chat.ClickEvent;
 import net.md_5.bungee.api.chat.TextComponent;
 import net.minecraft.server.v1_8_R3.*;
 import org.apache.commons.lang.WordUtils;
 
-import com.google.common.collect.Lists;
 import org.bukkit.*;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
@@ -42,6 +43,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.scoreboard.Score;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -72,6 +74,17 @@ public class Commands implements CommandExecutor, TabCompleter {
             tokenCommand(sender, args);
             return true;
         }
+
+        if (cmd.getName().equalsIgnoreCase("setrank")) {
+            setrankCommand(args, sender);
+            return true;
+        }
+
+        if (cmd.getName().equalsIgnoreCase("list")) {
+            listCommand(args, sender);
+            return true;
+        }
+
 		if (sender instanceof Player) {
 			Player player = (Player) sender;
 
@@ -140,9 +153,31 @@ public class Commands implements CommandExecutor, TabCompleter {
 				this.leaveGame(player);
 				break;
 
+			case "joingame":
+				if (args.length < 1) player.sendMessage(main.color("&c&l(!) &rUsage: /joingame <game>"));
+				else main.getGameManager().joinGameByWorld(player, String.join(" ", args)); // world names can have spaces
+				break;
+
+			case "customgame": // creates a custom game, taking your party with you if you're in one
+				main.getGameManager().createCustomGame(player);
+				break;
+
+			case "joincustomgame":
+				if (args.length < 1) player.sendMessage(main.color("&c&l(!) &rUsage: /joincustomgame <host>"));
+				else main.getGameManager().joinCustomGame(player, args[0]);
+				break;
+
 			case "players":
 				playersCommand(player);
 				break;
+
+                case "sh":
+                    staffhelpCommand(args, player);
+                    break;
+
+                case "shr":
+                    staffhelpReplyCommand(args, player);
+                    break;
 
 			case "duel":
 				duelCommand(args, player);
@@ -172,14 +207,25 @@ public class Commands implements CommandExecutor, TabCompleter {
 				forceClassCommand(player, args);
 				break;
 
-                case "party":
-                    partyCommand(args, player);
-                    break;
+            case "friends":
+                friendsCommand(args, player);
+                break;
 
-                case "partychat":
-                    partyChatCommand(args, player);
-                    break;
+            case "party":
+                partyCommand(args, player);
+                break;
 
+            case "partychat":
+                partyChatCommand(args, player);
+                break;
+
+            case "partychatmute":
+                if (main.getPartyManager() == null) {
+                    player.sendMessage(main.color("&c&l(!) &rParty system is not loaded."));
+                } else {
+                    main.getPartyManager().togglePartyChatMute(player);
+                }
+                break;
 
 			case "practice":
 				new SCBPractice(player, Game.BowPractice, main);
@@ -188,15 +234,127 @@ public class Commands implements CommandExecutor, TabCompleter {
 			case "candyaura":
 				candyAuraCommand(args, player);
 				break;
-
-                case "friends":
-                    friendsCommand(args, player);
-                    break;
 			}
 		} else
 			sender.sendMessage("Hey! You can't use this in the terminal!");
 		return true;
 	}
+
+    private void staffhelpReplyCommand(String[] args, Player player) {
+        if (player.hasPermission("scb.staffhelpreply")) {
+            if (args.length == 0) {
+                player.sendMessage(main.color("&c&l(!) &rIncorrect usage! Try doing: &e/shr <player> <message>"));
+            } else if (args.length == 1) {
+                player.sendMessage(main.color("&c&l(!) &rIncorrect usage! Try doing: &e/shr <player> <message>"));
+            } else {
+                Player target = Bukkit.getServer().getPlayerExact(args[0]);
+                main.getStaffHelpManager().staffhelpReply = "";
+
+                if (target != null) {
+                    for (int i = 1; i < args.length; i++) {
+                        main.getStaffHelpManager().staffhelpReply += args[i] + " ";
+                    }
+                    player.sendMessage(
+                            "" + ChatColor.YELLOW + ChatColor.BOLD + "StaffHelp REPLY> " + ChatColor.RESET
+                                    + main.getRankManager().getRank(player).getTagWithSpace() + ChatColor.RESET
+                                    + player.getName() + ": " + ChatColor.LIGHT_PURPLE + main.getStaffHelpManager().staffhelpReply);
+                    target.sendMessage(
+                            "" + ChatColor.YELLOW + ChatColor.BOLD + "StaffHelp REPLY> " + ChatColor.RESET
+                                    + main.getRankManager().getRank(player).getTagWithSpace() + ChatColor.RESET
+                                    + player.getName() + ": " + ChatColor.LIGHT_PURPLE + main.getStaffHelpManager().staffhelpReply);
+                } else {
+                    player.sendMessage("" + ChatColor.DARK_RED + ChatColor.BOLD + "(!) " + ChatColor.RESET
+                            + "Please specify a player!");
+                }
+            }
+        } else {
+            player.sendMessage("" + ChatColor.DARK_RED + ChatColor.BOLD + "(!) " + ChatColor.RESET
+                    + "You need the rank " + ChatColor.GOLD + ChatColor.BOLD + "TRAINEE " + ChatColor.RESET
+                    + "to use this command");
+        }
+    }
+
+    private void staffhelpCommand(String[] args, Player player) {
+        if (args.length == 0)
+            player.sendMessage(main.color("&c&l(!) &rIncorrect usage! Try doing: &e/sh <message>"));
+        else {
+            main.getStaffHelpManager().staffhelp = "";
+
+            for (int i = 0; i < args.length; i++) {
+                main.getStaffHelpManager().staffhelp += args[i] + " ";
+            }
+
+            player.sendMessage(main.color("&e&lStaffHelp>&r " +
+                    main.getRankManager().getRank(player).getTagWithSpace() + ChatColor.RESET + player.getName() +
+                    ": &d" + main.getStaffHelpManager().staffhelp));
+            player.sendMessage(main.color("&e&l(!) &rIf any staff are online, you will receieve a reply shortly"));
+
+            for (Player onlinePlayers : Bukkit.getOnlinePlayers()) {
+                if (onlinePlayers.hasPermission("scb.staffhelp")) {
+                    onlinePlayers.sendMessage("" + ChatColor.YELLOW + ChatColor.BOLD + "StaffHelp> "
+                            + ChatColor.RESET + main.getRankManager().getRank(player).getTagWithSpace()
+                            + ChatColor.RESET + player.getName() + ": " + ChatColor.LIGHT_PURPLE + main.getStaffHelpManager().staffhelp);
+                }
+            }
+        }
+    }
+
+    private void listCommand(String[] args, CommandSender sender) {
+        String players = "";
+        int count = 0;
+        int totalPlayers = Bukkit.getOnlinePlayers().size();
+        sender.sendMessage(main.color("&r&l(!) &rThere are &a" + totalPlayers + " &rplayers online:"));
+
+        for (Player onlinePlayers : Bukkit.getOnlinePlayers()) {
+            count++;
+            players += "" + ChatColor.YELLOW + onlinePlayers.getName() + "";
+
+            if (count < totalPlayers) {
+                players += "" + ChatColor.RESET + ", ";
+            }
+        }
+        sender.sendMessage(players);
+    }
+
+    private void setrankCommand(String[] args, CommandSender sender) {
+        if (sender.hasPermission("scb.setrank")) {
+            if (args.length > 1) {
+                Rank rank = Rank.getRankFromName(args[1]);
+                Player target = Bukkit.getServer().getPlayerExact(args[0]);
+
+                if (target != null) {
+                    main.getRankManager().setRank(target, rank);
+                    String temp = "" + main.getRankManager().getRank(target);
+                    String temp2 = temp.toUpperCase();
+
+                    sender.sendMessage(main.color("&r&l(!) &a" + target.getName() +
+                            "'s &rrank was set to " + main.getRankManager().getRank(target).getTag()));
+                    target.sendMessage(main.color("&r&l(!) &rYour rank was set to " +
+                            main.getRankManager().getRank(target).getTag()));
+                } else {
+                    boolean success;
+                    try {
+                        success = main.dataManager.setOfflinePlayerRank(args[0], rank);
+                    } catch (SQLException e) {
+                        throw new RuntimeException(e);
+                    }
+                    if (success) {
+                        String temp = rank.name();
+                        String temp2 = temp.toUpperCase();
+                        sender.sendMessage(main.color("&r&l(!) &a" + args[0] +
+                                "'s &rrank was set to &a" + temp2));
+                    } else {
+                        sender.sendMessage(main.color("&c&l(!) &rFailed to update player rank"));
+                    }
+                }
+            } else {
+                sender.sendMessage("" + ChatColor.BOLD + "(!) " + ChatColor.RESET + "Incorrect usage! Try doing: "
+                        + ChatColor.GREEN + "/setrank <player> <rank>");
+            }
+        } else {
+            sender.sendMessage(main.color("&c&l(!) &rYou need the rank &c&lADMIN&r to use this!"));
+        }
+    }
 
     private void partyChatCommand(String[] args, Player player) {
         if (main.getPartyManager() == null) {
@@ -204,42 +362,7 @@ public class Commands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        if (args.length == 0) {
-            main.getPartyManager().togglePartyChat(player);
-            return;
-        }
-
-        main.getPartyManager().sendPartyMessage(player, joinArgs(args, 0));
-    }
-
-    private String joinArgs(String[] args, int start) {
-        StringBuilder builder = new StringBuilder();
-
-        for (int i = start; i < args.length; i++) {
-            if (i > start) {
-                builder.append(" ");
-            }
-
-            builder.append(args[i]);
-        }
-
-        return builder.toString();
-    }
-
-    private void sendPartyHelp(Player player) {
-        player.sendMessage(main.color("&8&m------------------------------------"));
-        player.sendMessage(main.color("&6&lPARTY COMMANDS"));
-        player.sendMessage(main.color("&e/party invite <player> -> &rInvite a player"));
-        player.sendMessage(main.color("&e/party accept <player> -> &rAccept an invite"));
-        player.sendMessage(main.color("&e/party deny <player> -> &rDeny an invite"));
-        player.sendMessage(main.color("&e/party leave -> &rLeave your party"));
-        player.sendMessage(main.color("&e/party list -> &rView party members"));
-        player.sendMessage(main.color("&e/party kick <player> -> &rKick a member"));
-        player.sendMessage(main.color("&e/party promote <player> -> &rMake someone leader"));
-        player.sendMessage(main.color("&e/party disband -> &rDisband the party"));
-        player.sendMessage(main.color("&e/party chat [message] -> &rToggle/send party chat"));
-        player.sendMessage(main.color("&e/partychat [message] -> &rToggle/send party chat"));
-        player.sendMessage(main.color("&8&m------------------------------------"));
+        main.getPartyManager().togglePartyChat(player);
     }
 
     private void partyCommand(String[] args, Player player) {
@@ -277,14 +400,14 @@ public class Commands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        if (sub.equals("deny") || sub.equals("reject")) {
+        if (sub.equals("reject") || sub.equals("deny")) {
             if (args.length < 2) {
-                player.sendMessage(main.color("&c&l(!) &rIncorrect Usage! Try doing: &e/party deny <player>"));
+                player.sendMessage(main.color("&c&l(!) &rIncorrect Usage! Try doing: &e/party reject <player>"));
                 return;
             }
 
             Player inviter = Bukkit.getPlayer(args[1]);
-            main.getPartyManager().deny(player, inviter);
+            main.getPartyManager().reject(player, inviter);
             return;
         }
 
@@ -325,17 +448,32 @@ public class Commands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        if (sub.equals("chat") || sub.equals("c")) {
-            if (args.length == 1) {
-                main.getPartyManager().togglePartyChat(player);
+        // /party <player> is a shortcut for /party invite <player>
+        if (args.length == 1) {
+            Player target = Bukkit.getPlayer(args[0]);
+            if (target != null) {
+                main.getPartyManager().invite(player, target);
                 return;
             }
-
-            main.getPartyManager().sendPartyMessage(player, joinArgs(args, 1));
-            return;
         }
 
         sendPartyHelp(player);
+    }
+
+    public void sendPartyHelp(Player player) {
+        player.sendMessage(main.color("&8&m------------------------------------"));
+        player.sendMessage(main.color("&6&lPARTY COMMANDS"));
+        player.sendMessage(main.color("&e/party [invite] <player>&7: &rInvite a player"));
+        player.sendMessage(main.color("&e/party accept <player>&7: &rAccept an invite"));
+        player.sendMessage(main.color("&e/party reject <player>&7: &rReject an invite"));
+        player.sendMessage(main.color("&e/party leave&7: &rLeave your party"));
+        player.sendMessage(main.color("&e/party list&7: &rView members"));
+        player.sendMessage(main.color("&e/party kick <player>&7: &rKick a member"));
+        player.sendMessage(main.color("&e/party promote <player>&7: &rMake someone leader"));
+        player.sendMessage(main.color("&e/party disband&7: &rDisband the party"));
+        player.sendMessage(main.color("&e/partychat&7: &rToggle party chat"));
+        player.sendMessage(main.color("&e/partychatmute&7: &rDisable party messages"));
+        player.sendMessage(main.color("&8&m------------------------------------"));
     }
 
     private void friendsCommand(String[] args, Player player) {
@@ -520,15 +658,15 @@ public class Commands implements CommandExecutor, TabCompleter {
         player.sendMessage(main.color("&8&m--------------------------------"));
     }
 
-    private void sendFriendsHelp(Player player) {
-        player.sendMessage(main.color("&a&lFriends Commands"));
-        player.sendMessage(main.color("&e/friends &7- Open your friends list"));
-        player.sendMessage(main.color("&e/friends list &7- List your friends in chat"));
-        player.sendMessage(main.color("&e/friends add <player> &7- Send a friend request"));
-        player.sendMessage(main.color("&e/friends accept <player> &7- Accept a request"));
-        player.sendMessage(main.color("&e/friends reject <player> &7- Reject a request"));
-        player.sendMessage(main.color("&e/friends remove <player> &7- Remove a friend"));
-        player.sendMessage(main.color("&e/friends requests &7- View requests"));
+    public void sendFriendsHelp(Player player) {
+        player.sendMessage(main.color("&6&lFRIENDS COMMANDS"));
+        player.sendMessage(main.color("&e/friends&7: &rOpen your friends list"));
+        player.sendMessage(main.color("&e/friends list&7: &rList your friends"));
+        player.sendMessage(main.color("&e/friends add <player>&7: &rSend a request"));
+        player.sendMessage(main.color("&e/friends accept <player>&7: &rAccept a request"));
+        player.sendMessage(main.color("&e/friends reject <player>&7: &rReject a request"));
+        player.sendMessage(main.color("&e/friends remove <player>&7: &rRemove a friend"));
+        player.sendMessage(main.color("&e/friends requests&7: &rView requests"));
     }
 
 	private void candyAuraCommand(String[] args, Player player) {
@@ -711,6 +849,11 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return;
 		}
 
+		if (!selectedClass.isPlayable()) {
+			player.sendMessage(main.color("&c&l(!) &r" + selectedClass.getTag() + " &ris a holiday class and isn't active right now"));
+			return;
+		}
+
 		BaseClass oldBaseClass = game.classes.get(targetPlayer);
 
 		if (oldBaseClass == null) {
@@ -738,6 +881,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 		newBaseClass.tokens = oldBaseClass.tokens;
 		newBaseClass.totalTokens = oldBaseClass.totalTokens;
 		newBaseClass.totalExp = oldBaseClass.totalExp;
+		newBaseClass.totalBattlePassXp = oldBaseClass.totalBattlePassXp;
 		newBaseClass.totalKills = oldBaseClass.totalKills;
         newBaseClass.totalDeaths = oldBaseClass.totalDeaths;
 		newBaseClass.bountyTarget = oldBaseClass.bountyTarget;
@@ -766,7 +910,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 		newBaseClass.loadPlayer();
 
 		String message = "&a&l(!) &r&e" + targetPlayer.getName() + "&r's class was set to " + selectedClass.getTag();
-		newBaseClass.TellAll(main.color(message));
+		newBaseClass.tellAll(main.color(message));
 	}
 
 	private void healCommand(Player player, String[] args) {
@@ -1225,25 +1369,46 @@ public class Commands implements CommandExecutor, TabCompleter {
 
 		GameInstance game = main.getGameManager().GetInstanceOfPlayer(player);
 
-		if (game == null) {
+		if (game != null) {
+			if (game.state != GameState.WAITING) {
+				if (game.state == GameState.STARTED)
+					player.sendMessage(main.color("&c&l(!) &rGame is already in progress!"));
+				else if (game.state == GameState.ENDED)
+					player.sendMessage(main.color("&c&l(!) &rGame has already ended!"));
+				return;
+			}
+
+			if (game.players.size() == 0) {
+				player.sendMessage(main.color("&c&l(!) &rNot enough players to start!"));
+				return;
+			}
+
+			game.getGameSettings().forceStartGame(true);
+			return;
+		}
+
+		anthony.flagwars.FWGameInstance fwGame = main.getFwGameManager().getInstanceOfPlayer(player);
+
+		if (fwGame == null) {
 			player.sendMessage(main.color("&c&l(!) &rYou are not in a game!"));
 			return;
 		}
 
-		if (game.state != GameState.WAITING) {
-			if (game.state == GameState.STARTED)
-				player.sendMessage(main.color("&c&l(!) &rGame is already in progress!"));
-			else if (game.state == GameState.ENDED)
-				player.sendMessage(main.color("&c&l(!) &rGame has already ended!"));
+		if (fwGame.getState() == anthony.flagwars.FWGameState.IN_PROGRESS) {
+			player.sendMessage(main.color("&c&l(!) &rGame is already in progress!"));
+			return;
+		}
+		if (fwGame.getState() == anthony.flagwars.FWGameState.ENDING) {
+			player.sendMessage(main.color("&c&l(!) &rGame has already ended!"));
 			return;
 		}
 
-		if (game.players.size() == 0) {
+		if (fwGame.countPlayers() == 0) {
 			player.sendMessage(main.color("&c&l(!) &rNot enough players to start!"));
 			return;
 		}
 
-		game.getGameSettings().forceStartGame(true);
+		fwGame.forceStartGame();
 	}
 
 	private void setFrenzyCommand(Player player) {
@@ -1267,7 +1432,10 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return;
 		}
 
-		game.getGameSettings().changeGameType(true);
+		game.getGameSettings().changeGameType();
+		// Frenzy gives random classes: no class selector. Switching back to Classic gives it back
+		if (game.gameType == GameType.FRENZY) game.removeClassSelectors();
+		else game.restoreClassSelectors();
 	}
 
 	private void flyCommand(Player player) {
@@ -1423,7 +1591,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return;
 		}
 
-		GameInstance i = main.gameStats.get(player);
+		anthony.SuperCraftBrawl.Game.MatchStats i = main.gameStats.get(player);
 		// No stats available
 		if (i == null) {
 			player.sendMessage(main.color("&c&l(!) &rThis game's stats have expired or are unavailable."));
@@ -1431,7 +1599,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 		}
 
 		// Game in progress
-		if (i.state != GameState.ENDED) {
+		if (!i.hasEnded()) {
 			player.sendMessage(main.color("&c&l(!) &rThis game is still in progress. No stats available."));
 			return;
 		}
@@ -1573,10 +1741,15 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return;
 		}
 
+		if (args[0].equalsIgnoreCase("flagwars") || args[0].equalsIgnoreCase("fw")) {
+			joinFlagWars(args, player);
+			return;
+		}
+
 		String mapName = args[0];
 		GameInstance gameSpectator = main.getGameManager().GetInstanceOfSpectator(player);
 
-		if (gameSpectator != null) {
+		if (gameSpectator != null || main.getFwGameManager().getInstanceOfSpectator(player) != null) {
 			player.sendMessage(main.color("&c&l(!) &rYou are currently spectating a game!"));
 			return;
 		}
@@ -1595,7 +1768,32 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return;
 		}
 
+		// The "game is starting" link works from another game's lobby too
+		if (!main.getGameManager().leaveLobbyToJoin(player, null, map)) return;
+
 		main.getGameManager().JoinMap(player, map);
+	}
+
+	/** /join flagwars [solo|duo] [map], in either order - solo and any map by default. */
+	private void joinFlagWars(String[] args, Player player) {
+		FWGameMode mode = FWGameMode.SOLO;
+		anthony.flagwars.map.FWMapConfig map = null;
+		for (int i = 1; i < args.length; i++) {
+			if (args[i].equalsIgnoreCase("duo") || args[i].equalsIgnoreCase("duos")) {
+				mode = FWGameMode.DUO;
+			} else if (args[i].equalsIgnoreCase("solo") || args[i].equalsIgnoreCase("solos")) {
+				mode = FWGameMode.SOLO;
+			} else {
+				map = main.getFwGameManager().getPlayableMap(args[i]);
+				if (map == null) {
+					player.sendMessage(main.color("&c&l(!) &rThere's no Flag Wars map called &e" + args[i]
+							+ "&r. Try: &e/join flagwars <map>"));
+					return;
+				}
+			}
+		}
+
+		main.getFwGameManager().joinGame(player, mode, map);
 	}
 
 	private void spectateCommand(String[] args, Player player) {
@@ -1655,7 +1853,29 @@ public class Commands implements CommandExecutor, TabCompleter {
 			return;
 		}
 
+		// A custom game's players pick their class during the countdown, not before it
+		if (game != null && game.isCustomGame() && game.state == GameState.WAITING && !game.isCustomGameCountdownStarted()) {
+			player.sendMessage(main.color("&c&l(!) &rYou can pick a class once the countdown starts."));
+			return;
+		}
+
 		String className = args[0];
+
+		// One For All: the class is chosen by the host / co-host, or voted on (a null class is a random one)
+		if (game != null && game.isOneForAll() && game.state == GameState.WAITING) {
+			if (className.equalsIgnoreCase("random")) {
+				game.chooseOneForAllClass(player, null, false);
+				return;
+			}
+			ClassType type = getClassType(className);
+			if (type == null || !type.isPlayable() || !game.isClassSelectable(type)) {
+				player.sendMessage(main.color("&c&l(!) &rThat class isn't enabled in this custom game"));
+				return;
+			}
+			game.chooseOneForAllClass(player, type, false);
+			return;
+		}
+
 		if (className.equalsIgnoreCase("random") && game != null && game.state == GameState.WAITING) {
 			selectRandomClass(player, playerData);
 			player.playSound(player.getLocation(), Sound.SUCCESSFUL_HIT, 0.5f, 1);
@@ -1663,22 +1883,52 @@ public class Commands implements CommandExecutor, TabCompleter {
 		}
 
 		ClassType selectedClassType = getClassType(className);
+		// Vaulted classes can only be picked in private games that enabled them
+		if (selectedClassType != null && selectedClassType.isVaulted()
+				&& (game == null || !game.isCustomGame() || !game.isClassSelectable(selectedClassType)))
+			selectedClassType = null;
 		if (selectedClassType == null) {
 			player.sendMessage(
 					main.color("&c&l(!) &rThis class does not exist! Use &e/classes &rfor a list of playable classes"));
 			return;
 		}
 
-		handleClassSelection(player, game, playerData, selectedClassType);
+		handleClassSelection(player, game, playerData, selectedClassType, args.length > 1 && args[1].equals("2"));
 	}
 
-	private void handleClassSelection(Player player, GameInstance game, PlayerData playerData, ClassType type) {
-		ClassDetails classDetails = playerData.playerClasses.get(type.getID());
+	/** second: /class <name> 2 picks the 2nd class of a Tag Team game (the menus use right click for it). */
+	private void handleClassSelection(Player player, GameInstance game, PlayerData playerData, ClassType type,
+			boolean second) {
+		if (game != null && game.isOGMap() && !OGMaps.isOGClass(type)) {
+			player.sendMessage(main.color("&c&l(!) &rYou can only play OG characters on this map, look at your Classes item for details"));
+			return;
+		}
 
-		if (!isClassUnlocked(player, classDetails, type) || !isLevelUnlocked(player, playerData, type)
-				|| !isFishermanClassUnlocked(player, type) || !isFreddyUnlocked(player, type)
-				|| !isRankRequirementMet(player, type) || (game != null && !isGameStateWaiting(game, player))
+		ClassDetails classDetails = playerData.playerClasses.get(type.getID());
+		boolean ignoreRequirements = game != null && game.ignoresClassRequirements(type);
+
+		if (!ignoreRequirements && (!isClassUnlocked(player, classDetails, type) || !isLevelUnlocked(player, playerData, type)
+				|| !isFishermanClassUnlocked(player, type) || !isChristmasClassUnlocked(player, type)
+				|| !isRankRequirementMet(player, type)) || (game != null && !isGameStateWaiting(game, player))
 				|| (game != null && !isFrenzyGameType(game, player))) {
+			return;
+		}
+
+		if (!type.isPlayable()) {
+			player.sendMessage(main.color("&c&l(!) &r" + type.getTag() + " &ris a holiday class and isn't available right now"));
+			return;
+		}
+
+		if (game != null && game.isCustomGame() && !game.isClassSelectable(type)) {
+			player.sendMessage(main.color("&c&l(!) &rThat class is disabled in this custom game"));
+			return;
+		}
+
+		if (second && game != null && game.isTagTeam()) {
+			if (game.setSecondClass(player, type)) {
+				player.sendMessage(main.color("&2&l(!) &rYou have selected the " + type.getTag() + "&f class as your 2nd class!"));
+				player.playSound(player.getLocation(), Sound.SUCCESSFUL_HIT, 0.5f, 1);
+			}
 			return;
 		}
 
@@ -1700,14 +1950,13 @@ public class Commands implements CommandExecutor, TabCompleter {
 
 		if (playerData.playerClasses.get(classType.getID()) != null
 				&& playerData.playerClasses.get(classType.getID()).purchased || classType.getTokenCost() == 0) {
+			if (!main.getChristmasManager().hasUnlockedChristmasClass(player, classType)) return;
 			Rank donor = classType.getMinRank();
 
 			if (donor == null || player.hasPermission("scb." + donor.toString().toLowerCase())) {
 				player.sendMessage(main.color("&2&l(!) " + "&rYou have selected to go a &aRandom &rclass"));
-				main.getGameManager().playerSelectClass(player, classType);
 				GameInstance game = main.getGameManager().GetInstanceOfPlayer(player);
-                game.board.updateLine(3, main.color("&fClass: &cR&6a&en&ad&bo&3m"));
-				player.setDisplayName(player.getName());
+				if (game != null) game.setRandomClass(player, classType); // shown as Random, the class itself is hidden
 			}
 		}
 	}
@@ -1730,16 +1979,16 @@ public class Commands implements CommandExecutor, TabCompleter {
 		return true;
 	}
 	
-	private boolean isFreddyUnlocked(Player player, ClassType type) {
-		if (type == ClassType.Freddy && !main.getHalloweenManager().hasUnlockedFreddy(player) && !player.isOp()) {
+	private boolean isFishermanClassUnlocked(Player player, ClassType type) {
+		if (type == ClassType.Fisherman && !main.fishing.hasUnlockedFisherman(player) && !player.isOp()) {
 			player.sendMessage(main.color("&c&l(!) &rYou have not unlocked this class yet!"));
 			return false;
 		}
 		return true;
 	}
 
-	private boolean isFishermanClassUnlocked(Player player, ClassType type) {
-		if (type == ClassType.Fisherman && !main.fishing.hasUnlockedFisherman(player) && !player.isOp()) {
+	private boolean isChristmasClassUnlocked(Player player, ClassType type) {
+		if (!main.getChristmasManager().hasUnlockedChristmasClass(player, type) && !player.isOp()) {
 			player.sendMessage(main.color("&c&l(!) &rYou have not unlocked this class yet!"));
 			return false;
 		}
@@ -1765,7 +2014,7 @@ public class Commands implements CommandExecutor, TabCompleter {
 	}
 
 	private ClassType getClassType(String className) {
-		for (ClassType type : ClassType.getAvailableClasses()) {
+		for (ClassType type : ClassType.getPlayableClasses()) {
 			if (className.equalsIgnoreCase(type.toString())) {
 				return type;
 			}
@@ -1773,23 +2022,37 @@ public class Commands implements CommandExecutor, TabCompleter {
 		return null;
 	}
 
-    public void leaveGame(Player player) {
+    /** The party leader takes the whole party out of the game; anyone else just leaves by themselves. */
+    public boolean leaveGame(Player player) {
+        if (main.getFwGameManager().getInstanceOfPlayer(player) != null
+                || main.getFwGameManager().getInstanceOfSpectator(player) != null) {
+            // The party leader takes the party with them, and a member who leaves leaves the party
+            if (main.getFwGameManager().leaveGameWithParty(player)) {
+                player.sendMessage(main.color("&2&l(!) &rYou left Flag Wars."));
+            } else {
+                player.sendMessage(main.color("&c&l(!) &rYou are not in a game!"));
+            }
+            return true;
+        }
+
         if (main.getPartyManager() != null) {
             Party party = main.getPartyManager().getParty(player);
 
-            if (party != null) {
-                if (!party.isLeader(player.getUniqueId())) {
-                    player.sendMessage(main.color("&c&l(!) &rOnly the party leader can leave the game for the party."));
-                    player.sendMessage(main.color("&7If you want to leave by yourself, leave the party first with &e/party leave&7."));
-                    return;
-                }
-
+            if (party != null && party.isLeader(player.getUniqueId())) {
                 leavePartyGame(player, party);
-                return;
+                return true;
             }
         }
 
+        boolean wasInGame = getGameOf(player) != null;
         leaveSinglePlayerGame(player, true);
+
+        // A party member who leaves a game, in any way (command, item or menu), leaves the party too
+        if (wasInGame && getGameOf(player) == null && main.getPartyManager() != null
+                && main.getPartyManager().isInParty(player)) {
+            main.getPartyManager().leave(player);
+        }
+        return true;
     }
 
     private void leavePartyGame(Player leader, Party party) {
@@ -1808,13 +2071,39 @@ public class Commands implements CommandExecutor, TabCompleter {
             return;
         }
 
-        for (Player member : party.getOnlineMembers()) {
-            leaveSinglePlayerGame(member, false);
+        // Only the members in the leader's game go with them (not ones in the lobby or elsewhere), and only
+        // they get told. The leader goes last, so the game isn't closed on members who are leaving anyway
+        GameInstance leaderGame = getGameOf(leader);
+
+        // The host of a custom game that's already playing leaves on their own, so it keeps running for the party
+        if (leaderGame != null && leaderGame.isCustomGame() && leaderGame.isCustomGameHost(leader)
+                && leaderGame.state != GameState.WAITING) {
+            leaveSinglePlayerGame(leader, false);
+            return;
         }
 
+        List<Player> leaving = new ArrayList<>();
         for (Player member : party.getOnlineMembers()) {
+            if (member != leader && leaderGame != null && getGameOf(member) == leaderGame) leaving.add(member);
+        }
+
+        for (Player member : leaving) leaveSinglePlayerGame(member, false);
+        leaveSinglePlayerGame(leader, false);
+
+        for (Player member : leaving) {
             member.sendMessage(main.color("&e&l(!) &rYour party leader left the game, so the whole party was removed."));
         }
+    }
+
+    /** The game the player is playing or spectating, if any. */
+    private GameInstance getGameOf(Player player) {
+        GameInstance game = main.getGameManager().GetInstanceOfPlayer(player);
+        return game != null ? game : main.getGameManager().GetInstanceOfSpectator(player);
+    }
+
+    /** Takes the player out of whatever game they're playing or spectating and back to the lobby. */
+    public void removeFromGame(Player player) {
+        leaveSinglePlayerGame(player, false);
     }
 
     private void leaveSinglePlayerGame(Player player, boolean sendNotInGameMessage) {
@@ -1878,10 +2167,27 @@ public class Commands implements CommandExecutor, TabCompleter {
                 || cmd.getName().equalsIgnoreCase("spectate")) {
             if (args.length == 1) {
                 List<String> mapNames = Arrays.stream(Maps.values())
-                        .map(Enum::name)
+                        .map(Maps::name)
                         .collect(Collectors.toList());
 
+                if (cmd.getName().equalsIgnoreCase("join")) {
+                    mapNames = new ArrayList<>(mapNames);
+                    mapNames.add("flagwars");
+                }
+
                 return StringUtil.copyPartialMatches(args[0], mapNames, new ArrayList<>());
+            }
+
+            if (cmd.getName().equalsIgnoreCase("join") && (args.length == 2 || args.length == 3)
+                    && (args[0].equalsIgnoreCase("flagwars") || args[0].equalsIgnoreCase("fw"))) {
+                List<String> options = new ArrayList<>();
+                for (anthony.flagwars.FWGameMode mode : anthony.flagwars.FWGameMode.availableModes()) {
+                    options.add(mode == anthony.flagwars.FWGameMode.SOLO ? "solo" : "duo");
+                }
+                for (anthony.flagwars.map.FWMapConfig map : main.getFwGameManager().getPlayableMaps()) {
+                    options.add(map.getWorldName());
+                }
+                return StringUtil.copyPartialMatches(args[args.length - 1], options, new ArrayList<>());
             }
         } else if (cmd.getName().equalsIgnoreCase("class")
                 || cmd.getName().equalsIgnoreCase("purchases")
@@ -1911,6 +2217,11 @@ public class Commands implements CommandExecutor, TabCompleter {
                         .map(GameLootDrops::name)
                         .collect(Collectors.toList());
                 return StringUtil.copyPartialMatches(args[0], items, new ArrayList<>());
+            }
+        } else if (cmd.getName().equalsIgnoreCase("party")) {
+            if (args.length == 1) {
+                List<String> options = Arrays.asList("invite", "accept", "reject", "leave", "list", "kick", "promote", "disband");
+                return StringUtil.copyPartialMatches(args[0], options, new ArrayList<>());
             }
         } else if (cmd.getName().equalsIgnoreCase("sound")) {
             if (args.length == 1) {

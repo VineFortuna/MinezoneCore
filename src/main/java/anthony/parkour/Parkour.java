@@ -11,9 +11,11 @@ import net.minecraft.server.v1_8_R3.EntityArmorStand;
 import net.minecraft.server.v1_8_R3.PacketPlayOutEntityDestroy;
 import net.minecraft.server.v1_8_R3.PacketPlayOutSpawnEntityLiving;
 import net.minecraft.server.v1_8_R3.WorldServer;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
+import org.bukkit.WeatherType;
 import org.bukkit.block.BlockFace;
 import org.bukkit.craftbukkit.v1_8_R3.CraftWorld;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
@@ -73,6 +75,7 @@ public class Parkour implements Listener {
         player.getInventory().clear();
         giveGameItems(player);
         createOrUpdateBoard(player, /*resetTime*/ true);
+        player.setGameMode(GameMode.ADVENTURE); // LEGENDARY players are in creative in the lobby
         player.setAllowFlight(false);
         player.closeInventory();
 
@@ -83,6 +86,9 @@ public class Parkour implements Listener {
 
         // Client-side checkpoint labels for THIS player (packet only)
         addHolograms(player, arena);
+
+        // Clear client-side weather
+        player.setPlayerWeather(WeatherType.CLEAR);
     }
 
     public void removePlayer(Player player) {
@@ -106,10 +112,15 @@ public class Parkour implements Listener {
         checkpoint.remove(player);
         players.remove(player);
 
+        // Restore client-side snow
+        if (player.getWorld() == main.getLobbyWorld()) player.setPlayerWeather(WeatherType.DOWNFALL);
+        else player.resetPlayerWeather();
+
         // Restore lobby state
         main.getScoreboardManager().lobbyBoard(player);
         player.getInventory().clear();
         main.LobbyItems(player);
+        player.setGameMode(main.getLobbyGameMode(player));
         player.setAllowFlight(true);
         player.setFireTicks(0);
     }

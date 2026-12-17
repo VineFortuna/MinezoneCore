@@ -83,7 +83,7 @@ public class CloudClass extends BaseClass {
 				instance.color("&b&lCloud Sword"),
                 "",
                 instance.color("&7Right click your sword to use"),
-                instance.color("one of your cloud abilities"));
+                instance.color("&7one of your cloud abilities"));
 		ItemMeta meta = item.getItemMeta();
 		meta.spigot().setUnbreakable(true);
 		item.setItemMeta(meta);
@@ -91,7 +91,7 @@ public class CloudClass extends BaseClass {
 	}
 
 	@Override
-	public void SetNameTag() {
+	public void setNameTag() {
 		// TODO Auto-generated method stub
 
 	}
@@ -118,7 +118,7 @@ public class CloudClass extends BaseClass {
 	}
 
 	public void pushParticles(Player player) {
-		new BukkitRunnable() {
+		instance.trackClassTask(new BukkitRunnable() {
 			int count = 0;
 			final int maxCount = 5;
 			double radius = 1;
@@ -159,7 +159,7 @@ public class CloudClass extends BaseClass {
 				count++;
 				radius += 2; // Increase radius each tick
 			}
-		}.runTaskTimer(instance.getGameManager().getMain(), 0, 1);
+		}.runTaskTimer(instance.getGameManager().getMain(), 0, 1));
 	}
 
 	private void strikeNearbyPlayers(Player player) {
@@ -205,7 +205,7 @@ public class CloudClass extends BaseClass {
 			}
 
 		};
-		runnable.runTaskTimer(instance.getGameManager().getMain(), 0, 20);
+		instance.trackClassTask(runnable.runTaskTimer(instance.getGameManager().getMain(), 0, 20));
 	}
 
 	private void resetAllWools() {
@@ -293,7 +293,7 @@ public class CloudClass extends BaseClass {
 	}
 
 	@Override
-	public void Tick(int gameTicks) {
+	public void tick(int gameTicks) {
 		// Cooldown stuff:
 		if (instance.classes.containsKey(player) && instance.classes.get(player).getType() == ClassType.Cloud
 				&& instance.classes.get(player).getLives() > 0) {
@@ -329,7 +329,7 @@ public class CloudClass extends BaseClass {
 	}
 
 	@Override
-	public void SetItems(Inventory playerInv) {
+	public void setItems(Inventory playerInv) {
 		cloud.startTime = System.currentTimeMillis() - 100000;
 		this.whiteWool = false; // Default when spawning in
 		this.blackWool = false;
@@ -344,7 +344,7 @@ public class CloudClass extends BaseClass {
 	}
 
 	@Override
-	public void UseItem(PlayerInteractEvent event) {
+	public void useItem(PlayerInteractEvent event) {
 		Player player = event.getPlayer();
 		Action action = event.getAction();
 
@@ -461,6 +461,6 @@ public class CloudClass extends BaseClass {
 				ticks += 5;
 			}
 		};
-		runnable.runTaskTimer(instance.getGameManager().getMain(), 0, 5);
+		instance.trackClassTask(runnable.runTaskTimer(instance.getGameManager().getMain(), 0, 5));
 	}
 }

@@ -7,11 +7,13 @@ import anthony.SuperCraftBrawl.gui.*;
 import anthony.SuperCraftBrawl.gui.christmas.ChristmasRewardsGUI;
 import anthony.SuperCraftBrawl.gui.cosmetics.CosmeticsGUI;
 import anthony.SuperCraftBrawl.leaderboards.LeaderboardScope;
+import anthony.SuperCraftBrawl.leaderboards.LeaderboardStatsMode;
 import anthony.SuperCraftBrawl.npcs.ChannelInjector;
 import anthony.SuperCraftBrawl.npcs.NPC;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.SuperCraftBrawl.ranks.Rank;
 import anthony.SuperCraftBrawl.titles.TitleSequence;
+import anthony.playermanager.PlayerManager;
 import anthony.util.SoundManager;
 import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.chat.BaseComponent;
@@ -160,14 +162,8 @@ public class PlayerListener implements Listener {
         String rank = main.getRankManager().getRank(p).getTagWithSpace(); // Gets the player's rank
         Rank r = main.getRankManager().getRank(p);
 
-        if (rank.length() >= 16) {
-            String s = rank.substring(0, 9);
-            p.setPlayerListName(s + " " + r.getColorForNames(p, r));
-        } else
-            p.setPlayerListName(rank + r.getColorForNames(p, r));
-
-        if (main.getRankManager().getRank(p) == Rank.DEFAULT)
-            p.setPlayerListName(rank + r.getColorForNames(p, r));
+        // 1.8 has no length limit on tab list names, so long tags like LEGENDARY show in full
+        p.setPlayerListName(rank + r.getColorForNames(p, r));
 
         /*
          * Team captain = c.registerNewTeam("b_captain");
@@ -234,18 +230,27 @@ public class PlayerListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        PlayerManager playerManager = new PlayerManager(this.main, player);
+        this.main.playerManager.put(player, playerManager);
 
-        // Safety net: if this player is somehow still riding an EnderDragon from a previous session, eject and remove it
+        // Safety net: if this player is somehow still riding a vehicle from a previous session (EnderDragon,
+        // Rudolph pet's Horse, etc.), eject and remove it so they don't log in stuck.
         if (player.isInsideVehicle()) {
             Entity vehicle = player.getVehicle();
             player.leaveVehicle();
-            if (vehicle instanceof EnderDragon) vehicle.remove();
+            if (vehicle != null) vehicle.remove();
         }
+
+        // Client-side snow in the lobby
+        if (player.getWorld() == main.getLobbyWorld()) player.setPlayerWeather(WeatherType.DOWNFALL);
 
         PlayerData data = main.getDataManager().getPlayerData(player); // Gets the player data from database
         String name = player.getName();
         Rank rank = main.getRankManager().getRank(player); // Gets the player's rank
         String tag = rank.getTagWithSpace(); // Gets the player's rank tag
+
+        // Building Mode starts on for a first-time LEGENDARY login and with "Building Mode on Join" (before the lobby gamemode is set)
+        if (main.getLobbyBuildManager() != null) main.getLobbyBuildManager().onJoin(player, data);
 
         hitGlitchFix(player);
         giveLeaderboards(player);
@@ -262,10 +267,9 @@ public class PlayerListener implements Listener {
             if (other == null || !other.isOnline() || other == player) continue;
             main.sendScoreboardUpdate(other);
         }
-        main.showNPCs(player);
 
         event.setJoinMessage(main.color("" + rank.getArrowColor() + "► " + tag +
-                main.getColorForNames(player, rank) + "&7 has joined!"));
+                main.getColorForNames(player, rank) + "&c jingled into the server!"));
 
         if (data != null) {
             player.setLevel(data.level); // Indication what the player's level is
@@ -289,13 +293,14 @@ public class PlayerListener implements Listener {
 
         if (main.tablistAnim != null) main.tablistAnim.applyTo(player);
 
+        player.setMaxHealth(20.0); // in case they left a game with the Max Health modifier on
         player.setHealth(20);
         player.setFoodLevel(20);
 
         //Send news to players with titles when they join
         TitleSequence.sendChained(main, player,
-                new TitleSequence.TitleSpec("&6&lMINEZONE", "&c&lHUGE CLASSES REVAMP!", 10, 70, 0),
-                new TitleSequence.TitleSpec("&6&lMINEZONE", "&e&lFRIENDS LIST! &e-> /friends", 0, 70, 10)
+                new TitleSequence.TitleSpec("&6&lMINEZONE", "&c&lCHRISTMAS UPDATE &f- &f&lOUT NOW!", 10, 70, 0),
+                new TitleSequence.TitleSpec("&6&lMINEZONE", "&6&lFLAG WARS &e&lBETA RELEASE!", 0, 70, 10)
         );
 
         listFriendsOnline(player);
@@ -387,10 +392,11 @@ public class PlayerListener implements Listener {
             if (player != null && playerData != null) {
                 player.getInventory().clear();
                 main.LobbyItems(player);
+                player.setMaxHealth(20.0);
                 player.setHealth(20.0f);
                 player.setFireTicks(0);
                 player.setLevel(playerData.level);
-                player.setGameMode(GameMode.ADVENTURE);
+                player.setGameMode(main.getLobbyGameMode(player));
                 player.setAllowFlight(true);
                 main.mysteryChestHologram(player);
                 main.parkourHolograms(player);
@@ -416,8 +422,9 @@ public class PlayerListener implements Listener {
 
     private void giveLeaderboards(Player p) {
         Bukkit.getScheduler().runTaskLater(main, () -> {
-            // Default their personal view to Lifetime (only set once)
+            // Default their personal view to Lifetime + SCB (only set once)
             main.leaderboardScopeByViewer.putIfAbsent(p.getUniqueId(), LeaderboardScope.LIFETIME);
+            main.leaderboardModeByViewer.putIfAbsent(p.getUniqueId(), LeaderboardStatsMode.SCB);
 
             // Get their current totals from PlayerData
             PlayerData data = main.getDataManager().getPlayerData(p);
@@ -427,6 +434,9 @@ public class PlayerListener implements Listener {
             int wins = data.wins;
             int kills = data.kills;
             int flawlessWins = data.flawlessWins;
+            int fwWins = data.fwWins;
+            int fwKills = data.fwKills;
+            int fwFlagsCaptured = data.fwFlagsCaptured;
 
             try {
                 if (main.snapshotDAO == null) {
@@ -449,6 +459,19 @@ public class PlayerListener implements Listener {
                 main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FlawlessWins", LeaderboardScope.DAILY, flawlessWins);
                 main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FlawlessWins", LeaderboardScope.WEEKLY, flawlessWins);
                 main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FlawlessWins", LeaderboardScope.MONTHLY, flawlessWins);
+
+                // Flag Wars Wins/Kills/Flags Captured - same idea, separate fw_stat_snapshots table
+                main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FWWins", LeaderboardScope.DAILY, fwWins, "fw_stat_snapshots");
+                main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FWWins", LeaderboardScope.WEEKLY, fwWins, "fw_stat_snapshots");
+                main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FWWins", LeaderboardScope.MONTHLY, fwWins, "fw_stat_snapshots");
+
+                main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FWKills", LeaderboardScope.DAILY, fwKills, "fw_stat_snapshots");
+                main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FWKills", LeaderboardScope.WEEKLY, fwKills, "fw_stat_snapshots");
+                main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FWKills", LeaderboardScope.MONTHLY, fwKills, "fw_stat_snapshots");
+
+                main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FWFlagsCaptured", LeaderboardScope.DAILY, fwFlagsCaptured, "fw_stat_snapshots");
+                main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FWFlagsCaptured", LeaderboardScope.WEEKLY, fwFlagsCaptured, "fw_stat_snapshots");
+                main.snapshotDAO.ensureSnapshotForPlayer(uuid, "FWFlagsCaptured", LeaderboardScope.MONTHLY, fwFlagsCaptured, "fw_stat_snapshots");
 
             } catch (Exception ex) {
                 ex.printStackTrace();
@@ -503,6 +526,7 @@ public class PlayerListener implements Listener {
         main.getScoreboardManager().removeLobbyBoard(player);
         main.staffchat.remove(player);
         main.globalchat.remove(player);
+        main.forgetPlayerManager(player);
 
         // Any Player->... maps in Core
         main.forgetPlayerEverywhere(p);
@@ -562,6 +586,12 @@ public class PlayerListener implements Listener {
 
     @EventHandler
     public void waterNoFlow(BlockFromToEvent e) {
+        // Flag Wars allows water (and lava) to flow normally - e.g. a shop-bought Water Bucket -
+        // unlike SCB, which this handler otherwise blocks flow for everywhere.
+        if (main.getFwGameManager().getInstanceForWorld(e.getBlock().getWorld()) != null) {
+            return;
+        }
+
         if (main.getCommands() != null)
             e.setCancelled(true);
         else
@@ -573,8 +603,16 @@ public class PlayerListener implements Listener {
         if (event.getClickedBlock() != null) {
             if (event.getClickedBlock().getType() == Material.ENDER_CHEST
                     && event.getAction() == Action.RIGHT_CLICK_BLOCK) {
+                Player player = event.getPlayer();
+
+                // Let Flag Wars players/spectators open their real ender chest instead of hijacking it.
+                if (main.getFwGameManager().getInstanceOfPlayer(player) != null
+                        || main.getFwGameManager().getInstanceOfSpectator(player) != null) {
+                    return;
+                }
+
                 event.setCancelled(true);
-                new ChristmasRewardsGUI(main).inv.open(event.getPlayer());
+                new ChristmasRewardsGUI(main).inv.open(player);
             }
         }
     }
@@ -607,6 +645,10 @@ public class PlayerListener implements Listener {
     public void onPlayerChangedWorld(PlayerChangedWorldEvent e) {
         Player p = e.getPlayer();
         Core main = this.main; // adjust if you use a different accessor
+
+        // Client-side snow in the lobby only
+        if (p.getWorld() == main.getLobbyWorld()) p.setPlayerWeather(WeatherType.DOWNFALL);
+        else p.resetPlayerWeather();
 
         // 1) Remove lobby board if they left the lobby world
         try {
@@ -715,7 +757,9 @@ public class PlayerListener implements Listener {
                 GameInstance game = main.getGameManager().GetInstanceOfPlayer(player);
                 GameInstance spectating = main.getGameManager().GetInstanceOfSpectator(player);
 
-                if ((game != null && game.state == GameState.STARTED) || spectating != null || main.getParkour().hasPlayer(player)) {
+                if ((game != null && game.state == GameState.STARTED) || spectating != null || main.getParkour().hasPlayer(player)
+                        || main.getFwGameManager().getInstanceOfPlayer(player) != null
+                        || main.getFwGameManager().getInstanceOfSpectator(player) != null) {
                     return;
                 }
 
@@ -724,12 +768,20 @@ public class PlayerListener implements Listener {
         }
     }
 
+    /** True once a Flag Wars match this player is in has actually started - FWPlayerListener owns block/armor/inventory rules from that point on. */
+    private boolean isInActiveFlagWarsMatch(Player player) {
+        anthony.flagwars.FWGameInstance instance = main.getFwGameManager().getInstanceOfPlayer(player);
+        return instance != null && instance.getState() == anthony.flagwars.FWGameState.IN_PROGRESS;
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBlockBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
         // anthony.CrystalWars.game.GameInstance i =
         // main.getCwManager().getInstanceOfPlayer(player);
         Block b = event.getBlock();
+
+        if (isInActiveFlagWarsMatch(player)) return; // let FWPlayerListener#onBlockBreak decide instead
 
 //		if (i != null) {
 //			if (i.getState() == GameState.IN_PROGRESS) {
@@ -777,28 +829,37 @@ public class PlayerListener implements Listener {
          * event.setCancelled(false); return; } }
          */
 
+        if (isInActiveFlagWarsMatch(player)) return; // let FWPlayerListener#onBlockPlace decide instead
+
         if (!(player.isOp()))
             event.setCancelled(true);
     }
 
     @EventHandler
     public void onFall(EntityDamageEvent e) {
-        if (e.getCause() == EntityDamageEvent.DamageCause.FALL)
-            e.setCancelled(true);
+        if (e.getCause() != EntityDamageEvent.DamageCause.FALL) return;
+
+        if (e.getEntity() instanceof Player && isInActiveFlagWarsMatch((Player) e.getEntity())) return;
+
+        e.setCancelled(true);
     }
 
     @EventHandler
     public void armorStand(EntityDamageByEntityEvent e) {
         if (e.getDamager() instanceof Player)
             if (e.getEntity() instanceof ArmorStand)
-                if (((Player) e.getDamager()).getPlayer().getGameMode() != GameMode.CREATIVE)
+                if (((Player) e.getDamager()).getPlayer().getGameMode() != GameMode.CREATIVE
+                        || main.getLobbyBuildManager().isLobbyBuilder((Player) e.getDamager()))
                     e.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.NORMAL)
     public void onClick(InventoryClickEvent event) {
-        if (event.getSlotType() == InventoryType.SlotType.ARMOR)
+        if (event.getSlotType() == InventoryType.SlotType.ARMOR) {
+            if (event.getWhoClicked() instanceof Player && isInActiveFlagWarsMatch((Player) event.getWhoClicked()))
+                return;
             event.setCancelled(true);
+        }
     }
 
     @EventHandler
@@ -831,7 +892,9 @@ public class PlayerListener implements Listener {
         ItemStack item = e.getItem();
         Player player = e.getPlayer();
 
-        if (item != null && item.getType() == Material.REDSTONE_COMPARATOR)
+        // In a game the comparator is the private game's Game Modifiers / Game Settings item instead
+        if (item != null && item.getType() == Material.REDSTONE_COMPARATOR
+                && main.getGameManager().GetInstanceOfPlayer(player) == null)
             new PrefsGUI(main).inv.open(player);
     }
 
@@ -863,11 +926,37 @@ public class PlayerListener implements Listener {
                     else if (item.getItemMeta().getDisplayName().contains("Tournament"))
                         new TournamentGUI(main).inv.open(player);
                 }
+            } else if (item.getType() == Material.PAPER) {
+                // The lobby's Battle Pass item (enchanted paper) runs /battlepass (same checks and messages as the command)
+                if (player.getWorld() == main.getLobbyWorld() && item.hasItemMeta() && item.getItemMeta().hasDisplayName()
+                        && item.getItemMeta().getDisplayName().contains("Battle Pass"))
+                    player.performCommand("battlepass");
             } else if (item.getType() == Material.NETHER_STAR) {
-                if (player.getWorld() == main.getLobbyWorld())
-                    new ChallengesGUI(main).inv.open(player);
+                if (player.getWorld() == main.getLobbyWorld()) {
+                    // The lobby's Battle Pass item runs /battlepass (same checks and messages as the command)
+                    if (item.hasItemMeta() && item.getItemMeta().hasDisplayName()
+                            && item.getItemMeta().getDisplayName().contains("Battle Pass"))
+                        player.performCommand("battlepass");
+                    else
+                        new ChallengesGUI(main).inv.open(player);
+                }
             }
         }
+    }
+
+    /** The lobby's Extras item (the emerald) opens the Extras menu: the active games and the SCB classes. */
+    @EventHandler
+    public void extrasItem(PlayerInteractEvent e) {
+        ItemStack item = e.getItem();
+        if (item == null || item.getType() != Material.EMERALD || !item.hasItemMeta()
+                || !item.getItemMeta().hasDisplayName() || !item.getItemMeta().getDisplayName().contains("Extras"))
+            return;
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK)
+            return;
+
+        e.setCancelled(true);
+        if (e.getPlayer().getWorld() == main.getLobbyWorld())
+            new anthony.SuperCraftBrawl.gui.ExtrasGUI(main).inv.open(e.getPlayer());
     }
 
     /*
@@ -922,6 +1011,8 @@ public class PlayerListener implements Listener {
     public void onInv(InventoryClickEvent e) {
         Player player = (Player) e.getWhoClicked();
 
+        if (isInActiveFlagWarsMatch(player)) return;
+
         if (!(player.isOp()))
             e.setCancelled(true);
     }
@@ -934,8 +1025,11 @@ public class PlayerListener implements Listener {
                         Material.ENDER_CHEST, Material.BEACON, Material.DISPENSER, Material.DROPPER, Material.CHEST));
         if (e.getAction() == Action.RIGHT_CLICK_BLOCK && list.contains(e.getClickedBlock().getType())) {
             Player player = e.getPlayer();
-            if (!player.isOp())
+            if (!player.isOp()
+                    && main.getFwGameManager().getInstanceOfPlayer(player) == null
+                    && main.getFwGameManager().getInstanceOfSpectator(player) == null) {
                 e.setCancelled(true);
+            }
         }
     }
 
@@ -976,23 +1070,65 @@ public class PlayerListener implements Listener {
             List<String> filteredWords = new ArrayList<>(Arrays.asList("nibba", "nigga", "niggas", "nigger", "niggers",
                     "porn", "pornhub", "cum", "fuck you", "fuckyou", "fuck", "bitch", "pussy", "fucker", "motherfucker",
                     "kys", "pu$$y", "fag", "faggot", "bitchass", "cunt", "retard", "penis", "fucker", "twat", "cock",
-                    "dick", "cumming", "fuckass", "vagina", "fuckers", "shit", "shitter", "shitters", "fucking"));
+                    "dick", "cumming", "fuckass", "vagina", "fuckers", "shit", "shitter", "shitters", "fucking",
+                    "nexly", "nexly.network"));
             PlayerData data = main.getDataManager().getPlayerData(event.getPlayer());
-            String tag = main.getRankManager().getRank(event.getPlayer()).getTagWithSpace();
             String message = event.getMessage();
 
-            event.setFormat(ChatColor.YELLOW + main.color("" + data.checkPlayerLevel(event.getPlayer(), data) + "✧")
-                    + data.level + " " + tag);
-            String displayName = main.getRankManager().getRank(event.getPlayer()).getColorForNames(event.getPlayer(),
-                    main.getRankManager().getRank(event.getPlayer()));
+            // Flag Wars keeps the level badge and rank tag in their normal spots, colors the
+            // player's name with their team color instead of rank/custom color, and tacks the
+            // "[Team]" tag on after the name, right before the colon.
+            anthony.flagwars.FWGameInstance fwInstance = main.getFwGameManager().getInstanceOfPlayer(event.getPlayer());
+            anthony.flagwars.FWTeam fwTeam = fwInstance != null ? fwInstance.findTeamOf(event.getPlayer()) : null;
+            boolean fwSpectating = main.getFwGameManager().getInstanceOfSpectator(event.getPlayer()) != null;
 
-            if (!data.color.isEmpty() && !data.color.equals("0"))
-                displayName = ChatColor.valueOf(data.color) + event.getPlayer().getDisplayName();
+            if (fwSpectating) {
+                // Same format as a normal message (level badge, rank tag, name) - just with the
+                // same " &7&oSpectator&f" suffix SCB's own GameInstance#AddSpectator appends via
+                // setDisplayName, instead of replacing the whole prefix.
+                String tag = main.getRankManager().getRank(event.getPlayer()).getTagWithSpace();
 
-            if (event.getPlayer().hasPermission("scb.chat"))
+                event.setFormat(ChatColor.YELLOW + main.color("" + data.checkPlayerLevel(event.getPlayer(), data) + "✧")
+                        + data.level + " " + tag);
+                String displayName = main.getRankManager().getRank(event.getPlayer()).getColorForNames(event.getPlayer(),
+                        main.getRankManager().getRank(event.getPlayer()));
+
+                if (!data.color.isEmpty() && !data.color.equals("0"))
+                    displayName = ChatColor.valueOf(data.color) + event.getPlayer().getDisplayName();
+
+                displayName += main.color(" &7&oSpectator&f");
+
+                if (event.getPlayer().hasPermission("scb.chat"))
+                    event.setFormat(main.color(event.getFormat() + displayName + ":&r "));
+                else {
+                    event.setFormat(main.color(event.getFormat() + "&7" + displayName + ":&r "));
+                }
+            } else if (fwTeam != null) {
+                String teamColor = anthony.flagwars.FWGameConstants.chatColorCodeFor(fwTeam.getColor());
+                String tag = main.getRankManager().getRank(event.getPlayer()).getTagWithSpace();
+
+                event.setFormat(ChatColor.YELLOW + main.color("" + data.checkPlayerLevel(event.getPlayer(), data) + "✧")
+                        + data.level + " " + tag);
+
+                String displayName = main.color(teamColor) + event.getPlayer().getDisplayName()
+                        + main.color(" " + teamColor + "[" + fwTeam.getName() + "]");
                 event.setFormat(main.color(event.getFormat() + displayName + ":&r "));
-            else {
-                event.setFormat(main.color(event.getFormat() + "&7" + displayName + ":&r "));
+            } else {
+                String tag = main.getRankManager().getRank(event.getPlayer()).getTagWithSpace();
+
+                event.setFormat(ChatColor.YELLOW + main.color("" + data.checkPlayerLevel(event.getPlayer(), data) + "✧")
+                        + data.level + " " + tag);
+                String displayName = main.getRankManager().getRank(event.getPlayer()).getColorForNames(event.getPlayer(),
+                        main.getRankManager().getRank(event.getPlayer()));
+
+                if (!data.color.isEmpty() && !data.color.equals("0"))
+                    displayName = ChatColor.valueOf(data.color) + event.getPlayer().getDisplayName();
+
+                if (event.getPlayer().hasPermission("scb.chat"))
+                    event.setFormat(main.color(event.getFormat() + displayName + ":&r "));
+                else {
+                    event.setFormat(main.color(event.getFormat() + "&7" + displayName + ":&r "));
+                }
             }
 
             String tempmsg = "";

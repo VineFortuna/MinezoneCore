@@ -5,7 +5,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -44,11 +43,6 @@ public class VisibleHook implements Listener {
         Player p = e.getPlayer();
         hideAll(p);                // clears viewers for ALL current NPCs
         ChannelInjector.uninject(p);
-    }
-
-    @EventHandler
-    public void onWorldChange(PlayerChangedWorldEvent e) {
-        showAll(e.getPlayer());
     }
 
     @EventHandler

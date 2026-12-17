@@ -39,18 +39,18 @@ public class ElfClass extends BaseClass {
 	}
 
 	@Override
-	public void SetItems(Inventory playerInv) {
+	public void setItems(Inventory playerInv) {
 		this.isUsed = false;
 		playerInv.setItem(0, getAttackWeapon());
 		playerInv.setItem(1, getSugarBombs());
-		player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 1));
+		player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 0));
 	}
 
 	@SuppressWarnings("unlikely-arg-type")
 	@Override
-	public void Tick(int gameTicks) {
+	public void tick(int gameTicks) {
 		if (!(player.getActivePotionEffects().contains(PotionEffectType.SPEED)))
-			player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 1));
+			player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 0));
 
 		if (instance.classes.containsKey(player) && instance.classes.get(player).getType() == ClassType.Zombie
 				&& instance.classes.get(player).getLives() > 0) {
@@ -64,8 +64,21 @@ public class ElfClass extends BaseClass {
 		}
 	}
 
+	private ItemStack getBarrier() {
+		return ItemHelper.setDetails(new ItemStack(Material.BARRIER),
+				instance.color("&c&lOut of Sugar Bombs!"),
+				"",
+				instance.color("&7Each kill regenerates 2 sugar bombs"));
+	}
+
+	/** The last one was used: a barrier shows in the ability slot until a kill gives more. */
+	private void showBarrier() {
+		ItemStack first = player.getInventory().getItem(1);
+		if (first == null || first.getType() == Material.AIR) player.getInventory().setItem(1, getBarrier());
+	}
+
 	@Override
-	public void UseItem(PlayerInteractEvent event) {
+	public void useItem(PlayerInteractEvent event) {
 		ItemStack item = event.getItem();
 		if (item != null && item.getType() == Material.SUGAR
 				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK
@@ -75,9 +88,10 @@ public class ElfClass extends BaseClass {
 				int amount = item.getAmount();
 				if (amount > 0) {
 					amount--;
-					if (amount == 0)
+					if (amount == 0) {
 						player.getInventory().clear(player.getInventory().getHeldItemSlot());
-					else
+						showBarrier();
+					} else
 						item.setAmount(amount);
 
 					ItemProjectile proj = new ItemProjectile(instance, player, new ProjectileOnHit() {
@@ -101,10 +115,10 @@ public class ElfClass extends BaseClass {
 										}
 									} else if (gamePlayer != player) {
 										EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
-												DamageCause.VOID, 5.5);
+												DamageCause.VOID, 3.0);
 										instance.getGameManager().getMain().getServer().getPluginManager()
 												.callEvent(damageEvent);
-										gamePlayer.damage(5.5, player);
+										gamePlayer.damage(3.0, player);
 										gamePlayer
 												.addPotionEffect(new PotionEffect(PotionEffectType.CONFUSION, 190, 2));
 										gamePlayer.setVelocity(new Vector(0, 0.6, 0).multiply(1.0D));
@@ -128,19 +142,14 @@ public class ElfClass extends BaseClass {
 				if (this.isUsed == false) {
 					double health = player.getHealth();
 
-					if (health >= 19.5) {
+					// Against max health, not 20 - the Max Health modifier can change it
+					double maxHealth = player.getMaxHealth();
+					if (health >= maxHealth - 0.5) {
 						player.sendMessage(instance.color("&c&l(!) &rProbably should save that when you need health!"));
 						return;
 					}
 
-					if (health >= 10.0) {
-						player.setHealth(20.0);
-					} else {
-						health += 10.0;
-						player.setHealth(health);
-					}
-
-					player.addPotionEffect(new PotionEffect(PotionEffectType.INCREASE_DAMAGE, 110, 0));
+					player.setHealth(Math.min(health + 6.0, maxHealth));
 
 					for (Player gamePlayer : instance.players) {
 						gamePlayer.playSound(player.getLocation(), Sound.EAT, 2, 2);
@@ -153,12 +162,27 @@ public class ElfClass extends BaseClass {
 	}
 
 	@Override
+	public void killEvent(Player damagerPlayer) {
+		if (instance.classes.containsKey(damagerPlayer) && !checkIfDead(player, instance)) {
+			ItemStack bombs = getSugarBombs();
+			bombs.setAmount(2);
+
+			ItemStack current = damagerPlayer.getInventory().getItem(1);
+			if (current == null || current.getType() == Material.AIR || current.getType() == Material.BARRIER)
+				damagerPlayer.getInventory().setItem(1, bombs);
+			else damagerPlayer.getInventory().addItem(bombs);
+
+			damagerPlayer.sendMessage(instance.color("&2&l(!) &rYou got a kill and gained 2 &cSugar Bombs"));
+		}
+	}
+
+	@Override
 	public ClassType getType() {
 		return ClassType.Elf;
 	}
 
 	@Override
-	public void SetNameTag() {
+	public void setNameTag() {
 		// TODO Auto-generated method stub
 
 	}

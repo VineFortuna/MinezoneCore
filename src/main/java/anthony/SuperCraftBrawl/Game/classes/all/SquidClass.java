@@ -25,7 +25,7 @@ public class SquidClass extends BaseClass {
 	private final Ability inkAbility = new Ability("&1&lInk", 10, player);
 	private static final double INK_ABILITY_RANGE = 10;
 	private static final double INK_ABILITY_DURATION = 2;
-	private final PotionEffect blindness = new PotionEffect(PotionEffectType.BLINDNESS, (int) (INK_ABILITY_DURATION * 20), 0, false, true);
+	protected final PotionEffect blindness = new PotionEffect(PotionEffectType.BLINDNESS, (int) (INK_ABILITY_DURATION * 20), 0, false, true);
 
 	public SquidClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -56,18 +56,18 @@ public class SquidClass extends BaseClass {
 	}
 
 	@Override
-	public void SetItems(Inventory playerInv) {
+	public void setItems(Inventory playerInv) {
 		playerInv.setItem(0, weapon);
 	}
 	
 	@Override
-	public void Tick(int gameTicks) {
+	public void tick(int gameTicks) {
 		if (!isPlayerAlive()) return;
 		inkAbility.updateActionBar(player, this);
 	}
 
 	@Override
-	public void UseItem(PlayerInteractEvent event) {
+	public void useItem(PlayerInteractEvent event) {
 		ItemStack item = event.getItem();
 		Action action = event.getAction();
 

@@ -14,6 +14,7 @@ public class Party {
 
     private UUID leader;
     private final LinkedHashSet<UUID> members = new LinkedHashSet<>();
+    private boolean partyChatMuted = false;
 
     public Party(UUID leader) {
         this.leader = leader;
@@ -72,5 +73,13 @@ public class Party {
         }
 
         return onlineMembers;
+    }
+
+    public boolean isPartyChatMuted() {
+        return partyChatMuted;
+    }
+
+    public void setPartyChatMuted(boolean partyChatMuted) {
+        this.partyChatMuted = partyChatMuted;
     }
 }

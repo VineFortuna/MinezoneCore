@@ -1,9 +1,10 @@
 package anthony.SuperCraftBrawl.npcs;
 
+import anthony.SuperCraftBrawl.gui.games.CustomGamesGUI;
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.GameManager;
 import anthony.SuperCraftBrawl.gui.ClassicModeGUI;
-import anthony.SuperCraftBrawl.gui.DuelsModeGUI;
+import anthony.SuperCraftBrawl.gui.SCBModeSelectGUI;
 import anthony.SuperCraftBrawl.gui.fishing.FishingGUI;
 import anthony.util.ItemHelper;
 import anthony.util.SoundManager;
@@ -12,16 +13,26 @@ import net.jitse.npclib.api.events.NPCInteractEvent;
 import net.jitse.npclib.api.skin.Skin;
 import net.jitse.npclib.api.state.NPCSlot;
 import net.md_5.bungee.api.ChatColor;
+import net.md_5.bungee.api.chat.ClickEvent;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public class NPCManager implements Listener {
 
@@ -29,7 +40,18 @@ public class NPCManager implements Listener {
 	private NPCLib npcLib;
 
 	// NPCS HERE:
-    private net.jitse.npclib.api.NPC fishing, scbClassic, scbDuels, socialMedia, parkour;
+    private net.jitse.npclib.api.NPC fishing, scbClassic, flagwars, socialMedia, parkour, customGames, dailyReward, grinch, santa;
+	private List<String> flagWarsFrameWhite, flagWarsFrameYellow;
+	private BukkitTask animationTask, santaAnimationTask;
+	/** The two lines of text above the Daily Reward NPC, different for every player. */
+	private DailyRewardHologram dailyRewardText;
+	private List<String> santaFrameRed, santaFrameWhite;
+	/** When each player last clicked Santa, so a click the client sends twice runs /store once. Cleared on quit. */
+	private final Map<UUID, Long> santaClicks = new HashMap<UUID, Long>();
+	/** Same for the Daily Reward NPC, so a double click doesn't tell the player twice that it was claimed. Cleared on quit. */
+	private final Map<UUID, Long> dailyRewardClicks = new HashMap<UUID, Long>();
+
+	private static final String STORE_URL = "https://minezone.tebex.io";
 
     public NPCManager(Core main) {
 		this.main = main;
@@ -45,24 +67,34 @@ public class NPCManager implements Listener {
 		Skin fishermanSkin = new Skin(
 				"ewogICJ0aW1lc3RhbXAiIDogMTYxNDE3ODA2NzIzNywKICAicHJvZmlsZUlkIiA6ICJmZDYwZjM2ZjU4NjE0ZjEyYjNjZDQ3YzJkODU1Mjk5YSIsCiAgInByb2ZpbGVOYW1lIiA6ICJSZWFkIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlL2I2MTY0YTNjM2JlYjFiYzAzMTAwMzBmMjgxNTU4OTE5ODEzZjBhMTVjMmQ3Y2I3NzIyNGMxZDk0ZmZmMjE0NDQiCiAgICB9CiAgfQp9",
 				"GsrpTxzgihotEuasiq0cefZtiIzhyASNyAcXiHfFI+HqsC8aAZP/P6HYRa7zC3iQqMvDaVMZYFnmBui3B4KC49STqXy7UheGPT5xylV3dfjurinwpOUYJMNRcJYW9pLb98jVZ+bQW9LKHUdRbxgkGJxpJQQ+LQlROfpZ9DaM/fdVjImiMSUyUeCF5WyMxadRrEWeo+a1Cn25IrNWo+KWQy7OWLJONeZcuboZGqobuckZKfIRvW1Vtt2v45PXRI5ec/6YO6kr+yGVS51xlAZOzxjaaGACA+/5gHLeEu0Oka/hdGY0HdukqKcg3TXf1cZZ7qB/VCpnAuWOguTfXU09gh2BGRvOizsQpL5tRpg4lA/l5Q70t2jtj+79M2yRYC7LQs/SrUUIX6VJ3w8ylKKqTjLE+PVCmgwgW1bYX3tpt9xEhRJ5kPv47iX0DkVcGxE2QW3xd8gyJfE5BzeKhcXjEV+GJNa2NOiHnVIKJPuj+trJnOiKDainhcR00+Ncna5I9TomGm2r0TGUrO/bPqW7b2yvpBNUnAweUYjU/eG2E9uY5IzVPwO9M+PqulqD5Reqq3MW32WAcmLkO417Tn48tZnAmYjVoM5zb16ZN/J9LQgHMf9L0/ZgguBgKOx0UQeedJjwgkA9BZdL6LuTiLwfcEt2ZxSwvvAXfBWVmrSlVns=");
+		Skin drewpSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc5NTM4ODQ0NTgxNSwKICAicHJvZmlsZUlkIiA6ICIyMzYwZTc3MzU0Y2U0MjZmYmQ2OTc4Njg1ZDdhYmJkYSIsCiAgInByb2ZpbGVOYW1lIiA6ICJkcmV3cCIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9kODEwM2JlNWJmZGU2ODNjMTU5YzM3MzkzMWU4N2VkOTViM2Y3ZThiMDg2NDVmMWUzZTg1ZWM3NGZhOWI1NDciLAogICAgICAibWV0YWRhdGEiIDogewogICAgICAgICJtb2RlbCIgOiAic2xpbSIKICAgICAgfQogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS83YzQxOGRmYmQzNzQxMmE1NWU5ZjE0MjVjOTgwN2E1OTFhZDEwY2Y3MWIxZWRiNTc2YTU4N2JlOTExNGMyNzdmIgogICAgfQogIH0KfQ==",
+				"NnC5yUHd5BlzC3JkqCKBJ2tOvCiG9zaEUgrHvFXjTnSrg5EecK/kztXXtqEuh/LUOcc2hGdzADFJ95H4e4mWwgSmoM7RXTfsQiyEvvvErWwkzvxM++M6Ehmq+0MIJ9AWo3ZVjEAcpkZxs8Qhz/dFX5uKxn9pZzCkdeDg7F0uZnRp0PgLXqwToej9CoW2ZlXYAcQmN4eAp9J4DzLrOZszKUDiYDYAgo9bPGCW8Jv3L4vKLaBcTp67r7barVCRSEFq+bqOIgB2lz8dUNa95mDAgRYQBEAKMeosUBfLPDepFEGAD1dsHMqgTG4JgTvlRMXMyMWzziGTW4uNwLocEJS9JmQCBX2Dtw6Rrtcc9BqMFhij29XCGhuI9PBEOjVyxpS2yJHvN0dmKa7JtPnBxXnUhJcG+YUWdeuC9WcdrxNyzSJdhVVOyr7ilXDi3riQOrJQX3Hh6f8RY1a0xOZ67LdfHMGayvA4didT5Lc5ziRYxlfXAk0z5C9JuknhOICrmuN/CsqpID+qrxGag4o+/OC6E44qyF6vFa0Z4JYI/VtKdsr6fmnZC0nTurnXnsnfF4F8yX3bgbdqLJkjVfE3+UBHluRDk/Y+GW9U1CurlXav7XQXmY+O6up9FjEn9ZpAM6iRxMJpIgkArV5olHYTbsBEi4u3Wt3HYj3w0yvozL33WNw=");
+		Skin flagWarsSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc4MjM0MzczNjcxNCwKICAicHJvZmlsZUlkIiA6ICI0N2Q1ZjY1ZWQyOWM0ZTU0OWRmNjlmNGNiZmExNTg3OCIsCiAgInByb2ZpbGVOYW1lIiA6ICJQaWtlcnkiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZmIxMjc3Zjk5ZjJkZmU1MWQ0YjhkNTU4OTcwYmI1NTMyYTk1OWE3NGIzYmMyM2ZmMWRiZjA3ODljZGQ0NDVlOCIKICAgIH0KICB9Cn0=",
+				"IFTvnqG3xZCYkQ6fe3U8IcVsbd+RkfFuHJv2uK21cnwIhaie0ABMGDbLgMTcutfZo+ujtxAMaAJYdljyp4Gg5b34AJhhGTo6dyuzZ0lmH7x73GAA5IstrfuVNK7vSIFnP/5I0C5zjK5joW3NqtkxXzRPwgxbP6NuuSDhiwOYQrTEGPoHCq5RFyaJ5LSpiqUMNU+i+vynlWNLnE7p90ZbSholPp4oB+DvP1lDy+n2xD8lQLrJeDHa/MtDr+C6oZZx5pkULOCV5iZfI/RDjhodA6RZAu6/Ij0o0YT2zPXJQBb6OT5oHr/Xl2ZgTlKVY4g6xYjmpZbPzkyGlK6meP6RMq9fKukMtjzTL9hAdMwWa7Wdll1MM6ynoxMF5nIhHeUWkRBocfYVGpsXQuGBCyWgoCYJRzkJT7O9uwKUUncn9mRG4ZbU+hwCQth30hUOfqZVNOmLiYeD0eWqqB0/XwOwK8rnYoNkhtPW3EedSMQqhvI9XcV/XZNTzC4c93waPt+yPtTqVMX/ReBtavaQMFKAqtSRWPBpA+fVMaBGkkdI+ZEU80QaSDQ3oQJLq3kza0kgJx3/UPwt+cIMwpi3g3nt5JJk1zMg7SEeiYPsriZ2VeeWmWylcmrlLz7yqhouTcHdVRKzd6JK6I+xzPxX7Nohmrk24d9Xo7cZQpvy7ItF0XI=");
 
-		scbClassic = npcLib.createNPC(Arrays.asList(main.color("&6&lSUPER CRAFT BROS"), main.color("&fMode: &aClassic"),
+		scbClassic = npcLib.createNPC(Arrays.asList(main.color("&6&lSUPER CRAFT BROS"), main.color("&fModes: &aClassic, Duels"),
 				main.color("&eClick to Play!")));
-		scbClassic.setLocation(new Location(main.getLobbyWorld(), 191.5, 106, 657.5, 174, 2));
+		scbClassic.setLocation(new Location(main.getLobbyWorld(), 191.5, 106, 660.5, 174, 2));
 		scbClassic.setSkin(sethblingSkin);
 		scbClassic.setItem(NPCSlot.MAINHAND, ItemHelper.create(Material.COMPASS));
 		scbClassic.create();
 
-		scbDuels = npcLib.createNPC(Arrays.asList(main.color("&6&lSUPER CRAFT BROS"), main.color("&fMode: &aDuels"),
-				main.color("&eClick to Play!")));
-		scbDuels.setLocation(new Location(main.getLobbyWorld(), 187.5, 106, 657.5, -174, 3));
-		scbDuels.setSkin(sethblingSkin);
-		scbDuels.setItem(NPCSlot.MAINHAND, ItemHelper.create(Material.COMPASS));
-		scbDuels.create();
+		// Two shared immutable frames, the NEW! tag flips between white and yellow
+		flagWarsFrameWhite = Arrays.asList(main.color("&6&lFLAG WARS &f&lNEW!"), main.color("&rMode: &aSolo"),
+				main.color("&eClick to Play!"));
+		flagWarsFrameYellow = Arrays.asList(main.color("&6&lFLAG WARS &e&lNEW!"), main.color("&rMode: &aSolo"),
+				main.color("&eClick to Play!"));
+		flagwars = npcLib.createNPC(flagWarsFrameWhite);
+		flagwars.setLocation(new Location(main.getLobbyWorld(), 187.5, 106, 660.5, -174, 3));
+		flagwars.setSkin(flagWarsSkin);
+		flagwars.setItem(NPCSlot.MAINHAND, ItemHelper.createFlagWarsBanner());
+		flagwars.create();
 
 		parkour = npcLib.createNPC(Arrays.asList(main.color("&6&lPARKOUR"), main.color("&eClick to Play!")));
-		parkour.setLocation(new Location(main.getLobbyWorld(), 183.5, 106, 656.5, -158, 2));
-		parkour.setSkin(sethblingSkin);
+		parkour.setLocation(new Location(main.getLobbyWorld(), 165.5, 109, 670.5, -38f, 2.5f));
+		parkour.setSkin(drewpSkin);
 		parkour.create();
 
 		socialMedia = npcLib.createNPC(Arrays.asList("" + ChatColor.AQUA + ChatColor.BOLD + "View Social Medias", "",
@@ -71,11 +103,84 @@ public class NPCManager implements Listener {
 		socialMedia.setSkin(sethblingSkin);
 		socialMedia.create();
 
+		// Where the stats NPC used to stand
+		customGames = npcLib.createNPC(Arrays.asList(main.color("&6&lCUSTOM GAMES"), main.color("&eClick to View!")));
+		customGames.setLocation(new Location(main.getLobbyWorld(), 180.5, 106, 652.5, -90, 1)); // facing east
+		customGames.setSkin(sethblingSkin);
+		customGames.create();
+
 		fishing = npcLib.createNPC(Arrays.asList(main.color("&6&lFISHING"), main.color("&eClick to view!")));
-		fishing.setLocation(new Location(main.getLobbyWorld(), 195.5, 106, 656.5, 162, 3));
+		fishing.setLocation(new Location(main.getLobbyWorld(), 215.5, 106, 665.5, -0.3f, 0.5f));
 		fishing.setSkin(fishermanSkin);
 		fishing.setItem(NPCSlot.MAINHAND, ItemHelper.create(Material.FISHING_ROD));
 		fishing.create();
+
+		// The Daily Reward NPC, where the Server Survey NPC stood. It does what the Daily Reward floating block did: the
+		// click claims the reward, and the second line is different for every player (Click to Claim! or the time left),
+		// see DailyRewardHologram. The skin is the villager in a Santa suit, NameMC skin 574957b8a6ddb373 (classic arms),
+		// signed by Mojang through MineSkin.
+		Skin librarianSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc5NDE0OTg4MjQ2NSwKICAicHJvZmlsZUlkIiA6ICJlYzdkYzZmZTVkM2M0ZWNiYjJiYzEwM2E3NmQ4NmE5NCIsCiAgInByb2ZpbGVOYW1lIiA6ICJQYXBlck1hY2hpbmU5MSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8xNWYxNzI3MjE3OWE2ZWFjYmVhNjRiZmI0MWQ0NmRjNzIxY2RiN2I0ZTNiM2U4MDYwNjFiNDhkNTNhZmM4MTUzIgogICAgfQogIH0KfQ==",
+				"pEOKYGjVN3ltD3HUjWBVH2Nbs+nEPj9jtHuJQI+Qsx9z9dztEyj4AhAp/XQgA1YQ5z6NMvo9/VnuA9uWk5aLLDteAVmb9b9lYiKVAmfRAHkm3vK2tvUTrO1PeX1sU9YC8ueqzdw4AjWu6nU8u0i0D61Uckvd6iPXu24oHxX8Kz4BVgABr+y0NhYFYezJj6CBg1kDvBEub1vu7JP+pKwn+m20CWu7CDyzXSNaRc6KcHlym9lQ6Ugy6GWsySGruG3ZCSyZ950ZKPbJFjTP6D6Ewf7lZYj+JGmU3pFxZ6LNMoVAnqcYagnnvLDFKYWKFflGj3m/x+Dp5KfXjBMYX1h1RZwPvmwlZPA4ONXrimhsUiau99WX3sjzwCOKZ6b+qnK9hqAq9FLFPpQVuevM15AxAs0bLePKi2GkwUuMMqBkY3KbRtUEG74x5Q8qJVodOEljfNsb1AsTCBPu6EB0/rDo+14cOQG8FMaJ5vpnc50/QRvLptRJbC2WYB0a/aFcbzDLkJxgXF+oBRrX1458gDsUmhZBfVaHiTWhwBsMyRsgHx0CI3FEUnBVBYss8z0OQTmccNexMLKbqk1gztjsfzXvUTt3Ff1ZzbhNNqWR/Y13znW7bDugvgiSbx8KqgCDvckAdkG5VmBm3W1+ngKiM6vEbIpUPTsJ54bU7jVC+GnkXSM=");
+		dailyReward = npcLib.createNPC(new java.util.ArrayList<String>()); // no text of its own, see DailyRewardHologram
+		dailyReward.setLocation(new Location(main.getLobbyWorld(), 184.5, 108, 640.5, -155.3f, -0.2f));
+		dailyReward.setSkin(librarianSkin);
+		dailyReward.create();
+		dailyRewardText = new DailyRewardHologram(main, dailyReward.getLocation());
+
+		// Mr. Grinch, who the Present Hunt is opened through. The skin is "Grinch" from NameMC (slim arms), signed by
+		// Mojang through MineSkin since the client only accepts a skin that is
+		Skin grinchSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc2NTIzNjUxNjIzMywKICAicHJvZmlsZUlkIiA6ICI5NjFlZjYzYTE0ZDQ0ZjdhODM1ZGFiMTRlMmFmNmUwOSIsCiAgInByb2ZpbGVOYW1lIiA6ICJ1UGlwZSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS82Y2ExYTM2NmEyZmU3ZDAzM2UxZGRjMmIyNmY5ZWJiYmY5NmFkNWZmODM0ZThmM2RiZTA2YjQ3ZTM4YzdiMjJiIiwKICAgICAgIm1ldGFkYXRhIiA6IHsKICAgICAgICAibW9kZWwiIDogInNsaW0iCiAgICAgIH0KICAgIH0KICB9Cn0=",
+				"ukY+wecA9unbYrB4fT1MhAT2euPtoBgOj2AljKoVi3l0ox3sXYHYCPI0qNPks3++9EbpciQr9HS7rXIPCUvCi3RIpWideOd0zpTgvrxVkL/R9beEM12YWyXhknD++2DVJ1G4Hz8YweTYvGjiTA5E43zKNEBWlPqDfKCZLmuP7XVv522ewsIaGUmdBrbKSeSGZEz8nldOFLvfT7Bq0MphWE5DK6L/1BFyEOR479svKcmB49rjVh2SQ08nIP1FvU0LkmZBGY9xScSuJ9vlZ309XmAUv2n2MOubDcOZVv4mif2KNfkrOhm18itGfecAg9anFaUtJ2YN3t3EVbzxo0Ruxlg1+IGM4UyqGH4ZeYTZsUpIzC50Zcp9FYWXzfWyRoOob6QNqev5Unhe4A9Scb/goWXX77wL9Nn67QG6vJ0KxQT0VA0eF+qEbIT//y1m7SyEJYoW75T4EqvNGy7HhnsMGrBGIEqQ60eQloD/YrvS1/oi/eb60ihd1ygXSH885uZkZPTWC1k9nvWJif2RzLk8ydS7akSBpsQUd9LsK9kzXKpGbu1815+C6A/e1Qpry8HlyFfpJWP5+zX7Igj12u4nuRDB1WH71cDysBVFU9sDaTBkpXYC1KMaM+Eqs182JNlvVPHg0bBcthuFvbqyK0+LiGac0zElWWBq7nUcX5W18zA=");
+		grinch = npcLib.createNPC(Arrays.asList(main.color("&2&lMR. GRINCH"), main.color("&eHey, you! Click me!")));
+		grinch.setLocation(new Location(main.getLobbyWorld(), 194.5, 108, 639.5, 152.8f, 0f));
+		grinch.setSkin(grinchSkin);
+		grinch.create();
+
+		// Santa, the Christmas rank sale. Skin of the "Santa" account, signed by Mojang. The title flips between red
+		// and white every 0.3 seconds, two shared immutable frames like the NPCs above
+		Skin santaSkin = new Skin(
+				"ewogICJ0aW1lc3RhbXAiIDogMTc5NTcyNDExNTc0MywKICAicHJvZmlsZUlkIiA6ICJjN2ZkZGI5YWFkZmQ0YmUzYjMyNmQ3MDBkZjI1MmU4OCIsCiAgInByb2ZpbGVOYW1lIiA6ICJTYW50YSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8zZjg2NjgyMWJmYmY1MWMwNWZmNzk4YWYxMDk1NzVhZmZhMThjNzc5MTUxODEwYjUyZTk5YzU0N2MzMzc5ZWI3IgogICAgfQogIH0KfQ==",
+				"WNSydUq2iw8fhJgUQmGdSxewbkBzTqrwiB73scagSHHlYMWNbnnrCQpHNSAFn5hqiGEIQOsf3ZdxhcwDtVC8A4muf7W1twqW0FnPuBVPGpqA+yuIvYJlBM09l78Mrk2IhZNiVai0u4E7Jzy2ZVZDdJPvXc8Amfa2aWLYcuuaCrmNIM8qoD8AL/hPSZoisZpLQ+jhT0JpZfMJh/QoibA04Exq+Hn+o6z6Ex2lrihb8ZgwpUZ9FRRv4TsVc0eSP2+rhzilD5QIeLhoW/mn9oIPExXhW7KkIheg60NMzxnbYRgxbOmsMq1YRYv9BwQ/Hby2FI2e+i6EBqTpLbBrQhNu7lf5nh0yHkyTh2RxMfDnMv2o1RHjW2vvfh2pnN/cZ2cECSZYeuNcikcs9LqXDXG/BrFYOl55wzQAn2Kk1yXHPn2lvszhrq9kgkF/SUXcPaD7OYMFDh0VKAzeCuh8qT9qFAlYOF1+gPINoqMLtG4+0U4/Jqla5mVHPfg3YAl94KkEkQMw0TgJXAYqOMbxvJlslEWXnhhQfidN3w+RJ6qpjXvM8OOCm9RO1CiqBKKQdT6wUvLcGu+ADiRiptqKmYqLe1xCin+uWddvEm7FkgEEw5QrOueQUtaEiPwCmpZdfgeIQbegBWxo2teab85DibLGfE4cFPebz4VuqIUHxzO97V4=");
+		santaFrameRed = Arrays.asList(main.color("&c&lCHRISTMAS RANK SALE"), main.color("&b&l20% OFF PRO!"),
+				main.color("&eClick to visit our store!"));
+		santaFrameWhite = Arrays.asList(main.color("&f&lCHRISTMAS RANK SALE"), main.color("&b&l20% OFF PRO!"),
+				main.color("&eClick to visit our store!"));
+		santa = npcLib.createNPC(santaFrameRed);
+		santa.setLocation(new Location(main.getLobbyWorld(), 173.5, 105.0625, 657.5, -116f, 0.9f));
+		santa.setSkin(santaSkin);
+		santa.create();
+		animateNpcs();
+		animateSanta();
+	}
+
+	/**
+	 * Every 0.5 seconds the Flag Wars NEW! tag swaps color. Cancelled in {@link #shutdown()}.
+	 */
+	private void animateNpcs() {
+		animationTask = new BukkitRunnable() {
+			boolean flipped = false;
+
+			@Override
+			public void run() {
+				flipped = !flipped;
+				flagwars.setText(flipped ? flagWarsFrameYellow : flagWarsFrameWhite);
+			}
+		}.runTaskTimer(main, 10L, 10L);
+	}
+
+	/** Every 0.3 seconds (6 ticks) Santa's title swaps between red and white. Cancelled in {@link #shutdown()}. */
+	private void animateSanta() {
+		santaAnimationTask = new BukkitRunnable() {
+			boolean white = false;
+
+			@Override
+			public void run() {
+				white = !white;
+				santa.setText(white ? santaFrameWhite : santaFrameRed);
+			}
+		}.runTaskTimer(main, 6L, 6L);
 	}
 
 	private void update() { // Updates NPCs
@@ -160,12 +265,26 @@ public class NPCManager implements Listener {
 		if (e.getNPC() == fishing) {
 			new FishingGUI(main, null).inv.open(player);
 		} else if (e.getNPC() == scbClassic) {
-			new ClassicModeGUI(main, null).inv.open(player);
-		} else if (e.getNPC() == scbDuels) {
-			new DuelsModeGUI(main, null).inv.open(player);
+			new SCBModeSelectGUI(main).inv.open(player);
+		} else if (e.getNPC() == flagwars) {
+			anthony.flagwars.FWModeSelectGUI.openOrJoin(main.getFwGameManager(), player);
+		} else if (e.getNPC() == customGames) {
+			SoundManager.playClickSound(player);
+			new CustomGamesGUI(main).inv.open(player);
 		} else if (e.getNPC() == parkour) {
             SoundManager.playClickSound(player);
             mainParkour(player);
+		} else if (e.getNPC() == dailyReward) {
+			long now = System.currentTimeMillis();
+			Long last = dailyRewardClicks.get(player.getUniqueId());
+			if (last != null && now - last < 600L) return;
+			dailyRewardClicks.put(player.getUniqueId(), now);
+			main.getDailyRewards().claimDailyReward(player);
+		} else if (e.getNPC() == grinch) {
+			anthony.SuperCraftBrawl.christmas.ChristmasHuntManager hunt = main.getChristmasManager();
+			if (hunt != null) hunt.talkToGrinch(player, grinch.getLocation());
+		} else if (e.getNPC() == santa) {
+			openStore(player);
 		} else if (e.getNPC() == socialMedia) {
 			player.sendMessage(main.color("&8&m-------&8[Social Media]&8&m-------"));
 			player.sendMessage("");
@@ -177,6 +296,52 @@ public class NPCManager implements Listener {
 			player.sendMessage("");
 			player.sendMessage(main.color("&8&m----------------------------"));
 		}
+	}
+
+	/**
+	 * Santa's click: sends the player a chat link to the store. A server cannot open a browser by itself, so the
+	 * player clicks the link in chat (the same way the Santa NPC always did). A double click counts once.
+	 */
+	private void openStore(final Player player) {
+		long now = System.currentTimeMillis();
+		Long last = santaClicks.get(player.getUniqueId());
+		if (last != null && now - last < 600L) return;
+		santaClicks.put(player.getUniqueId(), now);
+
+		TextComponent message = new TextComponent(main.color("&d&l(!) "));
+		TextComponent link = new TextComponent(main.color("&e&l&nCLICK HERE"));
+		link.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, STORE_URL));
+		message.addExtra(link);
+		message.addExtra(new TextComponent(main.color("&f to visit our store at &e&nminezone.tebex.io")));
+		player.spigot().sendMessage(message);
+	}
+
+	@EventHandler
+	public void onQuit(PlayerQuitEvent e) {
+		santaClicks.remove(e.getPlayer().getUniqueId());
+		dailyRewardClicks.remove(e.getPlayer().getUniqueId());
+	}
+
+	// ---------------------------------------------------------------- Daily Reward NPC
+
+	/** The reward was just claimed (or the player must see their own line again): this player's second line is checked now. */
+	public void refreshDailyReward(Player player) {
+		if (dailyRewardText != null && player != null && player.isOnline()) dailyRewardText.refresh(player);
+	}
+
+	/**
+	 * The villager's answer, played to the player from the NPC's spot: yes when the reward was just claimed, a haggle
+	 * when it was claimed already and they have to wait.
+	 */
+	public void playDailyRewardSound(Player player, boolean claimed) {
+		if (dailyReward == null || player == null) return;
+		player.playSound(dailyReward.getLocation(), claimed ? Sound.VILLAGER_YES : Sound.VILLAGER_HAGGLE, 1f, 1f);
+	}
+
+	/** The reward was just claimed: the same fire ring and emerald burst the floating chest had, at the NPC. */
+	public void playDailyRewardEffect() {
+		if (dailyReward == null || main.floatingBlocks == null) return;
+		main.floatingBlocks.playDailyRewardClaimAnimation(dailyReward.getLocation().clone().add(0, 1.0, 0));
 	}
 
     private void mainParkour(Player player) {
@@ -193,14 +358,37 @@ public class NPCManager implements Listener {
 			Bukkit.getScheduler().runTask(main, () -> fishing.show(e.getPlayer()));
 			Bukkit.getScheduler().runTask(main, () -> scbClassic.show(e.getPlayer()));
 			//Bukkit.getScheduler().runTask(main, () -> socialMedia.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> scbDuels.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> flagwars.show(e.getPlayer()));
 			Bukkit.getScheduler().runTask(main, () -> parkour.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> customGames.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> dailyReward.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> grinch.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> santa.show(e.getPlayer()));
 		}, 20L);
 		// }
 	}
 
+    public NPCLib getNpcLib() {
+        return npcLib;
+    }
+
     public void shutdown() {
-        net.jitse.npclib.api.NPC[] all = { fishing, scbClassic, scbDuels, socialMedia, parkour };
+        if (animationTask != null) {
+            animationTask.cancel();
+            animationTask = null;
+        }
+        if (santaAnimationTask != null) {
+            santaAnimationTask.cancel();
+            santaAnimationTask = null;
+        }
+        if (dailyRewardText != null) {
+            dailyRewardText.shutdown();
+            dailyRewardText = null;
+        }
+        santaClicks.clear();
+        dailyRewardClicks.clear();
+
+        net.jitse.npclib.api.NPC[] all = { fishing, scbClassic, flagwars, socialMedia, parkour, customGames, dailyReward, grinch, santa };
 
         for (net.jitse.npclib.api.NPC npc : all) {
             if (npc == null) continue;
