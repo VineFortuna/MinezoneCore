@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.classes.Cooldown;
@@ -40,7 +41,7 @@ public class ButterBroClass extends BaseClass {
 
 	public ItemStack getFlowerCharge() {
 		return ItemHelper.setDetails(new ItemStack(Material.RED_ROSE, 1),
-				instance.getGameManager().getMain().color("&c&lFlower Charges"), "",
+				instance.getGameManager().getMain().color("&c&lFlower Charges &7(Right Click)"), "",
 				instance.getGameManager().getMain().color("&7Right click to throw explosive/firey charges!"));
 	}
 
@@ -83,6 +84,7 @@ public class ButterBroClass extends BaseClass {
 										if (gamePlayer == player) continue;
 										if (instance.duosMap != null) {
 											if (!(instance.team.get(gamePlayer).equals(instance.team.get(player)))) {
+												DamageHelper.creditAttacker(gamePlayer, player, 4.0);
 												EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 														DamageCause.PROJECTILE, 4.0);
 												instance.getGameManager().getMain().getServer().getPluginManager()
@@ -91,6 +93,7 @@ public class ButterBroClass extends BaseClass {
 												gamePlayer.setFireTicks(4 * 20);
 											}
 										} else {
+											DamageHelper.creditAttacker(gamePlayer, player, 4.0);
 											EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 													DamageCause.PROJECTILE, 4.0);
 											instance.getGameManager().getMain().getServer().getPluginManager()

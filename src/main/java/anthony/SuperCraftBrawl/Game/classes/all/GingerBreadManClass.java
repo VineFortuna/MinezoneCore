@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
@@ -24,7 +25,7 @@ import org.bukkit.util.Vector;
 public class GingerBreadManClass extends BaseClass {
 
 	private ItemStack chocChips = ItemHelper.setDetails(new ItemStack(Material.INK_SACK, 1, (short) 3),
-			ChatColor.RED + "Chocolate Chips", "", instance.color("&7Aim at players to knock back"),
+			ChatColor.RED + "Chocolate Chips &7(Right Click)", "", instance.color("&7Aim at players to knock back"),
 			instance.color("&7& give blindness!"));
 
 	public GingerBreadManClass(GameInstance instance, Player player) {
@@ -110,6 +111,7 @@ public class GingerBreadManClass extends BaseClass {
 									for (Player gamePlayer : this.getNearby(3.0)) {
 										if (instance.duosMap != null) {
 											if (!(instance.team.get(gamePlayer).equals(instance.team.get(player)))) {
+												DamageHelper.creditAttacker(gamePlayer, player, 5.0);
 												EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 														DamageCause.PROJECTILE, 5.0);
 												instance.getGameManager().getMain().getServer().getPluginManager()
@@ -123,6 +125,7 @@ public class GingerBreadManClass extends BaseClass {
 												gamePlayer.setVelocity(v);
 											}
 										} else if (gamePlayer != player){
+											DamageHelper.creditAttacker(gamePlayer, player, 5.0);
 											EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 													DamageCause.PROJECTILE, 5.0);
 											instance.getGameManager().getMain().getServer().getPluginManager()

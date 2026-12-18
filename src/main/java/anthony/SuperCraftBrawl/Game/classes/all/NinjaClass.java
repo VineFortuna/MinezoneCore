@@ -31,7 +31,18 @@ public class NinjaClass extends BaseClass {
 	private int regenStars = 0;
 	private int starsCooldown = 0;
 	private boolean usedAllStars = false;
-	private ItemStack barrier = new ItemStack(Material.BARRIER);
+	/** Once the shurikens run out, they start coming back after this many seconds, one per second. */
+	private static final int SHURIKEN_RELOAD_SECONDS = 3;
+	/** The Wakizashi only hurts enemies this close. */
+	private static final double WAKIZASHI_RANGE = 1.2;
+
+	/** Shown in the shurikens' slot while they are coming back. */
+	private final ItemStack barrier = ItemHelper.setDetails(
+			new ItemStack(Material.BARRIER),
+			"&c&lOn Cooldown!",
+			"",
+			"&7Shurikens come back after &e" + SHURIKEN_RELOAD_SECONDS + "s"
+	);
 
 	public NinjaClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -50,8 +61,9 @@ public class NinjaClass extends BaseClass {
 	}
 
 	public ItemStack getShuriken() {
-		return ItemHelper.setDetails(new ItemStack(Material.NETHER_STAR, 1), ChatColor.GRAY + "Shuriken", "",
-				ChatColor.YELLOW + "Right click to throw a deadly star!");
+		return ItemHelper.setDetails(new ItemStack(Material.NETHER_STAR, 1),
+				"&e&lShuriken &7(Right Click)",
+				"&7Throw a deadly star at enemies");
 	}
 
     @Override
@@ -63,7 +75,7 @@ public class NinjaClass extends BaseClass {
         final Location eye = player.getEyeLocation();
         final Vector dir = eye.getDirection().normalize();
         final Vector start = eye.toVector();
-        final Vector end   = start.clone().add(dir.clone().multiply(1.2));
+        final Vector end   = start.clone().add(dir.clone().multiply(WAKIZASHI_RANGE));
         final Location tl = target.getLocation();
         final double halfWidth = 0.3;
         final double height    = 1.8;
@@ -138,10 +150,11 @@ public class NinjaClass extends BaseClass {
 		playerInv
 				.setItem(1,
 						ItemHelper.addEnchant(
-								ItemHelper.setDetails(new ItemStack(Material.GHAST_TEAR), ChatColor.GRAY + "Wakizashi",
+								ItemHelper.setDetails(new ItemStack(Material.GHAST_TEAR),
+										"&4&lWakizashi",
 										"",
-										"" + ChatColor.RESET + ChatColor.GRAY
-												+ "Only deals damage within 1.2 blocks from enemies"),
+										"&7Only deals damage to enemies",
+										"&7within &e" + ItemHelper.formatDouble(WAKIZASHI_RANGE) + " &7blocks"),
 								Enchantment.DAMAGE_ALL, 8));
 		ItemStack shuriken = getShuriken();
 		shuriken.setAmount(5);
@@ -185,7 +198,7 @@ public class NinjaClass extends BaseClass {
 
 					this.usedAllStars = true;
 					player.getInventory().setItem(2, this.barrier);
-					this.starsCooldown = 3;
+					this.starsCooldown = SHURIKEN_RELOAD_SECONDS;
 				}
 			}
 
@@ -195,10 +208,10 @@ public class NinjaClass extends BaseClass {
 
 				if (ninja.getTime() < dashCooldown) {
 					String msg = instance.getGameManager().getMain()
-							.color("&7Katana Dash &rregenerates in: &e" + this.cooldownSec + "s");
+							.color("&9&lKatana Dash &rregenerates in: &e" + this.cooldownSec + "s");
 					getActionBarManager().setActionBar(player, "dash.cooldown", msg, 2);
 				} else {
-					String msg = instance.getGameManager().getMain().color("&rYou can use &7Katana Dash");
+					String msg = instance.getGameManager().getMain().color("&rYou can use &9&lKatana Dash");
 					getActionBarManager().setActionBar(player, "dash.cooldown", msg, 2);
 				}
 			}
@@ -225,9 +238,7 @@ public class NinjaClass extends BaseClass {
 				player.setVelocity(vel);
 			}
 		} else if (item != null && item.getType() == Material.NETHER_STAR && item.isSimilar(getShuriken())
-				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK
-						|| event.getAction() == Action.LEFT_CLICK_AIR
-						|| event.getAction() == Action.LEFT_CLICK_BLOCK)) {
+				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
 			if (!checkIfDead(player, instance)) {
 				if (shurikenCooldown.useAndResetCooldown()) {
 					int amount = item.getAmount();
@@ -279,8 +290,10 @@ public class NinjaClass extends BaseClass {
 	public ItemStack getAttackWeapon() {
 		ItemStack item = ItemHelper
 				.addEnchant(ItemHelper.addEnchant(
-						ItemHelper.setDetails(new ItemStack(Material.STICK), ChatColor.GRAY + "Katana", "",
-								ChatColor.YELLOW + "Right click to boost the way you're looking!"),
+						ItemHelper.setDetails(new ItemStack(Material.STICK),
+								"&9&lKatana &7(Right Click)",
+								"",
+								"&7Dash forward the way you're looking"),
 						Enchantment.DAMAGE_ALL, 3), Enchantment.KNOCKBACK, 1);
 		return item;
 	}

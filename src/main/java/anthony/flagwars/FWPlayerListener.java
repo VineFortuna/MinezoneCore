@@ -166,7 +166,7 @@ public class FWPlayerListener implements Listener {
 					CooldownNatowski cooldown = item.cooldowns.get(player.getUniqueId());
 					segments.add(cooldown == null || cooldown.isReady()
 							? "&a&l" + item.name + ": &aReady"
-							: "&a&l" + item.name + ": &cin " + (cooldown.getRemainingCooldownSeconds() + 1) + "s");
+							: "&a&l" + item.name + ": &cin " + cooldown.getRemainingCooldownSeconds() + "s");
 				}
 				if (segments.isEmpty()) continue;
 

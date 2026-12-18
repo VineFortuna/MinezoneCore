@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game;
 
 import anthony.SuperCraftBrawl.Core;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.christmas.ReindeerFlight;
@@ -54,6 +55,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.metadata.FixedMetadataValue;
+import org.bukkit.metadata.MetadataValue;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.potion.PotionEffect;
@@ -240,6 +242,7 @@ public class GameManager implements Listener, PluginMessageListener {
                     Location hitLoc = this.getBaseProj().getEntity().getLocation();
 
                     for (Player gamePlayer : this.getNearby(3.0)) {
+                        DamageHelper.creditAttacker(gamePlayer, player, dmg);
                         EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer, DamageCause.VOID, dmg);
                         instance.getGameManager().getMain().getServer().getPluginManager().callEvent(damageEvent);
                         gamePlayer.damage(dmg, player);
@@ -257,7 +260,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
         }, new ItemStack(mat));
         instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-                player.getLocation().getDirection().multiply(2.0D));
+                player.getLocation().getDirection().multiply(1.5D));
     }
 
     // EVENTS:
@@ -404,6 +407,31 @@ public class GameManager implements Listener, PluginMessageListener {
 		}
 	}
 
+	/** An invincible Bedrock can't hit mobs either (players are covered in OnEntityDamage). Before onMobHit hears of it. */
+	@EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+	public void onInvincibleMobHit(EntityDamageByEntityEvent event) {
+		if (!(event.getDamager() instanceof Player) || event.getEntity() instanceof Player) return;
+
+		Player attacker = (Player) event.getDamager();
+		GameInstance instance = this.GetInstanceOfPlayer(attacker);
+		if (instance == null || !instance.classes.containsKey(attacker)) return;
+
+		if (instance.classes.get(attacker).bedrockInvincibility) event.setCancelled(true);
+	}
+
+	/** Lets the class of a player know about the hits they make on mobs, like the summons of other players. */
+	@EventHandler(ignoreCancelled = true)
+	public void onMobHit(EntityDamageByEntityEvent event) {
+		if (!(event.getDamager() instanceof Player) || event.getEntity() instanceof Player) return;
+		if (!(event.getEntity() instanceof LivingEntity)) return;
+
+		Player attacker = (Player) event.getDamager();
+		GameInstance instance = this.GetInstanceOfPlayer(attacker);
+		if (instance == null || instance.state != GameState.STARTED || !instance.classes.containsKey(attacker)) return;
+
+		instance.classes.get(attacker).doDamageToMob(event);
+	}
+
 	@EventHandler
 	public void onCaveSpiderPlayerHit(EntityDamageByEntityEvent event) {
 		Entity damager = event.getDamager();
@@ -413,6 +441,19 @@ public class GameManager implements Listener, PluginMessageListener {
 		Player playerDamagee = (Player) damagee;
 
 		playerDamagee.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 7 * 20, 0));
+	}
+
+	/** Right clicking an entity does not fire PlayerInteractEvent, so the class gets it here. */
+	@EventHandler
+	public void onPlayerInteractEntity(PlayerInteractEntityEvent event) {
+		for (GameInstance game : new ArrayList<>(games)) {
+			if (game.PlayerInteractEntity(event))
+				return;
+		}
+		for (Entry<DuosMaps, GameInstance> game : gameMap2.entrySet()) {
+			if (game.getValue().PlayerInteractEntity(event))
+				return;
+		}
 	}
 
 	@EventHandler
@@ -655,9 +696,22 @@ public class GameManager implements Listener, PluginMessageListener {
 			event.setCancelled(true);
 	}
 
+	/** Dropped items that are not loot drops but are protected like them (e.g. the Fisherman's Tactical Fish). */
+	private static final Set<Entity> PROTECTED_DROPS = Collections.newSetFromMap(new WeakHashMap<Entity, Boolean>());
+
+	/** Explosions, fire and lava leave this dropped item alone, the same as a lightning drop. */
+	public static void protectDrop(Item item) {
+		PROTECTED_DROPS.add(item);
+	}
+
+	private static boolean isProtectedDrop(Item item) {
+		return PROTECTED_DROPS.contains(item) || GameLootDrops.isLootDropItem(item.getItemStack());
+	}
+
 	/**
 	 * Lightning drops lying on the ground stay where they are when TNT goes off next to them, and when they are in
-	 * fire or lava. Both would remove them, which is a good drop gone for nobody's gain.
+	 * fire or lava. Both would remove them, which is a good drop gone for nobody's gain. The same goes for the
+	 * items given to protectDrop.
 	 */
 	@EventHandler(priority = EventPriority.HIGHEST)
 	public void protectLootDrops(EntityDamageEvent event) {
@@ -667,13 +721,13 @@ public class GameManager implements Listener, PluginMessageListener {
 		switch (event.getCause()) {
 			case BLOCK_EXPLOSION:
 			case ENTITY_EXPLOSION:
-				if (GameLootDrops.isLootDropItem(item.getItemStack()))
+				if (isProtectedDrop(item))
 					event.setCancelled(true);
 				break;
 			case FIRE:
 			case FIRE_TICK:
 			case LAVA:
-				if (GameLootDrops.isLootDropItem(item.getItemStack())) {
+				if (isProtectedDrop(item)) {
 					event.setCancelled(true);
 					pullOutOfFire(item);
 				}
@@ -737,7 +791,7 @@ public class GameManager implements Listener, PluginMessageListener {
 	/** Same for catching fire: a drop that is not set alight never shows burning, and never burns down. */
 	@EventHandler(priority = EventPriority.HIGHEST)
 	public void protectLootDropsFromFire(EntityCombustEvent event) {
-		if (event.getEntity() instanceof Item && GameLootDrops.isLootDropItem(((Item) event.getEntity()).getItemStack()))
+		if (event.getEntity() instanceof Item && isProtectedDrop((Item) event.getEntity()))
 			event.setCancelled(true);
 	}
 
@@ -991,6 +1045,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 									if (i.duosMap != null) {
 										if (!(i.team.get(p).equals(i.team.get(player)))) {
+											DamageHelper.creditAttacker(p, player, damage);
 											@SuppressWarnings("deprecation")
 											EntityDamageEvent damageEvent = new EntityDamageEvent(p, DamageCause.VOID,
 													damage);
@@ -999,6 +1054,7 @@ public class GameManager implements Listener, PluginMessageListener {
 											p.damage(damage, player);
 										}
 									} else {
+										DamageHelper.creditAttacker(p, player, damage);
 										@SuppressWarnings("deprecation")
 										EntityDamageEvent damageEvent = new EntityDamageEvent(p, DamageCause.VOID,
 												damage);
@@ -1295,10 +1351,12 @@ public class GameManager implements Listener, PluginMessageListener {
 			return; // Flag Wars players can drop items mid-match
 		}
 
+		final GameInstance instance = this.GetInstanceOfPlayer(player);
+		if (instance != null && instance.classes.containsKey(player))
+			instance.classes.get(player).onItemDropped();
 		e.setCancelled(true);
 
 		// Tag Team: dropping any item swaps classes. A tick later, once the cancelled drop has put the item back
-		final GameInstance instance = GetInstanceOfPlayer(player);
 		if (instance != null && instance.isTagTeamSwapDrop(player)) {
 			Bukkit.getScheduler().runTask(main, new Runnable() {
 				@Override
@@ -1362,18 +1420,20 @@ public class GameManager implements Listener, PluginMessageListener {
 											if (instance.duosMap != null) {
 												if (!(instance.team.get(gamePlayer)
 														.equals(instance.team.get(player)))) {
+													DamageHelper.creditAttacker(gamePlayer, player, 5.5);
 													EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
-															DamageCause.VOID, 5.5);
+															DamageCause.VOID, 7.5);
 													instance.getGameManager().getMain().getServer().getPluginManager()
 															.callEvent(damageEvent);
-													gamePlayer.damage(5.5, player);
+													gamePlayer.damage(7.5, player);
 												}
 											} else {
+												DamageHelper.creditAttacker(gamePlayer, player, 5.5);
 												EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
-														DamageCause.VOID, 5.5);
+														DamageCause.VOID, 7.5);
 												instance.getGameManager().getMain().getServer().getPluginManager()
 														.callEvent(damageEvent);
-												gamePlayer.damage(5.5, player);
+												gamePlayer.damage(7.5, player);
 											}
 										}
 										for (Player gamePlayer : instance.players) {
@@ -1386,7 +1446,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 							}, new ItemStack(Material.TNT));
 							instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-									player.getLocation().getDirection().multiply(2.0D));
+									player.getLocation().getDirection().multiply(1.5D));
 						}
 						event.setCancelled(true);
 					}
@@ -1422,7 +1482,7 @@ public class GameManager implements Listener, PluginMessageListener {
 			}
 		}, new ItemStack(Material.TNT));
 		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-				player.getLocation().getDirection().multiply(2.0D));
+				player.getLocation().getDirection().multiply(1.5D));
 	}
 
 	/** A fake Fire Flower (the Grinch's): thrown like the real one, but it only plants a poppy where it lands. */
@@ -1434,7 +1494,7 @@ public class GameManager implements Listener, PluginMessageListener {
 			}
 		}, new ItemStack(Material.BLAZE_POWDER));
 		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-				player.getLocation().getDirection().multiply(2.0D));
+				player.getLocation().getDirection().multiply(1.5D));
 	}
 
 	private static final int SNOWBALL_LAUNCHER_SHOTS = 3;
@@ -1443,6 +1503,8 @@ public class GameManager implements Listener, PluginMessageListener {
 	private static final double SNOWBALL_LAUNCHER_KB_HORIZONTAL = 2.5;
 	private static final double SNOWBALL_LAUNCHER_KB_VERTICAL = 1.0;
 	private static final String SNOWBALL_LAUNCHER_META = "SnowballLauncher";
+	/** A snowball with this does what a snowball does, but never applies the Slowballs' Slowness. */
+	public static final String NO_SLOW_SNOWBALL_META = "NoSlowSnowball";
 	private static final int SNOWBALL_LAUNCHER_TRAIL_MAX_TICKS = 5 * 20; // in case it never lands
 
 	/*
@@ -1725,7 +1787,8 @@ public class GameManager implements Listener, PluginMessageListener {
 						// Remove fire by setting fire ticks to 0
 						player.setFireTicks(0);
 					}
-					player.playSound(player.getLocation(), Sound.DRINK, 1, 1);
+					// Played from where they drink, so the players around hear it too
+					SoundManager.playSoundToAll(player, Sound.DRINK, 1, 1);
 					if (bc != null && bc.getType() != ClassType.Mooshroom) { // Mooshroom milk bucket has its own
 																				// behaviour
 						player.sendMessage("" + ChatColor.RESET + ChatColor.DARK_GREEN + ChatColor.BOLD + "(!) "
@@ -1799,6 +1862,13 @@ public class GameManager implements Listener, PluginMessageListener {
 			return;
 		}
 
+		// The class of the player can handle the pickup itself
+		GameInstance instance = this.GetInstanceOfPlayer(event.getPlayer());
+		if (instance != null && instance.classes.containsKey(event.getPlayer())) {
+			instance.classes.get(event.getPlayer()).onItemPickup(event);
+			if (event.isCancelled()) return;
+		}
+
 		// The Snowball Launcher is a single item whose amount is its uses: the vanilla pickup would split it
 		// into three launchers, so it's moved into the inventory whole instead
 		ItemStack stack = item.getItemStack();
@@ -1829,6 +1899,21 @@ public class GameManager implements Listener, PluginMessageListener {
 			((GrinchClass) baseClass).leaveFakeBehind(item.getLocation(), drop);
 	}
 
+	private static final double WITHER_SKULL_EXPLOSION_POWER = 1.0;
+
+	/**
+	 * The push an explosion gives to a player, worked out like the game does: the closer the feet are to the
+	 * explosion the stronger it is, and it goes from the explosion to the eyes. A cancelled damage event also
+	 * cancels it, so it is applied here instead for the explosions that must not do damage.
+	 */
+	private void pushAwayFromExplosion(Player player, Location explosion, double power) {
+		double distance = player.getLocation().distance(explosion) / (power * 2);
+		Vector away = player.getEyeLocation().toVector().subtract(explosion.toVector());
+		if (distance > 1 || away.lengthSquared() == 0) return;
+
+		player.setVelocity(player.getVelocity().add(away.normalize().multiply(1 - distance)));
+	}
+
 	// Disables portals usage
 	@EventHandler
 	public void onPortal(EntityPortalEvent event) {
@@ -1841,6 +1926,8 @@ public class GameManager implements Listener, PluginMessageListener {
 			Snowball snowball = (Snowball) event.getDamager();
 			if (snowball.hasMetadata(SNOWBALL_LAUNCHER_META))
 				return; // Snowball Launcher hits are handled by snowballLauncherHit, not Slowballs
+			if (snowball.hasMetadata(NO_SLOW_SNOWBALL_META))
+				return;
 			if (FakeLoot.isMarked(snowball)) {
 				// Fake Slowballs (the Grinch's) give Speed II for 3s instead of slowing
 				if (snowball.getShooter() instanceof Player && event.getEntity() instanceof Player) {
@@ -1858,28 +1945,8 @@ public class GameManager implements Listener, PluginMessageListener {
 					Player hitPlayer = (Player) event.getEntity();
 					GameInstance i = this.GetInstanceOfPlayer(hitPlayer);
 
-					if (i != null) {
-						if (i.duosMap != null) {
-							if (!(i.team.get(shooter).equals(i.team.get(hitPlayer)))) {
-								if (i.classes.get(shooter).getType() == ClassType.SnowGolem)
-									hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 3 * 20, 2)); // Slowness
-								// 3 -
-								// Snowgolem
-								else
-									hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 3 * 20, 0)); // Slowness
-								// 1
-							}
-						} else {
-							if (i.classes.get(shooter).getType() == ClassType.SnowGolem)
-								hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 3 * 20, 2)); // Slowness
-							// 3
-							// -
-							// Snowgolem
-							else
-								hitPlayer.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 3 * 20, 0)); // Slowness
-							// 1
-						}
-					}
+					if (i != null && (i.duosMap == null || !i.team.get(shooter).equals(i.team.get(hitPlayer))))
+						hitPlayer.addPotionEffect(GameLootDrops.SLOWBALL_EFFECT);
 				}
 			}
 		}
@@ -2023,6 +2090,13 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						if (s.getShooter() instanceof Player) {
 							Player shoot = (Player) s.getShooter();
+							// Skulls never hurt (or wither) the one who shot them, but still push them
+							if (shoot.equals(player)) {
+								event.setCancelled(true);
+								if (event.getCause() == DamageCause.ENTITY_EXPLOSION)
+									pushAwayFromExplosion(player, s.getLocation(), WITHER_SKULL_EXPLOSION_POWER);
+								return;
+							}
 							if (instance.duosMap != null) {
 								if (!(instance.team.get(player).equals(instance.team.get(shoot)))) {
 									player.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 120, 0, true));
@@ -2117,13 +2191,27 @@ public class GameManager implements Listener, PluginMessageListener {
 						player.setLastDamageCause(event);
 					}
 
-					instance.PlayerDeath(player);
+					if (isEffectDamage(event.getCause())) {
+						// The damage of Wither and Poison is dealt while the server ticks the effects of the player. The
+						// death takes all their effects away, which done in the middle of that gets repeated every tick
+						// for good (see PotionHelper#repairEffects), so it waits until the tick is over
+						Bukkit.getScheduler().runTask(main, () -> {
+							if (player.isOnline() && instance.classes.containsKey(player)) instance.PlayerDeath(player);
+						});
+					} else {
+						instance.PlayerDeath(player);
+					}
 
 				} else if (instance.classes.containsKey(player)) {
 					instance.classes.get(player).takeDamage(event);
 				}
 			}
 		}
+	}
+
+	/** Damage dealt by the Wither and Poison effects of the player (while their effects are ticked). */
+	private static boolean isEffectDamage(DamageCause cause) {
+		return cause == DamageCause.WITHER || cause == DamageCause.POISON;
 	}
 
 	// Only creative players can break paintings
@@ -3043,6 +3131,7 @@ public class GameManager implements Listener, PluginMessageListener {
 										if (instance.getGameManager().spawnProt.containsKey(gamePlayer)) continue;
 										if (instance.duosMap != null) {
 											if (!(instance.team.get(gamePlayer).equals(instance.team.get(player)))) {
+												DamageHelper.creditAttacker(gamePlayer, player, 4.0);
 												@SuppressWarnings("deprecation")
 												EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 														DamageCause.VOID, 4.0);
@@ -3053,6 +3142,7 @@ public class GameManager implements Listener, PluginMessageListener {
 											}
 										} else {
 											if (instance.classes.containsKey(gamePlayer) && instance.classes.get(gamePlayer).getLives() > 0) {
+												DamageHelper.creditAttacker(gamePlayer, player, 4.0);
 												EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 														DamageCause.VOID, 4.0);
 												instance.getGameManager().getMain().getServer().getPluginManager()
@@ -3072,7 +3162,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, new ItemStack(Material.BLAZE_POWDER));
 						instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				}
 			}
@@ -3084,6 +3174,8 @@ public class GameManager implements Listener, PluginMessageListener {
 	 * (if two were picked up they are a stack of 2). It is recognised by its name, since the TNT and Creeper classes
 	 * and the Frenzy vote are TNT items too.
 	 */
+	private static final String TNT_THROWER_META = "TNTThrower";
+
 	@EventHandler
 	public void nukeItem(PlayerInteractEvent event) {
 		Player player = event.getPlayer();
@@ -3103,20 +3195,40 @@ public class GameManager implements Listener, PluginMessageListener {
 					item.setAmount(item.getAmount() - 1);
 
 				Location loc = player.getTargetBlock((HashSet<Byte>) null, 25).getLocation();
-				TNTPrimed tnt = player.getWorld().spawn(loc.add(0, 1, 0), TNTPrimed.class);
-				if (fakeNuke) FakeLoot.markEntity(tnt);
-				tnt.setFuseTicks(50);
-				tnt = player.getWorld().spawn(loc.add(1, 1, 0), TNTPrimed.class);
-				if (fakeNuke) FakeLoot.markEntity(tnt);
-				tnt.setFuseTicks(50);
-				tnt = player.getWorld().spawn(loc.add(1, 1, 1), TNTPrimed.class);
-				if (fakeNuke) FakeLoot.markEntity(tnt);
-				tnt.setFuseTicks(50);
+				launchNukeTnt(loc.add(0, 1, 0), player, fakeNuke);
+				launchNukeTnt(loc.add(1, 1, 0), player, fakeNuke);
+				launchNukeTnt(loc.add(1, 1, 1), player, fakeNuke);
 
 				// Playing Sound
 				SoundManager.playSoundToAll(player, loc, Sound.FUSE, 1, 1);
+				// ...and the user hears it too, even when the TNT is too far for that one to reach them
+				SoundManager.playSoundToPlayer(player, Sound.FUSE, 1, 1);
 			}
 		}
+	}
+
+	/** One of the three TNTs of a Nuke. It remembers who threw it, so they get the kill if it kills someone. */
+	private void launchNukeTnt(Location at, Player thrower, boolean fakeNuke) {
+		TNTPrimed tnt = at.getWorld().spawn(at, TNTPrimed.class);
+		if (fakeNuke) FakeLoot.markEntity(tnt);
+		tnt.setFuseTicks(50);
+		markTntThrower(main, tnt, thrower);
+	}
+
+	/**
+	 * Makes a TNT remember who threw it, so that player gets the kill if its blast kills someone. Only their id is
+	 * kept, not the player, so a thrower who has left is never held on to.
+	 */
+	public static void markTntThrower(Plugin plugin, TNTPrimed tnt, Player thrower) {
+		tnt.setMetadata(TNT_THROWER_META, new FixedMetadataValue(plugin, thrower.getUniqueId()));
+	}
+
+	/** Who threw this TNT (a Nuke, or the TNT class), or null if nobody did or they are no longer on the server. */
+	public static Player getTntThrower(TNTPrimed tnt) {
+		for (MetadataValue meta : tnt.getMetadata(TNT_THROWER_META))
+			if (meta.value() instanceof UUID)
+				return Bukkit.getPlayer((UUID) meta.value());
+		return null;
 	}
 
 	@EventHandler
@@ -3411,6 +3523,13 @@ public class GameManager implements Listener, PluginMessageListener {
 						this.cancel();
 					}
 
+					// This isn't great, but it's fine.
+					for (PotionEffect effect : player.getActivePotionEffects()) {
+						if (effect.getDuration() != Integer.MAX_VALUE) {
+							player.removePotionEffect(effect.getType());
+						}
+					}
+
 					ticks--;
 				}
 			};
@@ -3642,7 +3761,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.ZOMBIE, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 					// Skeleton Monster Egg
 				} else if (meta.getDisplayName().toLowerCase().contains("skeleton")) {
@@ -3682,7 +3801,7 @@ public class GameManager implements Listener, PluginMessageListener {
 							}
 						}, ItemHelper.createMonsterEgg(EntityType.SKELETON, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 					// Witch Monster Egg
 				} else if (meta.getDisplayName().toLowerCase().contains("witch")) {
@@ -3710,7 +3829,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.WITCH, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 					// Creeper Monster Egg
 				} else if (meta.getDisplayName().toLowerCase().contains("creeper")) {
@@ -3746,7 +3865,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.CREEPER, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				} else if (meta.getDisplayName().toLowerCase().contains("slime")) {
 					int amount = item.getAmount();
@@ -3777,7 +3896,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.SLIME, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				} else if (meta.getDisplayName().toLowerCase().contains("silverfish")) {
 					int amount = item.getAmount();
@@ -3804,7 +3923,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.SILVERFISH, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				} else if (meta.getDisplayName().toLowerCase().contains("cave spider")) {
 					int amount = item.getAmount();
@@ -3830,7 +3949,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.CAVE_SPIDER, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				} else if (meta.getDisplayName().toLowerCase().contains("spider")) {
 					int amount = item.getAmount();
@@ -3856,7 +3975,7 @@ public class GameManager implements Listener, PluginMessageListener {
 
 						}, ItemHelper.createMonsterEgg(EntityType.SPIDER, 1));
 						gameInstance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-								player.getLocation().getDirection().multiply(2.0D));
+								player.getLocation().getDirection().multiply(1.5D));
 					}
 				}
 			}
@@ -4020,7 +4139,7 @@ public class GameManager implements Listener, PluginMessageListener {
 			}
 		}, ItemHelper.createMonsterEgg(type, 1));
 		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-				player.getLocation().getDirection().multiply(2.0D));
+				player.getLocation().getDirection().multiply(1.5D));
 	}
 
 	/**
@@ -4151,7 +4270,7 @@ public class GameManager implements Listener, PluginMessageListener {
 			}
 		}, ItemHelper.createMonsterEgg(type, 1));
 		instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-				player.getLocation().getDirection().multiply(2.0D));
+				player.getLocation().getDirection().multiply(1.5D));
 	}
 
 	/** Names a mob that isn't a Creature (a Slime, a Bat) after its owner, like customizeMob does for the others. */

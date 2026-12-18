@@ -48,6 +48,9 @@ public class SheepClass extends BaseClass {
 		setArmorNew(playerEquip);
 	}
 
+	/** Fire Aspect I burns for 4 seconds. */
+	private static final int RED_WOOL_FIRE_TICKS = 4 * 20;
+
 	public ItemStack getStartWool() {
 		player.setDisplayName(
 				player.getName() + " " + ChatColor.RESET + ChatColor.BOLD + "Sheep" + ChatColor.RESET);
@@ -56,7 +59,7 @@ public class SheepClass extends BaseClass {
 
 	public ItemStack getStartEnchanter() {
 		return ItemHelper.setDetails(new ItemStack(Material.ENCHANTMENT_TABLE, 1),
-				ChatColor.BLUE + "Wool Enchanter", ChatColor.YELLOW + "Right click!");
+				ChatColor.BLUE + "Wool Enchanter &7(Right Click)");
 	}
 
 	private ItemStack getBarrier() {
@@ -123,6 +126,11 @@ public class SheepClass extends BaseClass {
 		int chance = r.nextInt(5);
 
 		switch (currentWool) {
+			case RED:
+				// Fire Aspect I sets the target on fire for 4 seconds; it is rolled here instead of being on the item
+				if (r.nextBoolean())
+					target.setFireTicks(Math.max(target.getFireTicks(), RED_WOOL_FIRE_TICKS));
+				break;
 			case GREEN:
 				target.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 70, 0, true));
 				break;
@@ -153,8 +161,10 @@ public class SheepClass extends BaseClass {
 
 	public void Items() {
 		ItemStack redWool = ItemHelper.addEnchant(
-				ItemHelper.addEnchant(ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.RED.getData()),
-						"" + ChatColor.RED + ChatColor.BOLD + "Red Wool"), Enchantment.FIRE_ASPECT, 1),
+				ItemHelper.setDetails(new ItemStack(Material.WOOL, 1, DyeColor.RED.getData()),
+						"" + ChatColor.RED + ChatColor.BOLD + "Red Wool", "",
+						instance.getGameManager().getMain().color("&7Red Wool ability:"),
+						instance.getGameManager().getMain().color("   &r50% chance of Fire Aspect I on hit")),
 				Enchantment.DAMAGE_ALL, 3);
 
 		ItemStack blackWool = ItemHelper
@@ -163,7 +173,7 @@ public class SheepClass extends BaseClass {
 								"" + ChatColor.BLACK + ChatColor.BOLD + "Black Wool", "",
 								instance.getGameManager().getMain().color("&7Black Wool ability:"),
 								instance.getGameManager().getMain().color("   &r3 sec Blindness II")),
-						Enchantment.DAMAGE_ALL, 4), Enchantment.KNOCKBACK, 1);
+						Enchantment.DAMAGE_ALL, 3), Enchantment.KNOCKBACK, 1);
 
 		ItemStack pinkWool = ItemHelper
 				.addEnchant(
@@ -383,7 +393,7 @@ public class SheepClass extends BaseClass {
 
 			ItemStack currentItem = damagerPlayer.getInventory().getItem(1);
 			ItemStack woolEnchanter = ItemHelper.setDetails(new ItemStack(Material.ENCHANTMENT_TABLE, 1),
-					ChatColor.BLUE + "Wool Enchanter", ChatColor.YELLOW + "Right click!");
+					ChatColor.BLUE + "Wool Enchanter &7(Right Click)");
 
 			if (currentItem == null || currentItem.getType() != Material.ENCHANTMENT_TABLE) {
 				damagerPlayer.getInventory().setItem(1, woolEnchanter);

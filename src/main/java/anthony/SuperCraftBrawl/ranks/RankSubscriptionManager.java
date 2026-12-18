@@ -267,10 +267,22 @@ public class RankSubscriptionManager implements Listener {
 
 					final Sub saved = sub;
 					final String finalName = realName;
+					final int finalCurrentRole = currentRole;
 					onMain(new Runnable() {
 						@Override
 						public void run() {
 							applyActive(saved, true, 3);
+							Player nowOnline = Bukkit.getPlayer(saved.uuid);
+							PlayerData nowData = nowOnline == null ? null : main.getDataManager().getPlayerData(nowOnline);
+							int held = nowData == null ? finalCurrentRole : nowData.roleID;
+							if (held != rank.getRoleID() && !isSwappable(held)) {
+								// Staff and event ranks are never replaced by a subscription, so it is only waiting
+								sender.sendMessage(main.color("&e&l(!) &r" + finalName + " is " + Rank.getRankFromID(held).name()
+										+ ", which a subscription never replaces. " + rank.name() + " is saved until &e"
+										+ formatDate(saved.expiresAt) + "&r but isn't switched on. To make them " + rank.name()
+										+ " now run &e/setrank " + finalName + " " + rank.name()));
+								return;
+							}
 							sender.sendMessage(main.color("&a&l(!) &r" + finalName + " now has " + rank.getTag()
 									+ main.color("&r until &e" + formatDate(saved.expiresAt) + " &r(+" + period + "), then goes back to &e"
 									+ Rank.getRankFromID(saved.previousId).name() + "&r.")));
@@ -378,20 +390,26 @@ public class RankSubscriptionManager implements Listener {
 		}
 		final Player online = Bukkit.getPlayerExact(name);
 		final UUID onlineId = online == null ? null : online.getUniqueId();
+		PlayerData onlineData = online == null ? null : main.getDataManager().getPlayerData(online);
+		final int onlineRole = onlineData == null ? -1 : onlineData.roleID;
 
 		runDb(new Runnable() {
 			@Override
 			public void run() {
 				try {
 					UUID uuid = onlineId;
+					int heldRole = onlineRole;
 					if (uuid == null) {
 						PlayerRow row = findPlayer(name);
 						uuid = row == null ? null : row.uuid;
+						heldRole = row == null ? -1 : row.roleId;
 					}
 					Sub sub = uuid == null ? null : readSub(uuid);
 					if (sub != null) {
+						// Only someone who holds the subscription's rank has VIP/PRO kept back for after it: with
+						// anything else (a staff rank they were given on top of it) the rank has to take effect now
 						boolean becomesTheRankAfter = rank == Rank.DEFAULT || rank == Rank.VIP || rank == Rank.PRO;
-						if (becomesTheRankAfter && rank.getRoleID() != sub.rankId) {
+						if (becomesTheRankAfter && rank.getRoleID() != sub.rankId && heldRole == sub.rankId) {
 							sub.previousId = rank.getRoleID();
 							writeSub(sub);
 							tell(sender, "&e&l(!) &r" + sub.name + " has a " + Rank.getRankFromID(sub.rankId).name()
