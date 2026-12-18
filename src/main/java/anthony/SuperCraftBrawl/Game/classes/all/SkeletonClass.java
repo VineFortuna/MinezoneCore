@@ -45,9 +45,10 @@ public class SkeletonClass extends BaseClass {
 				new ItemStack(Material.BONE),
 				arrowAbility.getAbilityNameRightClickMessage(),
 				"",
-				"&7Quickly shoot an arrow",
+				"&7Quickly shoot an arrow, if it hits",
+				"&7an enemy gain &e1&7 arrow",
 				"",
-				"&7If you hit an enemy, gain an arrow"
+				"&7Hit enemies to gain arrows"
 		);
 		weapon.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 2);
 		weapon.addUnsafeEnchantment(Enchantment.KNOCKBACK, 1);
@@ -55,7 +56,7 @@ public class SkeletonClass extends BaseClass {
 		// Bow
 		bowItem = ItemHelper.setDetails(
 				new ItemStack(Material.BOW),
-				"&f&lBow &7(Right click)",
+				"&f&lBow &7(Right Click)",
 				"",
 				"&7Gain arrows by hitting enemies",
 				"&7Gain &e" + ON_KILL_ARROWS_AMOUNT + " &7arrows on kill",

@@ -32,7 +32,7 @@ public enum Rank {
      * Obtainable: Applied or selected from SrMod
      * Job: Oversee their subsection they are assigned too (Appeals Events Ip punishments and community management)
      */
-    DEVELOPER(5, color("&6&lDEV"), color("&6")),
+    DEVELOPER(5, color("&4&lDEV"), color("&4")),
     /*
      * Developer:
      * Obtainable: Application with a code test
@@ -152,6 +152,8 @@ public enum Rank {
 			msg = color("&c");
         else if (rank == Rank.TW)
             msg = color("&5");
+        else if (rank == Rank.MEDIA)
+            msg = color("&b");
         else if (rank == Rank.LEGENDARY)
             msg = color("&6");
 		else if (rank == Rank.PRO)
@@ -161,7 +163,7 @@ public enum Rank {
         else if (rank == Rank.QA)
             msg = color("&a");
         else if (rank == Rank.DEVELOPER)
-            msg = color("&6");
+            msg = color("&4");
         else if (rank == Rank.MODERATOR)
             msg = color("&6");
         else if (rank == Rank.BUILDER)

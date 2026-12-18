@@ -2371,7 +2371,9 @@ public class Core extends JavaPlugin implements Listener {
         if (rank == Rank.OWNER || rank == Rank.ADMIN)
             msg = color("&c");
         else if (rank == Rank.DEVELOPER)
-            msg = color("&6");
+            msg = color("&4");
+        else if (rank == Rank.MEDIA)
+            msg = color("&b");
         else if (rank == Rank.LEGENDARY)
             msg = color("&6");
         else if (rank == Rank.PRO)

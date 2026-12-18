@@ -42,7 +42,9 @@ public enum CuratedPreset {
             "&7Extra Lives, and some classes disabled"),
     SETHBLING_OG(ClassType.SethBling, "&c&lSethBling OG", // SethBling's head, the one his class shows
             "&7Only the OG classes can be played,",
-            "&7with their original abilities");
+            "&7with their original abilities",
+            "&7No Spawn Protection, no Health Pots",
+            "&7on kills, and instant respawns");
 
     private final Material icon;
     private final ClassType iconClass; // the preset's icon is this class's item (a head), instead of the material
@@ -129,6 +131,10 @@ public enum CuratedPreset {
                 setClasses(s, OGMaps.getClasses());
                 s.ogClasses = true;
                 s.dropTimer = 0; // lightning drops disabled
+                // Like the OG maps: no Spawn Protection, no Health Pot on a kill, and no wait to respawn
+                s.spawnProtectionSeconds = 0;
+                s.healthPotMode = GameSettings.HealthPotMode.DISABLED;
+                s.respawnSeconds = 0;
                 break;
             case PERMA_DEATH:
                 s.startingLives = 1;

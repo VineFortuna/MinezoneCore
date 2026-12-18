@@ -3,40 +3,101 @@ package anthony.SuperCraftBrawl.Game.classes.all;
 import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
-import anthony.SuperCraftBrawl.gui.CraftableItemsGUI;
+import anthony.util.ChatColorHelper;
 import anthony.util.ItemHelper;
+import anthony.util.SoundManager;
+import org.bukkit.Bukkit;
+import org.bukkit.Effect;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.enchantments.Enchantment;
-import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 public class SteveClass extends BaseClass {
 
-	private ItemStack stonePick = ItemHelper.setUnbreakable(
-			ItemHelper.setDetails(new ItemStack(Material.STONE_PICKAXE),
-					instance.getGameManager().getMain().color("&rStone Pickaxe &7(Right Click)")));
-	private ItemStack gold = new ItemStack(Material.GOLD_INGOT, goldAmt);
-	private ItemStack coal = new ItemStack(Material.COAL, coalAmt);
-	private ItemStack diamond = new ItemStack(Material.DIAMOND, diaAmt);
-	private boolean kb1 = false;
-	private boolean kb2 = false;
-	private int kb = 1;
-	private int sharp = 1;
-	private int fortune = 0;
-	//private int blind = 0;
+	private static final int ORES_PER_UPGRADE = 5;
+	private static final int MAX_UPGRADE_TIER = 3;
+	/** Every ore counts this much when one is picked. While the pickaxe is still wooden a diamond counts the second number instead, a small boost (3 vs 2 is 43% instead of 33% with coal and gold). */
+	private static final int ORE_WEIGHT = 2;
+	private static final int WOOD_PICKAXE_DIAMOND_WEIGHT = 3;
+
+	/** The coal upgrade puts this effect on enemies with every pickaxe hit. Tier 1 is amplifier 0, tier 2 is amplifier 1, and so on. */
+	private static final PotionEffectType COAL_EFFECT = PotionEffectType.SLOW;
+	private static final int COAL_EFFECT_SECONDS = 3;
+
+	/** The pickaxe starts as the first one. The diamond upgrade at tier N turns it into entry N. */
+	private static final Material[] PICKAXE_MATERIALS = {
+			Material.WOOD_PICKAXE, Material.STONE_PICKAXE, Material.IRON_PICKAXE, Material.DIAMOND_PICKAXE
+	};
+	private static final String[] PICKAXE_MATERIAL_NAMES = {"&6&oWooden", "&8&oStone", "&f&oIron", "&b&oDiamond"};
+
+	/** Emeralds raise the double jump by this much per tier, on top of the 1.0 it starts at. */
+	private static final double EMERALD_JUMP_PER_TIER = 0.1;
+	private static final double BASE_DOUBLE_JUMP = 1.0;
+	/** How many blocks high the double jump goes at each emerald tier (1, 2, 3), as the lore and chat show it. */
+	private static final int[] EMERALD_JUMP_BLOCKS = {8, 9, 10};
+
+	/** Crafting an upgrade gives this effect. Not ambient, so its particles show fully (ambient ones are faint). */
+	private static final PotionEffect CRAFT_SPEED = new PotionEffect(PotionEffectType.SPEED, 5 * 20, 1, false, true);
+
+	/** How long a mined ore stays on the ground before it disappears. */
+	private static final long ORE_DROP_TICKS = 20L;
+
+	private enum Ore {
+		COAL("Coal", "&8", Material.COAL, null, ORES_PER_UPGRADE),
+		GOLD("Gold", "&6", Material.GOLD_INGOT, Enchantment.KNOCKBACK, ORES_PER_UPGRADE),
+		DIAMOND("Diamond", "&b", Material.DIAMOND, null, ORES_PER_UPGRADE),
+		/** Only mined once every other ore's upgrade is maxed. Raises the double jump. */
+		EMERALD("Emerald", "&a", Material.EMERALD, null, 10);
+
+		private final String label;
+		private final String color;
+		private final Material item;
+		/** What this ore's upgrade puts on the pickaxe, or null when it does something else (coal slows enemies, diamond changes the material, emerald the double jump). */
+		private final Enchantment enchantment;
+		/** How many of it each upgrade tier takes. */
+		private final int cost;
+
+		Ore(String label, String color, Material item, Enchantment enchantment, int cost) {
+			this.label = label;
+			this.color = color;
+			this.item = item;
+			this.enchantment = enchantment;
+			this.cost = cost;
+		}
+	}
+
+	private final Random random = new Random();
+	private final ItemStack pickaxe;
+	/** The description of the pickaxe. The upgrades are listed above it, like enchantments, and a blank line separates them. */
+	private final List<String> pickaxeLore;
+	private final ItemStack craftingTable;
+
+	/** Both are indexed by Ore#ordinal(). Ores are kept through deaths, like the upgrades. */
+	private final int[] ores = new int[Ore.values().length];
+	private final int[] tiers = new int[Ore.values().length];
 
 	public SteveClass(GameInstance instance, Player player) {
 		super(instance, player);
+		baseVerticalJump = BASE_DOUBLE_JUMP;
 		createArmor(
 				null,
 				"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzVhZDYyNjE4MTExMWU1NWViZmM5MDZhOGU3MDQwYzY2YjhlZmU5NGY3YzA3NDQ4ZDU3MTAwMTJkNjg0MzZjIn19fQ==",
@@ -46,182 +107,279 @@ public class SteveClass extends BaseClass {
 				6,
 				"Steve"
 		);
+
+		// Weapon
+		pickaxe = ItemHelper.setDetails(
+				new ItemStack(PICKAXE_MATERIALS[0]),
+				"&3&lI am Steve!",
+				"&7Hit enemies to mine &8&oCoal&7, &6&oGold&7, &b&oDiamonds",
+				"&7and &a&oEmeralds&7, and use them to craft upgrades"
+		);
+		ItemHelper.setUnbreakable(pickaxe);
+		pickaxeLore = pickaxe.getItemMeta().getLore();
+
+		// Crafting
+		craftingTable = ItemHelper.setDetails(
+				new ItemStack(Material.WORKBENCH),
+				"&f&lCrafting &7(Right Click)",
+				"&7Craft your ores into permanent upgrades,",
+				"&7with each type having " + MAX_UPGRADE_TIER + " different tiers:",
+				oreLine(Ore.COAL, "&3&o" + ItemHelper.getPotionEffectName(COAL_EFFECT) + " &r" + tierList()
+						+ " &7on hit for &e" + COAL_EFFECT_SECONDS + "s"),
+				oreLine(Ore.GOLD, "&oKnockback&r " + tierList()),
+				oreLine(Ore.DIAMOND, materialList() + " &7Pickaxes"),
+				oreLine(Ore.EMERALD, "&oDouble Jump&r " + jumpList() + " &7blocks"),
+				"",
+				"&7Emeralds can only be mined after",
+				"&7maxing out every other ore",
+				"",
+				"&7On crafting, gain &b&o" + ItemHelper.getPotionEffectName(CRAFT_SPEED.getType()) + "&r &e"
+						+ (CRAFT_SPEED.getAmplifier() + 1) + " &7for &e" + CRAFT_SPEED.getDuration() / 20 + "s"
+		);
 	}
 
-	@Override
-	public void setArmor(EntityEquipment playerEquip) {
-		setArmorNew(playerEquip);
+	private static String oreLine(Ore ore, String upgrade) {
+		return "&7▸ " + ore.color + ore.cost + " " + ore.label + " &7- " + upgrade;
+	}
+
+	/** "&e8&7, &e9 &7and &e10", the double jump height in blocks at each emerald tier. */
+	private static String jumpList() {
+		StringBuilder list = new StringBuilder();
+		for (int tier = 1; tier <= MAX_UPGRADE_TIER; tier++) {
+			if (tier > 1) list.append(tier == MAX_UPGRADE_TIER ? " &7and " : "&7, ");
+			list.append("&e").append(EMERALD_JUMP_BLOCKS[tier - 1]);
+		}
+		return list.toString();
+	}
+
+	private static double jumpHeight(int emeraldTier) {
+		return Math.round((BASE_DOUBLE_JUMP + EMERALD_JUMP_PER_TIER * emeraldTier) * 10) / 10.0;
+	}
+
+	/** "&e1&7, &e2 &7and &e3", one entry per upgrade tier. */
+	private static String tierList() {
+		StringBuilder list = new StringBuilder();
+		for (int tier = 1; tier <= MAX_UPGRADE_TIER; tier++) {
+			if (tier > 1) list.append(tier == MAX_UPGRADE_TIER ? " &7and " : "&7, ");
+			list.append("&e").append(tier);
+		}
+		return list.toString();
+	}
+
+	/** The materials the diamond upgrade goes through, past the one the pickaxe starts as. */
+	private static String materialList() {
+		StringBuilder list = new StringBuilder();
+		for (int tier = 1; tier <= MAX_UPGRADE_TIER; tier++) {
+			if (tier > 1) list.append(tier == MAX_UPGRADE_TIER ? " &7and " : "&7, ");
+			list.append(PICKAXE_MATERIAL_NAMES[tier]);
+		}
+		return list.toString();
 	}
 
 	@Override
 	public void setItems(Inventory playerInv) {
-		playerInv.setItem(0, stonePick);
-		playerInv.setItem(1, new ItemStack(Material.WORKBENCH));
+		playerInv.setItem(0, pickaxe);
+		playerInv.setItem(1, craftingTable);
+	}
 
-		if (goldAmt > 0)
-			playerInv.setItem(2, new ItemStack(Material.GOLD_INGOT, goldAmt));
-		if (coalAmt > 0)
-			playerInv.setItem(3, new ItemStack(Material.COAL, coalAmt));
-		if (diaAmt > 0)
-			playerInv.setItem(4, new ItemStack(Material.DIAMOND, diaAmt));
+	@Override
+	public void tick(int gameTicks) {
+		if (!isPlayerAlive()) return;
+
+		// Only ores whose upgrade isn't maxed yet. Once all are maxed there is nothing to show, and
+		// the bar (which only lasts 2 ticks per set) simply stops being refreshed.
+		StringBuilder oreAmounts = new StringBuilder();
+		for (Ore ore : Ore.values()) {
+			if (!isUnlocked(ore) || tier(ore) >= MAX_UPGRADE_TIER) continue;
+			if (oreAmounts.length() > 0) oreAmounts.append(" &7┃ ");
+			oreAmounts.append(ore.color).append(amount(ore));
+		}
+		if (oreAmounts.length() == 0) return;
+
+		getActionBarManager().setActionBar(player, "steve.ores", instance.color(oreAmounts.toString()), 2);
 	}
 
 	@Override
 	public void doDamage(EntityDamageByEntityEvent event) {
-		BaseClass bc = instance.classes.get(player);
-		if (bc != null && bc.getLives() <= 0)
-			return;
+		if (!isPlayerAlive()) return;
+		if (event.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK) return;
+		if (!(event.getEntity() instanceof Player)) return;
 
-		if (event.getDamager() instanceof Player && event.getEntity() instanceof Player) {
-			Player attacker = (Player) event.getDamager();
-			if (attacker.getInventory().getItemInHand().getType() == Material.STONE_PICKAXE) {
-				Random rand = new Random();
-				int chance = rand.nextInt(3);
-				if (chance == 0) {
-					if (!(attacker.getInventory().contains(new ItemStack(Material.COAL, 4)))) {
-						attacker.getInventory().addItem(new ItemStack(Material.COAL));
-						coalAmt++;
-					} else
-						attacker.sendMessage("Reached maximum number of coal");
-				} else if (chance == 1)
-					if (!(attacker.getInventory().contains(new ItemStack(Material.GOLD_INGOT, 4)))) {
-						attacker.getInventory().addItem(new ItemStack(Material.GOLD_INGOT));
-						goldAmt++;
-					} else
-						attacker.sendMessage("Reached maximum number of gold");
-				else if (chance == 2)
-					if (!(attacker.getInventory().contains(new ItemStack(Material.DIAMOND, 4)))) {
-						attacker.getInventory().addItem(new ItemStack(Material.DIAMOND));
-						diaAmt++;
-					} else
-						attacker.sendMessage("Reached maximum number of diamond");
+		ItemStack heldItem = player.getInventory().getItem(player.getInventory().getHeldItemSlot());
+		if (heldItem == null || heldItem.getType() != pickaxe.getType()) return;
 
-				if (instance.blindness == 1) {
-					Random rand1 = new Random();
-					int chance1 = rand1.nextInt(10);
+		Player victim = (Player) event.getEntity();
 
-					if (chance1 == 1 || chance1 == 5 || chance1 == 7) {
-						if (event.getEntity() instanceof LivingEntity) {
-							((LivingEntity) event.getEntity())
-									.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 60, 0, true));
-						}
-					}
-				} else if (instance.blindness == 2) {
-					Random rand2 = new Random();
-					int chance2 = rand2.nextInt(10);
+		if (instance.duosMap != null)
+			if (instance.team.get(victim).equals(instance.team.get(player)))
+				return;
 
-					if (chance2 == 1 || chance2 == 5 || chance2 == 2) {
-						if (event.getEntity() instanceof LivingEntity) {
-							((LivingEntity) event.getEntity())
-									.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 65, 1, true));
-						}
-					}
-				} else if (instance.blindness == 3) {
-					Random rand3 = new Random();
-					int chance3 = rand3.nextInt(10);
-
-					if (chance3 == 1 || chance3 == 5 || chance3 == 7 || chance3 == 4) {
-						if (event.getEntity() instanceof LivingEntity) {
-							((LivingEntity) event.getEntity())
-									.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 100, 2, true));
-						}
-					}
-				}
-			}
-		}
+		if (tier(Ore.COAL) > 0) victim.addPotionEffect(coalEffect(tier(Ore.COAL)));
+		mineOre(victim);
 	}
 
-	private void abilityMsg() {
-		player.sendMessage("");
-		player.sendMessage(instance.getGameManager().getMain().color(
-				"&e&lCLASS TIP> &rHit other players to gain items, and when you have 4 of an item, use the crafting table to craft and then right click that block you crafted to give you cool things!"));
-		player.sendMessage("");
+	private PotionEffect coalEffect(int tier) {
+		return new PotionEffect(COAL_EFFECT, COAL_EFFECT_SECONDS * 20, tier - 1, false, true);
+	}
+
+	private int tier(Ore ore) {
+		return tiers[ore.ordinal()];
+	}
+
+	private int amount(Ore ore) {
+		return ores[ore.ordinal()];
+	}
+
+	/** Emeralds only once coal, gold and diamond are all maxed; every other ore from the start. */
+	private boolean isUnlocked(Ore ore) {
+		if (ore != Ore.EMERALD) return true;
+		for (Ore other : Ore.values())
+			if (other != Ore.EMERALD && tier(other) < MAX_UPGRADE_TIER) return false;
+		return true;
+	}
+
+	/**
+	 * Gives one random ore. An ore whose upgrade is maxed is never mined, and neither is one you
+	 * already hold enough of for the next tier (craft it first).
+	 */
+	private void mineOre(Player victim) {
+		List<Ore> minable = new ArrayList<>();
+		for (Ore ore : Ore.values())
+			if (isUnlocked(ore) && tier(ore) < MAX_UPGRADE_TIER && amount(ore) < ore.cost)
+				minable.add(ore);
+		if (minable.isEmpty()) return;
+
+		Ore ore = pickOre(minable);
+		ores[ore.ordinal()]++;
+		playMineAnimation(victim.getLocation().add(0, 1, 0), ore);
+	}
+
+	/** A random one of the given ores. Diamonds count extra while the pickaxe is still wooden. */
+	private Ore pickOre(List<Ore> minable) {
+		boolean wood = tier(Ore.DIAMOND) == 0;
+		int total = 0;
+		for (Ore ore : minable)
+			total += weight(ore, wood);
+		int roll = random.nextInt(total);
+		for (Ore ore : minable) {
+			roll -= weight(ore, wood);
+			if (roll < 0) return ore;
+		}
+		return minable.get(minable.size() - 1);
+	}
+
+	private int weight(Ore ore, boolean wood) {
+		return wood && ore == Ore.DIAMOND ? WOOD_PICKAXE_DIAMOND_WEIGHT : ORE_WEIGHT;
+	}
+
+	/** Stone breaking particles, and the ore pops out of the enemy for a moment, but can't be picked up. */
+	private void playMineAnimation(Location at, Ore ore) {
+		World world = at.getWorld();
+		world.playEffect(at, Effect.STEP_SOUND, Material.STONE);
+
+		final Item drop = world.dropItem(at, new ItemStack(ore.item));
+		drop.setPickupDelay(Integer.MAX_VALUE);
+		drop.setVelocity(new Vector(
+				(random.nextDouble() - 0.5) * 0.4,
+				0.25 + random.nextDouble() * 0.2,
+				(random.nextDouble() - 0.5) * 0.4));
+
+		Bukkit.getScheduler().runTaskLater(instance.getGameManager().getMain(), new Runnable() {
+			@Override
+			public void run() {
+				drop.remove();
+			}
+		}, ORE_DROP_TICKS);
 	}
 
 	@Override
 	public void useItem(PlayerInteractEvent event) {
 		ItemStack item = event.getItem();
+		Action action = event.getAction();
 
-		if (item != null && item.getType() == Material.WORKBENCH
-				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
-			new CraftableItemsGUI(instance.getGameManager().getMain()).inv.open(player);
-		} else if (item != null && item.getType() == Material.STONE_PICKAXE
-				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
-			this.abilityMsg();
-		} else if (item != null && item.getType() == Material.GOLD_BLOCK
-				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
-			if (kb == 1) {
-				ItemHelper.addEnchant(stonePick, Enchantment.KNOCKBACK, kb);
-				player.getInventory().setItem(0, stonePick);
-				player.getInventory().remove(new ItemStack(Material.GOLD_BLOCK));
-				player.sendMessage("Your pickaxe is now Knockback " + kb);
-				kb++;
-			} else if (kb == 2) {
-				ItemHelper.addEnchant(stonePick, Enchantment.KNOCKBACK, kb);
-				player.getInventory().setItem(0, stonePick);
-				player.getInventory().remove(new ItemStack(Material.GOLD_BLOCK));
-				player.sendMessage("Your pickaxe is now Knockback " + kb);
-				kb++;
-			} else {
-				player.sendMessage("Reached maximum Knockback Level");
-			}
-		} else if (item != null && item.getType() == Material.DIAMOND_BLOCK
-				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
-			if (sharp == 1) {
-				ItemHelper.addEnchant(stonePick, Enchantment.DAMAGE_ALL, sharp);
-				player.getInventory().setItem(0, stonePick);
-				player.getInventory().remove(new ItemStack(Material.DIAMOND_BLOCK));
-				player.sendMessage("Your pickaxe is now Sharpness " + sharp);
-				sharp++;
-			} else if (sharp == 2) {
-				ItemHelper.addEnchant(stonePick, Enchantment.DAMAGE_ALL, sharp);
-				player.getInventory().setItem(0, stonePick);
-				player.getInventory().remove(new ItemStack(Material.DIAMOND_BLOCK));
-				player.sendMessage("Your pickaxe is now Sharpness " + sharp);
-				sharp++;
-			} /*
-				 * else if (sharp == 3) { ItemHelper.addEnchant(stonePick,
-				 * Enchantment.DAMAGE_ALL, sharp); player.getInventory().setItem(0, stonePick);
-				 * player.getInventory().remove(new ItemStack(Material.DIAMOND_BLOCK));
-				 * player.sendMessage("Your pickaxe is now Sharpness " + sharp); sharp++; }
-				 */ else {
-				player.sendMessage("Reached maximum Sharpness Level");
-			}
-		} /*
-			 * else if (item != null && item.getType() == Material.IRON_BLOCK &&
-			 * (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() ==
-			 * Action.RIGHT_CLICK_BLOCK)) { if (fortune == 0) { fortune++;
-			 * ItemHelper.addEnchant(woodPick, Enchantment.LOOT_BONUS_BLOCKS, fortune);
-			 * player.getInventory().setItem(0, woodPick); player.getInventory().remove(new
-			 * ItemStack(Material.IRON_BLOCK));
-			 * player.sendMessage("Your pickaxe is now Fortune " + fortune); } else if
-			 * (fortune == 1) { fortune++; ItemHelper.addEnchant(woodPick,
-			 * Enchantment.LOOT_BONUS_BLOCKS, fortune); player.getInventory().setItem(0,
-			 * woodPick); player.getInventory().remove(new ItemStack(Material.IRON_BLOCK));
-			 * player.sendMessage("Your pickaxe is now Fortune " + fortune); } else if
-			 * (fortune == 2) { fortune++; ItemHelper.addEnchant(woodPick,
-			 * Enchantment.LOOT_BONUS_BLOCKS, fortune); player.getInventory().setItem(0,
-			 * woodPick); player.getInventory().remove(new ItemStack(Material.IRON_BLOCK));
-			 * player.sendMessage("Your pickaxe is now Fortune " + fortune); } else {
-			 * player.sendMessage("Reached maximum Fortune Level"); } }
-			 */ else if (item != null && item.getType() == Material.COAL_BLOCK
-				&& (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
-			if (instance.blindness == 0) {
-				instance.blindness++;
-				player.getInventory().remove(new ItemStack(Material.COAL_BLOCK));
-				player.sendMessage("You can now give other players Blindness " + instance.blindness);
-			} else if (instance.blindness == 1) {
-				instance.blindness++;
-				player.getInventory().remove(new ItemStack(Material.COAL_BLOCK));
-				player.sendMessage("You can now give other players Blindness " + instance.blindness);
-			} else if (instance.blindness == 2) {
-				instance.blindness++;
-				player.getInventory().remove(new ItemStack(Material.COAL_BLOCK));
-				player.sendMessage("You can now give other players Blindness " + instance.blindness);
-			} else {
-				player.sendMessage("Reached maximum Blindness Level");
-			}
+		if (item == null || item.getType() != Material.WORKBENCH) return;
+		if (player.getGameMode() == GameMode.SPECTATOR) return;
+		if (action != Action.RIGHT_CLICK_BLOCK && action != Action.RIGHT_CLICK_AIR) return;
+
+		event.setCancelled(true);
+		craftUpgrades();
+	}
+
+	/** Turns every ore you have enough of into its next upgrade. */
+	private void craftUpgrades() {
+		boolean crafted = false;
+		for (Ore ore : Ore.values()) {
+			if (!isUnlocked(ore) || tier(ore) >= MAX_UPGRADE_TIER || amount(ore) < ore.cost) continue;
+
+			ores[ore.ordinal()] -= ore.cost;
+			tiers[ore.ordinal()]++;
+			applyUpgrade(ore);
+			crafted = true;
 		}
+
+		if (crafted) {
+			SoundManager.playSoundToAll(player, Sound.ANVIL_USE, 1, 1);
+			player.addPotionEffect(CRAFT_SPEED, true);
+			return;
+		}
+
+		boolean maxed = true;
+		for (Ore ore : Ore.values())
+			if (tier(ore) < MAX_UPGRADE_TIER) maxed = false;
+
+		player.sendMessage(instance.color(maxed
+				? "&c&l(!) &rYour pickaxe is fully upgraded!"
+				: isUnlocked(Ore.EMERALD)
+				? "&c&l(!) &rYou need &e" + Ore.EMERALD.cost + " &aEmeralds &rto craft an upgrade!"
+				: "&c&l(!) &rYou need &e" + ORES_PER_UPGRADE + " &rof an ore to craft an upgrade!"));
+		SoundManager.playErrorSound(player);
+	}
+
+	private void applyUpgrade(Ore ore) {
+		int tier = tier(ore);
+
+		// The item in the inventory is a copy, so find it by its type before that changes
+		int slot = player.getInventory().first(pickaxe.getType());
+
+		switch (ore) {
+			case COAL:
+				player.sendMessage(instance.color("&2&l(!) &rYour pickaxe now applies &3&o"
+						+ ItemHelper.getPotionEffectName(COAL_EFFECT) + " &e" + tier));
+				break;
+			case GOLD:
+				pickaxe.addUnsafeEnchantment(ore.enchantment, tier);
+				player.sendMessage(instance.color("&2&l(!) &rYour pickaxe now has &6&oKnockback &e" + tier));
+				break;
+			case DIAMOND:
+				pickaxe.setType(PICKAXE_MATERIALS[tier]);
+				player.sendMessage(instance.color("&2&l(!) &rYour pickaxe is now " + PICKAXE_MATERIAL_NAMES[tier]));
+				break;
+			case EMERALD:
+				baseVerticalJump = jumpHeight(tier);
+				player.sendMessage(instance.color("&2&l(!) &rYour double jump height is now &e"
+						+ EMERALD_JUMP_BLOCKS[tier - 1] + " &rblocks"));
+				break;
+		}
+
+		updatePickaxeLore();
+		player.getInventory().setItem(slot == -1 ? 0 : slot, pickaxe);
+	}
+
+	/**
+	 * Lists the coal upgrade on the pickaxe like an enchantment would be: gray, above the description. Once
+	 * the pickaxe has an enchantment or the coal upgrade, a blank line separates them from the description.
+	 */
+	private void updatePickaxeLore() {
+		List<String> lore = new ArrayList<>();
+		if (tier(Ore.COAL) > 0)
+			lore.add(ChatColorHelper.color("&7" + ItemHelper.getPotionEffectName(COAL_EFFECT)
+					+ " " + ItemHelper.getRomanNumeral(tier(Ore.COAL))));
+		if (tier(Ore.COAL) > 0 || tier(Ore.GOLD) > 0) lore.add("");
+		lore.addAll(pickaxeLore);
+
+		ItemMeta meta = pickaxe.getItemMeta();
+		meta.setLore(lore);
+		pickaxe.setItemMeta(meta);
 	}
 
 	@Override
@@ -230,14 +388,7 @@ public class SteveClass extends BaseClass {
 	}
 
 	@Override
-	public void setNameTag() {
-		// TODO Auto-generated method stub
-
-	}
-
-	@Override
 	public ItemStack getAttackWeapon() {
-		ItemStack item = this.stonePick;
-		return item;
+		return pickaxe;
 	}
 }
