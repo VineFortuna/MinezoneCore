@@ -2868,6 +2868,10 @@ public class GameManager implements Listener, PluginMessageListener {
         if (item.getType() == Material.SKULL_ITEM && itemName.contains("Bots")) {
             event.setCancelled(true); // right clicking a head would place it
 
+            if (!player.hasPermission(anthony.bots.BotManager.PERMISSION)) {
+                player.sendMessage(main.color("&c&l(!) &rYou don't have permission to add bots."));
+                return;
+            }
             if (!instance.canEditCustomGame(player)) {
                 player.sendMessage(main.color("&c&l(!) &rOnly the host and co-host can add bots."));
                 return;

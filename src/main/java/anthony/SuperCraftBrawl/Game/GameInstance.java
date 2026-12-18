@@ -772,7 +772,8 @@ public class GameInstance implements WinEffects.Host {
         leader.getInventory().setItem(1, startGame);
         leader.getInventory().setItem(2, changeMap);
         leader.getInventory().setItem(4, LobbyItems.getProfileItem(leader));
-        leader.getInventory().setItem(7, getBotsItem());
+        if (leader.hasPermission(anthony.bots.BotManager.PERMISSION))
+            leader.getInventory().setItem(7, getBotsItem());
         leader.getInventory().setItem(8, LobbyItems.getLeaveGameItem());
     }
 

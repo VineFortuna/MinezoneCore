@@ -43,6 +43,9 @@ import java.util.function.BiConsumer;
  */
 public final class BotManager {
 
+	/** Needed for /bots and for the Bots item of custom games. */
+	public static final String PERMISSION = "scb.bots";
+
 	private static final long MATCHMAKING_INTERVAL_TICKS = 40;
 	private static final long POPULATION_INTERVAL_TICKS = 40;
 	/** The chance, each time it is looked at, that a missing bot joins: they trickle in rather than appear together. */
