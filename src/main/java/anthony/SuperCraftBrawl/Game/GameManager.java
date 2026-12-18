@@ -15,6 +15,7 @@ import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
 import anthony.SuperCraftBrawl.Game.projectile.ProjectileManager;
 import anthony.SuperCraftBrawl.Game.projectile.ProjectileOnHit;
 import anthony.SuperCraftBrawl.gui.*;
+import anthony.SuperCraftBrawl.gui.games.BotsGUI;
 import anthony.SuperCraftBrawl.gui.games.CustomGamesGUI;
 import anthony.SuperCraftBrawl.gui.games.GameModifiersGUI;
 import anthony.SuperCraftBrawl.gui.games.OneForAllClassGUI;
@@ -2881,6 +2882,22 @@ public class GameManager implements Listener, PluginMessageListener {
             }
 
             new GameModifiersGUI(main, instance).inv.open(player);
+            return;
+        }
+
+        // The robot head: the host and co-host add bots to the game
+        if (item.getType() == Material.SKULL_ITEM && itemName.contains("Bots")) {
+            event.setCancelled(true); // right clicking a head would place it
+
+            if (!player.hasPermission(anthony.bots.BotManager.PERMISSION)) {
+                player.sendMessage(main.color("&c&l(!) &rYou don't have permission to add bots."));
+                return;
+            }
+            if (!instance.canEditCustomGame(player)) {
+                player.sendMessage(main.color("&c&l(!) &rOnly the host and co-host can add bots."));
+                return;
+            }
+            new BotsGUI(main, instance).inv.open(player);
             return;
         }
     }

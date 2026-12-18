@@ -3,6 +3,7 @@ package anthony.SuperCraftBrawl.playerdata;
 import anthony.SuperCraftBrawl.Core;
 import anthony.SuperCraftBrawl.Game.GameType;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
+import anthony.bots.BotManager;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -105,6 +106,7 @@ public class GameDataManager {
                 for (Map.Entry<Player, BaseClass> entry : classes.entrySet()) {
                     Player player = entry.getKey();
                     BaseClass bc = entry.getValue();
+                    if (BotManager.isBot(player.getUniqueId())) continue; // bots are not part of the history of games
                     Statement ps = db.getConnection().createStatement();
                     ps.execute(
                             "INSERT INTO scb_game_players (game_id, uuid, class_id, placement, kills, deaths, lives, winner, firstblood) VALUES ("
