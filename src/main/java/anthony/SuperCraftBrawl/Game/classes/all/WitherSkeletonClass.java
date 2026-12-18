@@ -35,7 +35,7 @@ public class WitherSkeletonClass extends BaseClass {
 	private static final int BOW_SLOT = 1;
 	private static final int ARROW_SLOT = 35;
 
-	/** What the Nether Star and the bow both apply on a hit. */
+	/** What the Coal and the bow both apply on a hit. */
 	private static final PotionEffect WITHER = new PotionEffect(PotionEffectType.WITHER, 5 * 20, 0, true);
 
 	// Bow
@@ -84,8 +84,8 @@ public class WitherSkeletonClass extends BaseClass {
 
 		// Weapon
 		weapon = ItemHelper.setDetails(
-				new ItemStack(Material.NETHER_STAR),
-				"&8&lNether Star",
+				new ItemStack(Material.COAL),
+				"&8&lWither's Dust",
 				"",
 				"&7Apply &8&oWither &e" + (WITHER.getAmplifier() + 1) + " &7for &e" + WITHER.getDuration() / 20 + "s"
 		);

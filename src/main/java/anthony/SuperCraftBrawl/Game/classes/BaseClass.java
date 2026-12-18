@@ -477,8 +477,8 @@ public abstract class BaseClass {
 							}
 						}
 					} else if (damager instanceof TNTPrimed) {
-						// A Nuke: the one who threw it, unless they have left this game since
-						Player thrower = GameManager.getNukeThrower((TNTPrimed) damager);
+						// A Nuke or the TNT class' TNT: the one who threw it, unless they have left this game since
+						Player thrower = GameManager.getTntThrower((TNTPrimed) damager);
 
 						if (thrower != null && instance.classes.containsKey(thrower)) {
 							killer = thrower;

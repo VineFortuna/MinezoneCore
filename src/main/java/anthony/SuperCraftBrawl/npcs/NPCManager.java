@@ -353,19 +353,30 @@ public class NPCManager implements Listener {
 	@EventHandler
 	public void onJoin(PlayerJoinEvent e) {
 		// Spawn npcs when player joins server
-		// if (main.lobbyWorld.getName().equals("lobbies")) {
+		final Player player = e.getPlayer();
 		Bukkit.getServer().getScheduler().scheduleSyncDelayedTask(main, () -> {
-			Bukkit.getScheduler().runTask(main, () -> fishing.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> scbClassic.show(e.getPlayer()));
-			//Bukkit.getScheduler().runTask(main, () -> socialMedia.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> flagwars.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> parkour.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> customGames.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> dailyReward.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> grinch.show(e.getPlayer()));
-			Bukkit.getScheduler().runTask(main, () -> santa.show(e.getPlayer()));
+			Bukkit.getScheduler().runTask(main, () -> showFresh(fishing, player));
+			Bukkit.getScheduler().runTask(main, () -> showFresh(scbClassic, player));
+			//Bukkit.getScheduler().runTask(main, () -> showFresh(socialMedia, player));
+			Bukkit.getScheduler().runTask(main, () -> showFresh(flagwars, player));
+			Bukkit.getScheduler().runTask(main, () -> showFresh(parkour, player));
+			Bukkit.getScheduler().runTask(main, () -> showFresh(customGames, player));
+			Bukkit.getScheduler().runTask(main, () -> showFresh(dailyReward, player));
+			Bukkit.getScheduler().runTask(main, () -> showFresh(grinch, player));
+			Bukkit.getScheduler().runTask(main, () -> showFresh(santa, player));
 		}, 20L);
-		// }
+	}
+
+	/**
+	 * Shows the NPC to the player from scratch. The library keeps a list of who it believes can see each NPC and
+	 * refuses ("already shown") to show it to someone on that list, which left them with no NPC at all. A player can end
+	 * up on it without seeing anything, e.g. when they left before this ran, so the old entry is cleared first.
+	 * Nothing is shown to a player who has left, since that would leave the entry behind for their next login.
+	 */
+	private void showFresh(net.jitse.npclib.api.NPC npc, Player player) {
+		if (npc == null || !player.isOnline()) return;
+		if (npc.isShown(player)) npc.hide(player);
+		npc.show(player);
 	}
 
     public NPCLib getNpcLib() {

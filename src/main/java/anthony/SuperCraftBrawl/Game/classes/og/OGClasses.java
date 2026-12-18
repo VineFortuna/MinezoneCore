@@ -440,7 +440,7 @@ public final class OGClasses {
 		public void doDamage(EntityDamageByEntityEvent event) {
 			if (!isPlayerAlive() || !isMeleeOnPlayer(event)) return;
 			if (ThreadLocalRandom.current().nextInt(BLIND_ONE_IN) == 0) {
-				((Player) event.getEntity()).addPotionEffect(BLINDNESS);
+				((Player) event.getEntity()).addPotionEffect(blindness);
 			}
 		}
 	}

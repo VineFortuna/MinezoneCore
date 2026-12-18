@@ -6,6 +6,8 @@ import java.util.UUID;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.craftbukkit.v1_8_R3.CraftWorld;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftEntity;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -15,11 +17,18 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
 import anthony.SuperCraftBrawl.Game.GameManager;
+import net.minecraft.server.v1_8_R3.AxisAlignedBB;
 import xyz.xenondevs.particle.ParticleBuilder;
 import xyz.xenondevs.particle.ParticleEffect;
 
 public class ProjectileManager {
 	private static double JUMP_DISTANCE = 0.1;
+	/** The box of a dropped item, and how far past it a block still counts as hit (the edge of a block it almost misses). */
+	private static final double ITEM_HALF_WIDTH = 0.125;
+	private static final double ITEM_HEIGHT = 0.25;
+	private static final double EDGE_MARGIN = 0.1;
+	/** The distance between the spots along its flight that are checked for blocks. */
+	private static final double EDGE_CHECK_STEP = 0.25;
 	/** A trail has about one particle for each block flown, and never more than this many in a tick. */
 	private static final double TRAIL_SPACING = 1.0;
 	private static final int TRAIL_MAX_PARTICLES_PER_TICK = 3;
@@ -163,8 +172,41 @@ public class ProjectileManager {
 		return false;
 	}
 
+	/**
+	 * Whether it hit a block, or came within a hair of one, this tick. The speed check above misses one that only grazes
+	 * the edge of a block, which loses too little speed to look stopped, so it slid along the block until it came to rest.
+	 * And the item on the players' screens can be a hair off from the one on the server, so one that only just misses
+	 * the edge here can hit it there and bounce off, which is why a block this close counts as hit too.
+	 */
+	private boolean touchesBlock(BaseProjectile proj) {
+		if (proj.getAge() == 0 || proj.lastLoc == null) return false; // It has not flown yet
+
+		net.minecraft.server.v1_8_R3.Entity handle = ((CraftEntity) proj.getEntity()).getHandle();
+		if (handle.positionChanged || handle.onGround) return true; // The server stopped it against something
+
+		Location from = proj.lastLoc;
+		Location to = proj.getEntity().getLocation();
+		if (from.getWorld() != to.getWorld()) return false;
+		net.minecraft.server.v1_8_R3.World world = ((CraftWorld) to.getWorld()).getHandle();
+
+		// Looked at every few steps along the way, so a fast one can't skip over the corner of a block
+		Vector path = to.toVector().subtract(from.toVector());
+		int steps = Math.max(1, (int) Math.ceil(path.length() / EDGE_CHECK_STEP));
+		for (int i = 1; i <= steps; i++) {
+			double progress = (double) i / steps;
+			double x = from.getX() + path.getX() * progress;
+			double y = from.getY() + path.getY() * progress;
+			double z = from.getZ() + path.getZ() * progress;
+			AxisAlignedBB box = new AxisAlignedBB(x - ITEM_HALF_WIDTH - EDGE_MARGIN, y - EDGE_MARGIN,
+					z - ITEM_HALF_WIDTH - EDGE_MARGIN, x + ITEM_HALF_WIDTH + EDGE_MARGIN,
+					y + ITEM_HEIGHT + EDGE_MARGIN, z + ITEM_HALF_WIDTH + EDGE_MARGIN);
+			if (!world.getCubes(handle, box).isEmpty()) return true;
+		}
+		return false;
+	}
+
 	public boolean checkBlockCollision(BaseProjectile proj) {
-		if (this.isBlockCollision(proj)) {
+		if (this.touchesBlock(proj) || this.isBlockCollision(proj)) {
 			try {
 			proj.getOnHit().onHit(null);
 			} catch (Exception e) {

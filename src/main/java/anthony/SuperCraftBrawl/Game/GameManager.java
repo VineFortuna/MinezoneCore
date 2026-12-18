@@ -7,7 +7,6 @@ import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.christmas.ReindeerFlight;
 import anthony.SuperCraftBrawl.Game.classes.all.GrinchClass;
 import anthony.SuperCraftBrawl.Game.classes.all.SantaClass;
-import anthony.SuperCraftBrawl.Game.classes.all.TNTClass;
 import anthony.SuperCraftBrawl.Game.map.DuosMaps;
 import anthony.SuperCraftBrawl.Game.map.MapInstance;
 import anthony.SuperCraftBrawl.Game.map.Maps;
@@ -1423,18 +1422,18 @@ public class GameManager implements Listener, PluginMessageListener {
 														.equals(instance.team.get(player)))) {
 													DamageHelper.creditAttacker(gamePlayer, player, 5.5);
 													EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
-															DamageCause.VOID, 5.5);
+															DamageCause.VOID, 7.5);
 													instance.getGameManager().getMain().getServer().getPluginManager()
 															.callEvent(damageEvent);
-													gamePlayer.damage(5.5, player);
+													gamePlayer.damage(7.5, player);
 												}
 											} else {
 												DamageHelper.creditAttacker(gamePlayer, player, 5.5);
 												EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
-														DamageCause.VOID, 5.5);
+														DamageCause.VOID, 7.5);
 												instance.getGameManager().getMain().getServer().getPluginManager()
 														.callEvent(damageEvent);
-												gamePlayer.damage(5.5, player);
+												gamePlayer.damage(7.5, player);
 											}
 										}
 										for (Player gamePlayer : instance.players) {
@@ -1788,7 +1787,8 @@ public class GameManager implements Listener, PluginMessageListener {
 						// Remove fire by setting fire ticks to 0
 						player.setFireTicks(0);
 					}
-					player.playSound(player.getLocation(), Sound.DRINK, 1, 1);
+					// Played from where they drink, so the players around hear it too
+					SoundManager.playSoundToAll(player, Sound.DRINK, 1, 1);
 					if (bc != null && bc.getType() != ClassType.Mooshroom) { // Mooshroom milk bucket has its own
 																				// behaviour
 						player.sendMessage("" + ChatColor.RESET + ChatColor.DARK_GREEN + ChatColor.BOLD + "(!) "
@@ -3174,7 +3174,7 @@ public class GameManager implements Listener, PluginMessageListener {
 	 * (if two were picked up they are a stack of 2). It is recognised by its name, since the TNT and Creeper classes
 	 * and the Frenzy vote are TNT items too.
 	 */
-	private static final String NUKE_THROWER_META = "NukeThrower";
+	private static final String TNT_THROWER_META = "TNTThrower";
 
 	@EventHandler
 	public void nukeItem(PlayerInteractEvent event) {
@@ -3212,13 +3212,20 @@ public class GameManager implements Listener, PluginMessageListener {
 		TNTPrimed tnt = at.getWorld().spawn(at, TNTPrimed.class);
 		if (fakeNuke) FakeLoot.markEntity(tnt);
 		tnt.setFuseTicks(50);
-		// Only their id is kept, not the player, so a thrower who has left is never held on to
-		tnt.setMetadata(NUKE_THROWER_META, new FixedMetadataValue(main, thrower.getUniqueId()));
+		markTntThrower(main, tnt, thrower);
 	}
 
-	/** Who threw this Nuke TNT, or null if it is not one or they are no longer on the server. */
-	public static Player getNukeThrower(TNTPrimed tnt) {
-		for (MetadataValue meta : tnt.getMetadata(NUKE_THROWER_META))
+	/**
+	 * Makes a TNT remember who threw it, so that player gets the kill if its blast kills someone. Only their id is
+	 * kept, not the player, so a thrower who has left is never held on to.
+	 */
+	public static void markTntThrower(Plugin plugin, TNTPrimed tnt, Player thrower) {
+		tnt.setMetadata(TNT_THROWER_META, new FixedMetadataValue(plugin, thrower.getUniqueId()));
+	}
+
+	/** Who threw this TNT (a Nuke, or the TNT class), or null if nobody did or they are no longer on the server. */
+	public static Player getTntThrower(TNTPrimed tnt) {
+		for (MetadataValue meta : tnt.getMetadata(TNT_THROWER_META))
 			if (meta.value() instanceof UUID)
 				return Bukkit.getPlayer((UUID) meta.value());
 		return null;
@@ -3602,12 +3609,6 @@ public class GameManager implements Listener, PluginMessageListener {
 			// Cancel the event to prevent armor from breaking
 			event.setCancelled(true);
 		}
-	}
-
-	/** A blast of the TNT class does at most 4 hearts, falling off with distance like Minecraft's does. */
-	@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-	public void onTntClassBlast(EntityDamageByEntityEvent event) {
-		TNTClass.weakenBlast(event);
 	}
 
 	@EventHandler

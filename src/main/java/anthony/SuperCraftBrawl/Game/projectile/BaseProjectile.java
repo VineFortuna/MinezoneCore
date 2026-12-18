@@ -43,6 +43,11 @@ public abstract class BaseProjectile {
 		this.age += age;
 	}
 	
+	/** How many ticks it has flown. */
+	public int getAge() {
+		return age;
+	}
+	
 	public boolean tooOld() {
 		return age > maxAge;
 	}

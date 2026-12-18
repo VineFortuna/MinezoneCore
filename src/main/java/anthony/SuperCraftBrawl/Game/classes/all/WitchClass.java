@@ -1,7 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
-import anthony.SuperCraftBrawl.Game.GameState;
 import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
@@ -24,8 +23,7 @@ public class WitchClass extends BaseClass {
 
 	private static final int MAX_BROOMS = 4;
 	private static final int MIN_BROOMS_TO_USE = 2;
-	/** Seconds until one more broom is back. The count starts when she lands after using a broom. */
-	private static final double BROOM_REGEN_SECONDS = 3;
+	private static final int BROOMS_REGENERATED = 1;
 	private static final double BROOM_UP_VELOCITY = 1.2;
 	private static final int POTION_COOLDOWN_SECONDS = 3;
 	private static final double POTION_THROW_MULTIPLIER = 1.3;
@@ -57,15 +55,9 @@ public class WitchClass extends BaseClass {
 	private final ItemStack[] potionItems = new ItemStack[WitchPotion.values().length];
 	/** Shown while the next potion is on its way, one for each potion since it says which one comes. */
 	private final ItemStack[] barrierItems = new ItemStack[WitchPotion.values().length];
-	/** Its cooldown is the time until the next broom comes back, and it is what the action bar shows. */
-	private final Ability broomAbility = new Ability("&5&lMagic Broom", BROOM_REGEN_SECONDS, player);
+	private final Ability broomAbility = new Ability("&5&lMagic Broom", player);
 
-	/** True while the broom timer is counting down. */
-	private boolean broomRegenerating = false;
-	/** A broom was used and she has not landed yet, so the timer has not started. */
-	private boolean waitingToLand = false;
-	/** She has been in the air since the broom was used. */
-	private boolean leftGround = false;
+	private int regenBrooms = 0;
 	/** Seconds left until the next potion comes. */
 	private int potionCooldown = 0;
 	/** The potion that comes next. */
@@ -118,8 +110,7 @@ public class WitchClass extends BaseClass {
 				"",
 				"&7You need at least &e" + MIN_BROOMS_TO_USE + "&7 stacks to use",
 				"",
-				"&7Regenerates &e1 &7every &a" + ItemHelper.formatDouble(BROOM_REGEN_SECONDS) + "&as",
-				"&7The timer starts when you land");
+				"&7Regenerates &e" + BROOMS_REGENERATED + "&7 every &osecond&r&7 while on ground");
 		broom.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 3);
 		broom.addUnsafeEnchantment(Enchantment.KNOCKBACK, 1);
 		return broom;
@@ -155,65 +146,22 @@ public class WitchClass extends BaseClass {
 			potionCooldown = POTION_COOLDOWN_SECONDS;
 		}
 
-		// Nothing is given back or counted down once the game is over
-		if (instance.state != GameState.ENDED) regenerateBrooms();
-
 		if (gameTicks % 20 != 0) return;
 
 		if (potionCooldown != 0 && --potionCooldown == 0)
 			player.getInventory().setItem(1, takeNextPotion());
-	}
 
-	/**
-	 * Using a broom, then landing, starts the timer: one broom comes back every BROOM_REGEN_SECONDS from then on, whether
-	 * she is on the ground or not, until she has them all. Only the timer is on the action bar.
-	 */
-	private void regenerateBrooms() {
 		// No Magic Broom in the inventory means it was swapped away (the Grinch's Sticky Fingers): nothing to
 		// regenerate, and the weapon she holds now must not be overwritten
 		int broomSlot = findBroomSlot();
-		if (broomSlot < 0) {
-			stopBroomRegeneration();
-			return;
-		}
-
-		// Brooms that came back (swapped back, or a stack from another Witch) set the count to start from
-		int brooms = Math.min(MAX_BROOMS, player.getInventory().getItem(broomSlot).getAmount());
-		boolean onGround = player.isOnGround();
-
-		if (brooms >= MAX_BROOMS) {
-			stopBroomRegeneration();
-		} else if (!broomRegenerating) {
-			if (waitingToLand) {
-				// The ground flag still says "on the ground" for a moment after takeoff, so she has to have left it first
-				if (!onGround) leftGround = true;
-				else if (leftGround) startBroomRegeneration();
-			} else if (onGround) {
-				startBroomRegeneration();
+		if (broomSlot >= 0 && player.isOnGround()) {
+			// Brooms that came back (swapped back, or a stack from another Witch) set the count to start from
+			regenBrooms = Math.min(MAX_BROOMS, player.getInventory().getItem(broomSlot).getAmount());
+			if (regenBrooms < MAX_BROOMS) {
+				regenBrooms = Math.min(MAX_BROOMS, regenBrooms + BROOMS_REGENERATED);
+				player.getInventory().setItem(broomSlot, createBroom(regenBrooms));
 			}
-		} else if (broomAbility.isReady()) {
-			brooms++;
-			player.getInventory().setItem(broomSlot, createBroom(brooms));
-			if (brooms < MAX_BROOMS) broomAbility.use(); // The next one starts coming back
-			else stopBroomRegeneration();
 		}
-
-		if (broomRegenerating) broomAbility.updateActionBar(player, this);
-	}
-
-	private void startBroomRegeneration() {
-		broomRegenerating = true;
-		waitingToLand = false;
-		leftGround = false;
-		broomAbility.use();
-	}
-
-	private void stopBroomRegeneration() {
-		waitingToLand = false;
-		leftGround = false;
-		if (!broomRegenerating) return;
-		broomRegenerating = false;
-		broomAbility.getCooldownInstance().reset();
 	}
 
 	/** Slot of the stack of Magic Brooms in the inventory, or -1 if there is none (swapped away by a Grinch). */
@@ -232,7 +180,7 @@ public class WitchClass extends BaseClass {
 	public void setItems(Inventory playerInv) {
 		// Every life starts over
 		potionCooldown = 0;
-		stopBroomRegeneration();
+		regenBrooms = MAX_BROOMS;
 		nextPotion = WitchPotion.POISON;
 
 		playerInv.setItem(0, weapon);
@@ -254,10 +202,7 @@ public class WitchClass extends BaseClass {
 		event.setCancelled(true);
 		player.setVelocity(new Vector(0, 1, 0).multiply(BROOM_UP_VELOCITY));
 		item.setAmount(item.getAmount() - 1);
-		if (!broomRegenerating) {
-			waitingToLand = true;
-			leftGround = false;
-		}
+		regenBrooms = item.getAmount();
 
 		for (Player gamePlayer : instance.players)
 			gamePlayer.playSound(player.getLocation(), Sound.BAT_TAKEOFF, 1, 1);
