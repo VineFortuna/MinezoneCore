@@ -4,7 +4,6 @@ import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.util.ItemHelper;
-import net.md_5.bungee.api.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
@@ -19,7 +18,7 @@ public class BatClass extends BaseClass {
 
 	public BatClass(GameInstance instance, Player player) {
 		super(instance, player);
-		baseVerticalJump = 1.3;
+		baseVerticalJump = 1.5;
 		createArmor(
 				null,
 				"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOWU5OWRlZWY5MTlkYjY2YWMyYmQyOGQ2MzAyNzU2Y2NkNTdjN2Y4YjEyYjlkY2E4ZjQxYzNlMGEwNGFjMWNjIn19fQ==",
@@ -37,9 +36,9 @@ public class BatClass extends BaseClass {
 	@Override
 	public void setItems(Inventory playerInv) {
 		playerInv.setItem(0, this.getAttackWeapon());
-		player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 1));
-		player.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 999999999, 1));
-		player.addPotionEffect(new PotionEffect(PotionEffectType.DAMAGE_RESISTANCE, 999999999, 0));
+		player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 1, false, false));
+		player.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 999999999, 1, false, false));
+		player.addPotionEffect(new PotionEffect(PotionEffectType.DAMAGE_RESISTANCE, 999999999, 0, false, false));
 	}
 
 	/*
@@ -47,15 +46,14 @@ public class BatClass extends BaseClass {
 	* invisibility, or resistance. If not, gets re-applied. Some causes that make it
 	* reset are pressure plates with effects
 	 */
-	@SuppressWarnings("unlikely-arg-type")
 	@Override
 	public void tick(int gameTicks) {
-		if (!(player.getActivePotionEffects().contains(PotionEffectType.SPEED)))
-			player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 1));
-		else if (!(player.getActivePotionEffects().contains(PotionEffectType.INVISIBILITY)))
-			player.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 999999999, 1));
-		else if (!(player.getActivePotionEffects().contains(PotionEffectType.DAMAGE_RESISTANCE)))
-			player.addPotionEffect(new PotionEffect(PotionEffectType.DAMAGE_RESISTANCE, 999999999, 0));
+		if (!player.hasPotionEffect(PotionEffectType.SPEED))
+			player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 1, false, false));
+		if (!player.hasPotionEffect(PotionEffectType.INVISIBILITY))
+			player.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 999999999, 1, false, false));
+		if (!player.hasPotionEffect(PotionEffectType.DAMAGE_RESISTANCE))
+			player.addPotionEffect(new PotionEffect(PotionEffectType.DAMAGE_RESISTANCE, 999999999, 0, false, false));
 	}
 
 	@Override

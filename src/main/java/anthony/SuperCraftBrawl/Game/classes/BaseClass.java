@@ -16,6 +16,7 @@ import anthony.SuperCraftBrawl.mastery.MasteryHeads;
 import anthony.SuperCraftBrawl.playerdata.ClassDetails;
 import anthony.SuperCraftBrawl.playerdata.PlayerData;
 import anthony.util.ItemHelper;
+import anthony.util.PotionHelper;
 import net.md_5.bungee.api.ChatColor;
 import net.minecraft.server.v1_8_R3.IChatBaseComponent.ChatSerializer;
 import net.minecraft.server.v1_8_R3.PacketPlayOutChat;
@@ -26,9 +27,11 @@ import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.player.PlayerFishEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerPickupItemEvent;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -66,10 +69,8 @@ public abstract class BaseClass {
 	public Timer snowballLauncher = new Timer();
 
 	public boolean flintUsed = false;
-	public Timer pearlTimer = new Timer();
 	public Timer tnt = new Timer();
 	public Timer slimeBall = new Timer();
-	public Timer tntItem = new Timer();
 	public Timer ice = new Timer();
 	public Timer golem = new Timer();
 	public Timer herobrine = new Timer();
@@ -78,10 +79,8 @@ public abstract class BaseClass {
 	public Timer aggressiveGift = new Timer();
 	public Timer defensiveGift = new Timer();
 	public Timer mythicalGift = new Timer();
-	public Timer wizard = new Timer();
 	public Timer magmaCube = new Timer();
 	public Timer ocelot = new Timer();
-	public Timer cloud = new Timer();
 	public Timer snowGolem = new Timer();
 	public Timer santa = new Timer();
 	public Timer cookie = new Timer();
@@ -93,12 +92,7 @@ public abstract class BaseClass {
 	public Timer wolfBite = new Timer();
 	public Timer freddyCooldown = new Timer();
 	public boolean bedrockInvincibility = false;
-	public boolean hunterDash = true;
 	public boolean wolfPackAdd = false;
-
-	public int goldAmt = 0; // For Steve Class
-	public int coalAmt = 0; // For Steve Class
-	public int diaAmt = 0; // For Steve Class
 
 	// Armor fields
 	protected ItemStack playerHead;
@@ -108,12 +102,27 @@ public abstract class BaseClass {
 
 	public Player bountyTarget = null;
 
+	/** When the player last tried to drop an item, see droppedItemRecently. */
+	private long lastItemDropTime = 0;
+
 	public int gunGamePos = 0;
 
 	// This would also take in a SuperClass.
 	public BaseClass(GameInstance instance, Player player) {
 		this.instance = instance;
 		this.player = player;
+	}
+
+	public void onItemDropped() {
+		lastItemDropTime = System.currentTimeMillis();
+	}
+
+	/**
+	 * Dropping an item also swings the player's arm, which shows up as a left click in the air. The ability
+	 * of the item must not be used then.
+	 */
+	public boolean droppedItemRecently() {
+		return System.currentTimeMillis() - lastItemDropTime < 250;
 	}
 
 	public ActionBarManager getActionBarManager() {
@@ -142,6 +151,9 @@ public abstract class BaseClass {
 
 	public void useItem(PlayerInteractEvent event){}
 
+	/** This player right clicked an entity, which does not run useItem. The item in hand is player.getItemInHand(). */
+	public void useItemOnEntity(PlayerInteractEntityEvent event) {}
+
 	public void onConsumingItem(PlayerItemConsumeEvent event) {}
 
 	public void takeDamage(EntityDamageEvent event) {}
@@ -156,7 +168,13 @@ public abstract class BaseClass {
 
 	public void doDamage2(EntityDamageByEntityEvent event) {}
 
+	/** A hit this player made on a mob (not a player), like a summon of another player. */
+	public void doDamageToMob(EntityDamageByEntityEvent event) {}
+
 	public void onEntityTarget(EntityTargetLivingEntityEvent event) {}
+
+	/** This player is about to pick up an item from the ground. Cancel the event to handle the pickup yourself. */
+	public void onItemPickup(PlayerPickupItemEvent event) {}
 
 	public void onPlayerMove(PlayerMoveEvent event) {}
 
@@ -204,6 +222,7 @@ public abstract class BaseClass {
 	}
 
 	public void loadPlayer() {
+		PotionHelper.repairEffects(player); // see there: a death by Wither or Poison used to break their effects for good
 		player.setMaxHealth(instance.getMaxHealthPoints()); // Max Health modifier
 		Inventory inv = player.getInventory();
 		setArmor(player.getEquipment());
@@ -457,6 +476,13 @@ public abstract class BaseClass {
 								killer = mobOwner;
 							}
 						}
+					} else if (damager instanceof TNTPrimed) {
+						// A Nuke or the TNT class' TNT: the one who threw it, unless they have left this game since
+						Player thrower = GameManager.getTntThrower((TNTPrimed) damager);
+
+						if (thrower != null && instance.classes.containsKey(thrower)) {
+							killer = thrower;
+						}
 					}
 				}
 
@@ -525,27 +551,8 @@ public abstract class BaseClass {
     }
 
 	private void handleKillEvent(Player p, Player killer) {
-		if (p.getLastDamageCause() instanceof EntityDamageByEntityEvent) {
-			EntityDamageByEntityEvent entityDamageEvent =
-					(EntityDamageByEntityEvent) p.getLastDamageCause();
-
-			Entity damager = entityDamageEvent.getDamager();
-
-			if (damager instanceof Player) {
-				Player d = (Player) damager;
-
-				if (instance.classes.containsKey(d)) {
-					instance.classes.get(d).killEvent(d);
-				}
-			} else if (killer != null) {
-				if (instance.classes.containsKey(killer)) {
-					instance.classes.get(killer).killEvent(killer);
-				}
-			}
-		} else if (killer != null) {
-			if (instance.classes.containsKey(killer)) {
-				instance.classes.get(killer).killEvent(killer);
-			}
+		if (killer != null && !killer.equals(player) && instance.classes.containsKey(killer)) {
+			instance.classes.get(killer).killEvent(killer);
 		}
 
 		p.setLastDamageCause(null);
@@ -613,6 +620,8 @@ public abstract class BaseClass {
 		pot.setType(PotionType.INSTANT_HEAL);
 		pot.setSplash(true);
 		pot.apply(item);
+		// No custom effects on it, the effect line is the base potion's: Instant Health
+		ItemHelper.showPotionEffects(item, new PotionEffect(PotionEffectType.HEAL, 1, 0));
 		return item;
 	}
 

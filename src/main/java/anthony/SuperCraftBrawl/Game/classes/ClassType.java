@@ -92,7 +92,7 @@ public enum ClassType {
 	Bedrock(61, 0, Rank.VIP),
 	Firework(62, 0, Rank.VIP),
 	Vindicator(65, 0, Rank.VIP, true),
-	Fade(66, 0, Rank.VIP),
+	Fade(66, 0, Rank.VIP, true),
 	Endermite(70, 0, Rank.VIP),
 
 	// Holiday Classes - separate from vaulted. Only playable while Active: set it to true for the
@@ -180,7 +180,7 @@ public enum ClassType {
 			case Hunter:
 				return "Damage your enemies to gain Blood Lust and special potions!";
 			case Jeb:
-				return "Shoot a beam that pushes enemies, stronger at closer distances";
+				return "Shoot a beam that pushes enemies, effective at closer distances";
 			case Bee:
 				return "Sting enemies and sustain yourself from the flower sources";
 			case Ice:
@@ -226,7 +226,7 @@ public enum ClassType {
 			case Wither:
 				return "Utilize your explosive skulls to defeat your enemies!";
 			case Notch:
-				return "Shoot a beam that pulls enemies, stronger at further distances";
+				return "Shoot a beam that pulls enemies, effective at further distances";
 			case Blaze:
 				return "Use your fire abilities to defeat enemies";
 			case Steve:
@@ -379,13 +379,13 @@ public enum ClassType {
 			case Creeper:
 				return "" + ChatColor.GREEN + "Creeper" + ChatColor.RESET;
 			case Notch:
-				return "" + ChatColor.DARK_AQUA + ChatColor.BOLD + "Notch" + ChatColor.RESET;
+				return "" + ChatColor.DARK_AQUA + ChatColor.BOLD + ChatColor.ITALIC + "Notch" + ChatColor.RESET;
 			case Blaze:
 				return "" + ChatColor.DARK_RED + "Blaze" + ChatColor.RESET;
 			case Potato:
 				return "" + ChatColor.YELLOW + ChatColor.ITALIC + "Potato" + ChatColor.RESET;
 			case Steve:
-				return "" + ChatColor.AQUA + "Steve" + ChatColor.RESET;
+				return "" + ChatColor.DARK_AQUA + ChatColor.BOLD + "Steve" + ChatColor.RESET;
 			case PiglinBrute:
 				return "" + ChatColor.YELLOW + ChatColor.BOLD + ChatColor.ITALIC + "PiglinBrute" + ChatColor.RESET;
 			case Herobrine:
@@ -811,24 +811,31 @@ public enum ClassType {
 				.filter(clazz -> !clazz.isVaulted() && clazz.isPlayable())
 				.toArray(ClassType[]::new);
 	}
+	/**
+	 * Vaulted classes are always listed here (when included), whatever their token, level or rank requirement:
+	 * where they can be played (private games that enable them) everyone can play them, so they are free.
+	 */
 	public static ClassType[] getFreeClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.tokenCost == 0 && clazz.level == 0 && clazz.donor == null)
+				.filter(clazz -> clazz.isPlayable() && (clazz.isVaulted
+						? includeVaulted
+						: clazz.tokenCost == 0 && clazz.level == 0 && clazz.donor == null))
 				.toArray(ClassType[]::new);
 	}
+	/** Vaulted classes never show here, they are in the free tab. The same goes for the level and donor tabs. */
 	public static ClassType[] getTokenClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.tokenCost > 0)
+				.filter(clazz -> !clazz.isVaulted && clazz.isPlayable() && clazz.tokenCost > 0)
 				.toArray(ClassType[]::new);
 	}
 	public static ClassType[] getLevelClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.level > 0)
+				.filter(clazz -> !clazz.isVaulted && clazz.isPlayable() && clazz.level > 0)
 				.toArray(ClassType[]::new);
 	}
 	public static ClassType[] getDonorClasses(boolean includeVaulted) {
 		return Arrays.stream(values())
-				.filter(clazz -> (includeVaulted || !clazz.isVaulted) && clazz.isPlayable() && clazz.donor != null)
+				.filter(clazz -> !clazz.isVaulted && clazz.isPlayable() && clazz.donor != null)
 				.toArray(ClassType[]::new);
 	}
 

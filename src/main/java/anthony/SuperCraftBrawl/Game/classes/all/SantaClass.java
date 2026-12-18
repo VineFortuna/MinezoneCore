@@ -80,8 +80,8 @@ public class SantaClass extends BaseClass {
 		playerInv.setItem(0, getAttackWeapon());
 		playerInv.setItem(1,
 				ItemHelper.setDetails(new ItemStack(Material.MILK_BUCKET), instance.color("&r&lSanta's Milk &7(Right Click)"), "",
-						instance.color("&7Removes fire, all negative effects and"),
-						instance.color("&7resets your cookie effects and uses")));
+						instance.color("&7Right click to remove effects including"),
+						instance.color("&7cookie effects (5s cooldown)")));
 		playerInv.setItem(2, horseSpawnEgg());
 	}
 

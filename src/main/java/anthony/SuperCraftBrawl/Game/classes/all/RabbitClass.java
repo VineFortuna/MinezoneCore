@@ -23,6 +23,9 @@ import java.util.Random;
 
 public class RabbitClass extends BaseClass {
 
+	/** How long the upgraded and downgraded message stays on the action bar. */
+	private static final int WEAPON_MESSAGE_TICKS = 2 * 20;
+
 	private final ItemStack weapon;
 	private final ItemStack upgradedWeaponItem;
 	private final PotionEffect slowness = new PotionEffect(PotionEffectType.SLOW, 3 * 20, 1, false, true);
@@ -43,11 +46,13 @@ public class RabbitClass extends BaseClass {
 
 		String[] lore = new String[] {
 				"",
-				"&7Hitting enemies have a 1 in 3 chance",
+				"&7Hitting enemies has a &e1 in 3 &7chance",
 				"&7to empower your kick",
 				"",
-				"&7Empowered kick has &oKnockback 3&r&7, &oSharpness 4",
-				"&7and applies &3&oSlowness &e" + (slowness.getAmplifier() + 1) + " &7for &e" + slowness.getDuration() / 20 + "s"
+				"&7Empowered kick:",
+				"&7▸ &c&oSharpness &e4",
+				"&7▸ &b&oKnockback &e3",
+				"&7▸ &8&oSlowness &e" + (slowness.getAmplifier() + 1) + " &7for &e" + slowness.getDuration() / 20 + "s"
 		};
 
 		// Weapon
@@ -114,13 +119,15 @@ public class RabbitClass extends BaseClass {
 				Vector direction = player.getLocation().getDirection();
 				direction.setY(1.0);
 				damagedPlayer.setVelocity(direction);
-				player.sendMessage(ChatColorHelper.color("&2&l(!) &rWeapon upgraded!"));
+				getActionBarManager().setActionBar(player, "rabbit.kick", ChatColorHelper.color("&a&lWeapon upgraded!"), WEAPON_MESSAGE_TICKS);
 				SoundManager.playNMSSoundToAll(player, "mob.rabbit.hurt", 1, 1);
+				SoundManager.playSoundToPlayer(player, Sound.FIREWORK_LAUNCH, 1, 1.4f);
 			}
 		} else {
 			damagedPlayer.addPotionEffect(slowness);
 			player.getInventory().setItem(0, weapon);
-			player.sendMessage(ChatColorHelper.color("&2&l(!) &rWeapon downgraded :("));
+			getActionBarManager().setActionBar(player, "rabbit.kick", ChatColorHelper.color("&c&lWeapon downgraded"), WEAPON_MESSAGE_TICKS);
+			SoundManager.playSoundToPlayer(player, Sound.ZOMBIE_WOODBREAK, 1, 1.3f);
 		}
 	}
 

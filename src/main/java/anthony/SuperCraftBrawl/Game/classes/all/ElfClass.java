@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
@@ -43,14 +44,14 @@ public class ElfClass extends BaseClass {
 		this.isUsed = false;
 		playerInv.setItem(0, getAttackWeapon());
 		playerInv.setItem(1, getSugarBombs());
-		player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 0));
+		player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 0, false, false));
 	}
 
 	@SuppressWarnings("unlikely-arg-type")
 	@Override
 	public void tick(int gameTicks) {
 		if (!(player.getActivePotionEffects().contains(PotionEffectType.SPEED)))
-			player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 0));
+			player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999999999, 0, false, false));
 
 		if (instance.classes.containsKey(player) && instance.classes.get(player).getType() == ClassType.Zombie
 				&& instance.classes.get(player).getLives() > 0) {
@@ -103,6 +104,7 @@ public class ElfClass extends BaseClass {
 								for (Player gamePlayer : this.getNearby(3.0)) {
 									if (instance.duosMap != null) {
 										if (!(instance.team.get(gamePlayer).equals(instance.team.get(player)))) {
+											DamageHelper.creditAttacker(gamePlayer, player, 5.5);
 											@SuppressWarnings("deprecation")
 											EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 													DamageCause.VOID, 5.5);
@@ -114,6 +116,7 @@ public class ElfClass extends BaseClass {
 											gamePlayer.setVelocity(new Vector(0, 0.6, 0).multiply(1.0D));
 										}
 									} else if (gamePlayer != player) {
+										DamageHelper.creditAttacker(gamePlayer, player, 3.0);
 										EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 												DamageCause.VOID, 3.0);
 										instance.getGameManager().getMain().getServer().getPluginManager()
@@ -133,7 +136,7 @@ public class ElfClass extends BaseClass {
 
 					}, new ItemStack(Material.SUGAR));
 					instance.getGameManager().getProjManager().shootProjectile(proj, player.getEyeLocation(),
-							player.getLocation().getDirection().multiply(2.0D));
+							player.getLocation().getDirection().multiply(1.5D));
 				}
 			}
 		} else if (item != null && item.getType() == Material.CAKE
@@ -192,14 +195,14 @@ public class ElfClass extends BaseClass {
 		ItemStack item = ItemHelper
 				.setUnbreakable(
 						ItemHelper.addEnchant(ItemHelper.addEnchant(
-								ItemHelper.setDetails(new ItemStack(Material.CAKE), instance.color("&2&lElf's Cake"),
+								ItemHelper.setDetails(new ItemStack(Material.CAKE), instance.color("&2&lElf's Cake &7(Right Click)"),
 										"", instance.color("&7Right click to heal! 1 use per life")),
 								Enchantment.DAMAGE_ALL, 3), Enchantment.KNOCKBACK, 1));
 		return item;
 	}
 
 	public ItemStack getSugarBombs() {
-		ItemStack item = ItemHelper.setDetails(new ItemStack(Material.SUGAR, 7), instance.color("&cSugar Bombs"), "",
+		ItemStack item = ItemHelper.setDetails(new ItemStack(Material.SUGAR, 7), instance.color("&cSugar Bombs &7(Right Click)"), "",
 						instance.color("&7Aim at other players to explode"), instance.color("&7them & give nausea!"));
 		return item;
 	}

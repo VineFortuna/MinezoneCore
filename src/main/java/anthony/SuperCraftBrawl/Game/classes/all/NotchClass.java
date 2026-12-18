@@ -59,7 +59,7 @@ public class NotchClass extends BaseClass {
                 pullAbility.getAbilityNameRightClickMessage(),
                 "&7Shoot a beam that pulls enemies",
                 "",
-                "&7Stronger at farther distances",
+                "&7Effective at farther distances",
                 "&7Range: &a" + displayRange + " &7blocks"
         );
     }
@@ -69,7 +69,7 @@ public class NotchClass extends BaseClass {
         pullAbility.getCooldownInstance().reset();
         playerInv.setItem(0, weapon);
         playerInv.setItem(1, pullItem);
-        player.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 999999999, 1));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 999999999, 1, false, false));
     }
 
     @Override
@@ -77,7 +77,7 @@ public class NotchClass extends BaseClass {
         if (!isPlayerAlive()) return;
 
         if (!(player.getActivePotionEffects().contains(PotionEffectType.WEAKNESS)))
-            player.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 999999999, 1));
+            player.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 999999999, 1, false, false));
 
         pullAbility.updateActionBar(player, this);
 
@@ -102,9 +102,11 @@ public class NotchClass extends BaseClass {
             usePullAbility();
             item.setType(Material.DIRT);
             pullAbility.use();
+            return; // the item now looks used, so don't fall into the cooldown message below
         }
 
         if (item.getType() == Material.DIRT) {
+            if (pullAbility.isReady()) return; // ready, the item just hasn't been reset by tick() yet
             int remainingCooldown = (int) pullAbility.getCooldownInstance().getRemainingCooldownSeconds();
             pullAbility.sendCustomMessage("&l&c(!) &rYou're still on cooldown for &e" + remainingCooldown + "s"
             );

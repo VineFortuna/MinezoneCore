@@ -27,8 +27,8 @@ public class GhastClass extends BaseClass {
 
 	private final ItemStack weapon;
 	private final ItemStack bowItem;
-	private static final int MAX_ARROWS_AMOUNT = 4;
-	private static final int ON_KILL_ARROWS_AMOUNT = 2;
+	private static final int MAX_ARROWS_AMOUNT = 5;
+	private static final int ON_KILL_ARROWS_AMOUNT = 3;
 
 	public GhastClass(GameInstance instance, Player player) {
 		super(instance, player);
@@ -44,7 +44,9 @@ public class GhastClass extends BaseClass {
 		// Weapon
 		weapon = ItemHelper.setDetails(
 				new ItemStack(Material.GHAST_TEAR),
-				"&f&lTear"
+				"&f&lTear",
+				"",
+				"&7Hit enemies to gain arrows"
 		);
 		weapon.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 2);
 		weapon.addUnsafeEnchantment(Enchantment.KNOCKBACK, 1);
@@ -52,7 +54,7 @@ public class GhastClass extends BaseClass {
 		// Bow
 		bowItem = ItemHelper.setDetails(
 				new ItemStack(Material.BOW),
-				"&f&lBow &7(Right click)",
+				"&f&lBow &7(Right Click)",
 				"",
 				"&7Gain arrows by hitting enemies",
 				"&7Gain &e" + ON_KILL_ARROWS_AMOUNT + " &7arrows on kill",

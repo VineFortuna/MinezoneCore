@@ -162,9 +162,9 @@ public class ActionBarManager {
 			if (isWhite) colorString = "&7";
 			else colorString = "&r";
 
-			if (!ability.isReady()) {
+			if (remainingTime > 0) { // same reading as the number shown, so they never disagree
 				String cooldownText = shortCooldownText ? " in &e" : " regenerates in &e";
-				return ChatColorHelper.color(ability.getAbilityName() + colorString + cooldownText + (remainingTime + 1) + "s");
+				return ChatColorHelper.color(ability.getAbilityName() + colorString + cooldownText + remainingTime + "s");
 			} else {
 				return ChatColorHelper.color(colorString + "You can use " + ability.getAbilityName());
 			}

@@ -1,6 +1,7 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
 import anthony.SuperCraftBrawl.Game.GameInstance;
+import anthony.util.DamageHelper;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
@@ -85,6 +86,7 @@ public class DwellerClass extends BaseClass {
 							player.playSound(hitLoc, Sound.SUCCESSFUL_HIT, 1, 1);
 
 							for (Player gamePlayer : this.getNearby(3.0)) {
+								DamageHelper.creditAttacker(gamePlayer, player, 8.0);
 								@SuppressWarnings("deprecation")
 								EntityDamageEvent damageEvent = new EntityDamageEvent(gamePlayer,
 										DamageCause.PROJECTILE, 8.0);

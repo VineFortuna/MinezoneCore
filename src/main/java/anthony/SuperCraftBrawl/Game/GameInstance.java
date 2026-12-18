@@ -19,6 +19,7 @@ import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import anthony.SuperCraftBrawl.Game.classes.all.LargeFernClass;
 import anthony.SuperCraftBrawl.Game.classes.all.ParrotClass;
+import anthony.SuperCraftBrawl.Game.classes.all.SilverfishClass;
 import anthony.SuperCraftBrawl.Game.events.SantaFlyoverEvent;
 import anthony.SuperCraftBrawl.Game.map.DuosMaps;
 import anthony.SuperCraftBrawl.Game.map.MapInstance;
@@ -46,6 +47,7 @@ import org.bukkit.block.Sign;
 import org.bukkit.entity.*;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
@@ -103,7 +105,6 @@ public class GameInstance implements WinEffects.Host {
     public BukkitRunnable gameStartTime;
     public int timeToStartSeconds = 30;
     List<BukkitRunnable> runnables = new ArrayList<>();
-    public int blindness = 0;
     public int alivePlayers = 0;
     public int aliveTeams = 0;
     public Sign s;
@@ -228,6 +229,16 @@ public class GameInstance implements WinEffects.Host {
     }
 
     // WinEffects.Host plumbing - lets WinEffects.java be shared with other gamemodes
+    @Override
+    public boolean isCelebrating() {
+        return state == GameState.ENDED;
+    }
+
+    @Override
+    public BukkitTask trackTask(BukkitTask task) {
+        return trackClassTask(task);
+    }
+
     // (e.g. Flag Wars) without depending on this concrete class. Pure delegation,
     // no behavior change for SCB itself.
     @Override
@@ -252,16 +263,6 @@ public class GameInstance implements WinEffects.Host {
 
     private MapInstance getMapInstance() {
         return (map != null) ? map.GetInstance() : duosMap.GetInstance();
-    }
-
-    @Override
-    public boolean isCelebrating() {
-        return state == GameState.ENDED;
-    }
-
-    @Override
-    public BukkitTask trackTask(BukkitTask task) {
-        return trackClassTask(task);
     }
 
     public void setSign(Sign s) {
@@ -2525,6 +2526,18 @@ public class GameInstance implements WinEffects.Host {
         return getClassTagPrefix(player) + player.getName();
     }
 
+    /**
+     * Shows or hides the name tag above a player's head for everyone in the game. Every player is in a
+     * scoreboard team of their own (see sendScoreboardUpdate), so only theirs is changed.
+     */
+    @SuppressWarnings("deprecation")
+    public void setNameTagVisible(Player player, boolean visible) {
+        if (c == null) return;
+
+        Team team = c.getPlayerTeam(player);
+        if (team != null) team.setNameTagVisibility(visible ? NameTagVisibility.ALWAYS : NameTagVisibility.NEVER);
+    }
+
     /** Mirrors TablistManager.orderFor — lower = higher in tab. */
     private int rankOrder(Rank r) {
         switch (r) {
@@ -3768,10 +3781,12 @@ public class GameInstance implements WinEffects.Host {
 
                 if (baseClass != null && baseClass.getType() == ClassType.LargeFern) {
                     LargeFernClass largeFernClass = (LargeFernClass) baseClass;
-                    if (largeFernClass.transfernRunnable != null) largeFernClass.transfernRunnable.cancel();
+                    largeFernClass.endTransfern();
                 } else if (baseClass != null && baseClass.getType() == ClassType.Parrot) {
                     ParrotClass parrotClass = (ParrotClass) baseClass;
                     if (parrotClass.isDanceAbilityActive()) parrotClass.cleanupDanceAbility();
+                } else if (baseClass != null && baseClass.getType() == ClassType.Silverfish) {
+                    ((SilverfishClass) baseClass).cleanupWalls();
                 } else if (baseClass != null && baseClass.getType() == ClassType.Pig) {
                     player.removePotionEffect(PotionEffectType.SPEED);
                 }
@@ -3847,29 +3862,22 @@ public class GameInstance implements WinEffects.Host {
         if (players.contains(player)) {
             if (classes.containsKey(player)) {
                 BaseClass baseClass = classes.get(player);
-                if (event.getPlayer().getItemInHand().getType() == Material.ENDER_PEARL
-                        && event.getPlayer().getItemInHand().hasItemMeta()
-                        && event.getPlayer().getItemInHand().getItemMeta().getDisplayName().contains("Teleporter")
-                        && (event.getAction() == Action.RIGHT_CLICK_AIR
-                        || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
-
-                    // Some classes (Enderman, the OG EnderDragon) have no pearl cooldown
-                    if (baseClass.hasPearlCooldown()) {
-                        if (baseClass.pearlTimer.getTime() < 10000) {
-                            int seconds = (10000 - baseClass.pearlTimer.getTime()) / 1000 + 1;
-                            event.setCancelled(true);
-                            player.sendMessage(color("&c&l(!) &rYour ender pearl is still on cooldown for &a" +
-                                    seconds + "s"));
-                        } else {
-                            baseClass.pearlTimer.restart();
-                        }
-                    }
-                }
+                // Dropping an item swings the arm too, which is not a click
+                if (event.getAction() == Action.LEFT_CLICK_AIR && baseClass.droppedItemRecently()) return true;
                 baseClass.useItem(event);
             }
             return true;
         }
         return false;
+    }
+
+    public boolean PlayerInteractEntity(PlayerInteractEntityEvent event) {
+        Player player = event.getPlayer();
+        if (!players.contains(player)) return false;
+
+        BaseClass baseClass = classes.get(player);
+        if (baseClass != null) baseClass.useItemOnEntity(event);
+        return true;
     }
 
     public Player getNearestPlayer(Player player, LivingEntity entity, double distance) {
