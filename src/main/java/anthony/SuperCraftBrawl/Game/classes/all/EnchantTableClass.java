@@ -1,5 +1,6 @@
 package anthony.SuperCraftBrawl.Game.classes.all;
 
+import anthony.SuperCraftBrawl.Game.GameManager;
 import anthony.SuperCraftBrawl.Game.projectile.ItemProjectile;
 import anthony.SuperCraftBrawl.Game.projectile.ProjectileOnHit;
 import anthony.SuperCraftBrawl.gui.EnchantTableAbilityGUI;
@@ -7,6 +8,7 @@ import anthony.SuperCraftBrawl.Game.classes.Ability;
 import anthony.util.SoundManager;
 import org.bukkit.*;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
@@ -21,9 +23,11 @@ import anthony.SuperCraftBrawl.Game.GameInstance;
 import anthony.SuperCraftBrawl.Game.classes.BaseClass;
 import anthony.SuperCraftBrawl.Game.classes.ClassType;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import xyz.xenondevs.particle.ParticleBuilder;
 import xyz.xenondevs.particle.ParticleEffect;
@@ -40,11 +44,17 @@ public class EnchantTableClass extends BaseClass {
 	private static final double BLEEDING_DURATION = 4;
 	private static final double BLEEDING_PROC_INTERVAL_SECONDS = 1;
 	private static final double FIRE_ASPECT_DURATION_SECONDS = 4;
-	private static final long BOOMERANG_RETURN_DELAY = 3;
+	private static final int BOOMERANG_RETURN_DELAY = 3;
+	/** Marks a Boomerang sword lying on the ground, which nobody but its thrower can pick up. */
+	public static final String BOOMERANG_SWORD_META = "BoomerangSword";
 	private static final int ON_HIT_EXP = 10;
 	private static final int ON_KILL_EXP = 50;
 	public static final int PER_LEVEL_EXP = 100;
 	private final Map<LivingEntity, BukkitRunnable> bleedingEntities = new HashMap<>();
+	// The Boomerang throw that hasn't come back yet, all null when the sword isn't out
+	private ItemProjectile thrownSword;
+	private Item droppedSword;
+	private BukkitTask swordReturnTask;
 
 	public int totalLevels = 0; // testing
 	public int totalExp = 0; // testing
@@ -344,15 +354,20 @@ public class EnchantTableClass extends BaseClass {
 			if (hasEnchantment(Enchantment.BOOMERANG.displayName)) {
 				event.setCancelled(true);
 				throwSword();
-				removeAndAddBackSword();
 			}
 		}
 	}
 
 	private void throwSword() {
+		cancelBoomerang();
+
 		ItemProjectile itemProjectile = new ItemProjectile(instance, player, new ProjectileOnHit() {
 			@Override
 			public void onHit(Player playerHit) {
+				if (this.getBaseProj() == thrownSword) {
+					dropSword(this.getBaseProj().getEntity().getLocation());
+				}
+
 				if (playerHit != null) {
 					if (checkIfDead(playerHit, instance)) return;
 					if (instance.getGameManager().spawnProt.containsKey(playerHit)) return;
@@ -370,14 +385,51 @@ public class EnchantTableClass extends BaseClass {
 					playBoomerangSound(hitLoc);
 				}
 			}
-		}, weapon);
+		}, weapon, BOOMERANG_RETURN_DELAY * 20); // It doesn't fly on after the sword is back
 		instance.getGameManager().getProjManager().shootProjectile(itemProjectile, player.getLocation().add(0, 1.5, 0),
 				player.getLocation().getDirection().multiply(2.0D));
+
+		player.getInventory().remove(weapon);
+		thrownSword = itemProjectile;
+		swordReturnTask = Bukkit.getScheduler().runTaskLater(instance.getGameManager().getMain(), this::returnSword, BOOMERANG_RETURN_DELAY * 20);
 	}
 
-	private void removeAndAddBackSword() {
-		player.getInventory().remove(weapon);
-		Bukkit.getScheduler().runTaskLater(instance.getGameManager().getMain(), this::addSwordBack, BOOMERANG_RETURN_DELAY * 20);
+	/** Leaves the sword where the throw ended, until it returns or its thrower picks it up. */
+	private void dropSword(Location location) {
+		droppedSword = location.getWorld().dropItem(location, weapon.clone());
+		droppedSword.setVelocity(new Vector(0, 0, 0));
+		droppedSword.setMetadata(BOOMERANG_SWORD_META, new FixedMetadataValue(instance.getGameManager().getMain(), true));
+		GameManager.protectDrop(droppedSword);
+	}
+
+	/** This player walked over a Boomerang sword. If it's the one they threw, they get it back early. */
+	public void pickUpBoomerangSword(Item sword) {
+		if (sword.equals(droppedSword)) returnSword();
+	}
+
+	private void returnSword() {
+		cancelBoomerang();
+		// They may have left the game or switched class since the throw
+		if (instance.classes.get(player) == this) addSwordBack();
+	}
+
+	/** Takes the sword off the ground and stops its return. */
+	private void cancelBoomerang() {
+		if (swordReturnTask != null) swordReturnTask.cancel();
+		if (droppedSword != null) droppedSword.remove();
+		swordReturnTask = null;
+		droppedSword = null;
+		thrownSword = null;
+	}
+
+	@Override
+	public void onPlayerDied() {
+		cancelBoomerang(); // They respawn with the sword
+	}
+
+	@Override
+	public void GameEnd() {
+		cancelBoomerang();
 	}
 
 	private void addSwordBack() {

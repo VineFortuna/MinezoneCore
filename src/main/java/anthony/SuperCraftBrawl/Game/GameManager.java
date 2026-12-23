@@ -1858,6 +1858,16 @@ public class GameManager implements Listener, PluginMessageListener {
 			return;
 		}
 
+		// Only the EnchantTable who threw this Boomerang sword can pick it up, and their class gives it back to them
+		if (item.hasMetadata(EnchantTableClass.BOOMERANG_SWORD_META)) {
+			event.setCancelled(true);
+			GameInstance throwerInstance = this.GetInstanceOfPlayer(event.getPlayer());
+			BaseClass baseClass = throwerInstance == null ? null : throwerInstance.classes.get(event.getPlayer());
+			if (baseClass instanceof EnchantTableClass)
+				((EnchantTableClass) baseClass).pickUpBoomerangSword(item);
+			return;
+		}
+
 		// The Grinch can't pick up the fake drops he threw (anyone else can, and he's told)
 		if (FakeLoot.handlePickup(main, event.getPlayer(), item)) {
 			event.setCancelled(true);
